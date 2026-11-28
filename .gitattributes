@@ -1,0 +1,27 @@
+# Normalizar finales de línea: LF en el repo (CI dual-OS), checkout por plataforma
+* text=auto
+
+*.cs text eol=lf
+*.csproj text eol=lf
+*.sln text eol=crlf
+*.json text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.dll binary
+*.exe binary
+*.pfx binary
+*.jks binary
+*.keystore binary
