@@ -52,8 +52,8 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 
 ## 8. Móvil (MOB)
 
-- [ ] 8.1 (MOB) Scaffold Expo + Expo Router con SDK soportado seleccionado (justificado en PR), i18n `expo-localization` ES/EN y pantalla placeholder; verificar `npx expo start` sin errores y Jest de arranque.
-- [ ] 8.2 (MOB) Capa api-client generada compartida en enfoque + `session-store` placeholder (sin SecureStore real aún); verificar lint + tests Jest en verde.
+- [x] 8.1 (MOB) Scaffold Expo + Expo Router con SDK soportado seleccionado (justificado en PR), i18n `expo-localization` ES/EN y pantalla placeholder; verificar `npx expo start` sin errores y Jest de arranque. ✅ SDK 58 / RN 0.88.1 justificado; expo-doctor 20/20; export android smoke OK; **verificado por orquestador: Jest 4 suites 30/30, tsc exit 0, eslint exit 0**. `expo start` en dispositivo real queda `PENDING_DYNAMIC_TEST`.
+- [x] 8.2 (MOB) Capa api-client generada compartida en enfoque + `session-store` placeholder (sin SecureStore real aún); verificar lint + tests Jest en verde. ✅ check-api-client SHA-256 idéntico en doble generación; session-store única puerta (SecureStore→spec 002); locales byte-idénticos al web.
 
 ## 9. CI y puertas (US-3)
 
@@ -73,3 +73,5 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 - Sincronizar los deltas a `openspec/specs/` al archivar (`/openspec-sync-specs` o archive).
 - Marcar `specs/001-bootstrap-monorepo/` como IMPLEMENTADA/VERIFICADA en su `tasks.md` local (la fuente de verdad funcional sigue ahí).
 - Archive de la change solo tras 10.1–10.3 en verde (`/openspec-archive-change`).
+- Unificar `mobile/fixtures/swagger.sample.json` y `frontend-web/fixtures/swagger.sample.json` a contenido idéntico antes de CI (puerta de sincronía de contratos T9.x; detectado por mobile-implementer).
+- Anotar en PR 8.x: `npm install --legacy-peer-deps` en mobile (peer typescript^5 de openapi-typescript vs TS6 del SDK 58; solo tooling dev).

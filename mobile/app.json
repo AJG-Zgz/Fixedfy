@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Fixedfy",
+    "slug": "fixedfy-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "fixedfy",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.fixedfy.mobile"
+    },
+    "android": {
+      "package": "com.fixedfy.mobile"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

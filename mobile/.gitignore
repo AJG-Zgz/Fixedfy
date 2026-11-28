@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+.env
+.env.*
+!.env.example
+# native (no se generan aún; por si acaso `expo prebuild`)
+android/
+ios/
+*.orig.*

@@ -1,0 +1,18 @@
+{
+  "app": {
+    "title": "Fixedfy"
+  },
+  "common": {
+    "error": {
+      "generic": "Algo salió inesperado. Inténtalo de nuevo."
+    },
+    "retry": "Reintentar",
+    "loading": "Cargando…"
+  },
+  "health": {
+    "status": {
+      "healthy": "Operativo",
+      "degraded": "Servicio degradado"
+    }
+  }
+}

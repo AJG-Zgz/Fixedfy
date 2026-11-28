@@ -1,0 +1,132 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Fixedfy API",
+    "description": "Fixture contractual de spec 001 (GET /, /health/live, /health/ready). Refleja el contrato aprobado; se reemplaza por /swagger/v1/swagger.json del backend cuando esté en vivo.",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://localhost:7001"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "getRoot",
+        "tags": ["platform"],
+        "responses": {
+          "200": {
+            "description": "Identidad del servicio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "getHealthLive",
+        "tags": ["platform"],
+        "responses": {
+          "200": {
+            "description": "Liveness (no toca dependencias).",
+            "content": {
+              "application/health+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "getHealthReady",
+        "tags": ["platform"],
+        "responses": {
+          "200": {
+            "description": "Readiness OK.",
+            "content": {
+              "application/health+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Readiness degradada (sin detalles internos).",
+            "content": {
+              "application/health+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthStatus": {
+        "type": "string",
+        "enum": ["healthy", "degraded"]
+      },
+      "RootResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["service-name", "api-version", "docs-url", "health-url"],
+        "properties": {
+          "service-name": {
+            "type": "string"
+          },
+          "api-version": {
+            "type": "string"
+          },
+          "docs-url": {
+            "type": "string"
+          },
+          "health-url": {
+            "type": "string"
+          }
+        }
+      },
+      "LivenessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/HealthStatus"
+          }
+        }
+      },
+      "ReadinessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "checks"],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HealthStatus"
+            }
+          }
+        }
+      }
+    }
+  }
+}
