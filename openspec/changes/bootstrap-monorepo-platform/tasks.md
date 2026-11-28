@@ -46,9 +46,9 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 
 ## 7. Frontend web (WEB)
 
-- [ ] 7.1 (WEB) Scaffold Vite+React+TS estricto: router, providers (Query/Zustand/i18next), error boundary, layout con selector ES/EN visible; verificar `npm run build` + Vitest de render del shell.
-- [ ] 7.2 (WEB) Generación `openapi-typescript`+`openapi-fetch` del api-client + check de sincronía en pipeline (regenerar = sin diff); verificar script ejecutado dos veces con el mismo hash.
-- [ ] 7.3 (WEB) `es.json`/`en.json` con las 6 keys de spec 001 §7 + test Vitest de cambio ES↔EN sin recarga; verificar verdes y coverage ≥70% umbral configurado.
+- [x] 7.1 (WEB) Scaffold Vite+React+TS estricto: router, providers (Query/Zustand/i18next), error boundary, layout con selector ES/EN visible; verificar `npm run build` + Vitest de render del shell. ✅ **verificado por orquestador**: build exit 0, lint exit 0, tests 6 ficheros/18 verdes, cobertura statements 100%/branches 73.7% (umbral 70%).
+- [x] 7.2 (WEB) Generación `openapi-typescript`+`openapi-fetch` del api-client + check de sincronía en pipeline (regenerar = sin diff); verificar script ejecutado dos veces con el mismo hash. ✅ check:api-client OK SHA-256 idéntico (93e0f56f…); prueba negativa documentada por el agente (manipular schema.ts → exit 1). ⚠️ Regeneración contra swagger REAL = paso CI 9.x (habrá drift esperado por diseño).
+- [x] 7.3 (WEB) `es.json`/`en.json` con las 6 keys de spec 001 §7 + test Vitest de cambio ES↔EN sin recarga; verificar verdes y coverage ≥70% umbral configurado. ✅ 6 keys exactas, parity test = espejo del job 9.2, umbral en vite.config. Zod/RHF omitidos adrede (sin formularios en 001 — AGENTS §9).
 
 ## 8. Móvil (MOB)
 
