@@ -57,6 +57,7 @@ rules:
 operations:
   apply:
     guidance:
+      - "Modo híbrido (decisión usuario 2026-11-28): el agente primario ejecuta directamente solo el andamiaje mecánico (estructura de carpetas, ficheros de configuración, plantillas, commits). Cualquier lógica de dominio, tests TDD reales, seguridad o contratos se DELEGA al implementador especializado correspondiente; las auditorías siempre al coordinador OWASP."
       - "El orquestador no implementa código directamente: delega cada tarea en el implementador especializado y revisa su informe."
       - Los implementadores no editan proposal, specs, design, config, AGENTS.md ni baseline; el orquestador mantiene los artefactos OpenSpec.
       - No marques tareas completas sin revisar archivos reportados y resultados de pruebas (test en verde, incluida la cobertura de aislamiento de tenant y dual-BD si toca EF).

@@ -6,8 +6,8 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 
 - [x] 1.1 (PRIMARIO) `git init`, `.gitignore` multi-stack, rama `main`, primer commit del andamiaje de gobernanza y tag base; verificar con `git status` limpio y `git log` (P3). *El orquestador no puede: su shell solo permite `openspec *`.* ✅ commit `2d9ee60`, tag `base-governance`, `.gitattributes` añadido en `a0732b9`.
 - [x] 1.2 (PRIMARIO) Crear estructura de carpetas `backend/ frontend-web/ mobile/ deploy/ docs/` con READMEs de área; verificar que las rutas coinciden con README §6. ✅ commit `a0732b9` (READMEs de backend/frontend-web/mobile/deploy; docs/ preexistente).
-- [ ] 1.3 (BE) Solución .NET 8: `Fixedfy.sln` + proyectos Domain/Application/Infrastructure/Api + `tests/` por capa, nullable + implicit usings + warnings-as-errors; verificar `dotnet build` en verde.
-- [ ] 1.4 (ORQ) `LICENSE` Apache-2.0, `SECURITY.md` y `THIRD-PARTY-NOTICES.md` iniciales; verificar presencia y enlace desde README §14.
+- [x] 1.3 (BE) Solución .NET 8: `Fixedfy.sln` + proyectos Domain/Application/Infrastructure/Api + `tests/` por capa, nullable + implicit usings + warnings-as-errors; verificar `dotnet build` en verde. ✅ Ejecutada como primario bajo modo híbrido (andamiaje mecánico); build 0 warnings, 4/4 tests plantilla correctos. NU1903 mitigado fijando System.Net.Http 4.3.4 / System.Text.RegularExpressions 4.3.1 en tests.
+- [x] 1.4 (ORQ) `LICENSE` Apache-2.0, `SECURITY.md` y `THIRD-PARTY-NOTICES.md` iniciales; verificar presencia y enlace desde README §14. ✅ Apache-2.0 oficial (11 358 B) + política de reportes + notices iniciales.
 
 ## 2. API foundation (spec: api-foundation)
 
