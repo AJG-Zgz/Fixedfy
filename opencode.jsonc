@@ -1,0 +1,34 @@
+{
+  // Configuración de proyecto Fixedfy (fusiona con la global ~/.config/opencode).
+  // `default_agent` viene de opencode-sdd-owasp-starter: arranca con el orquestador SDD.
+  //
+  // Proveedores:
+  //  - openrouter (principal): modelos abiertos gratuitos. ⚠️ En tier free
+  //    OpenRouter limita ~50 peticiones/día por modelo; una sesión agentic
+  //    consume varias por paso — úsalo para trabajo real, no para martillarlo.
+  //  - ollama (secundario/local): qwen3 0.6b/1.7b — medidos ~2-4 tok/s en este
+  //    hardware (i3-530 sin AVX2, 6 GB): solo para pruebas offline puntuales.
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "development-orchestrator",
+  "providers": {
+    "ollama": {
+      "settings": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      }
+    },
+    "openrouter": {
+      "models": {
+        "nvidia/nemotron-3-ultra-550b-a55b:free": {
+          "name": "Nemotron 3 Ultra 550B A55B (free)"
+        },
+        "baidu/ernie-5.5-flash-preview:free": {
+          "name": "ERNIE 5.5 Flash Preview (free)"
+        },
+        "google/gemma-4-31b-it:free": {
+          "name": "Gemma 4 31B IT (free)"
+        }
+      }
+    }
+  },
+  "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+}

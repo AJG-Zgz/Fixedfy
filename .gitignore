@@ -1,0 +1,61 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.dll
+*.exe
+*.pdb
+*.cache
+artifacts/
+TestResults/
+*.binlog
+.dotnet/
+
+# NuGet
+packages/
+!.gitkeep
+
+# Node / Web / Mobile
+node_modules/
+**/dist/
+**/build/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-store/
+
+# Expo
+.expo/
+expo-env.d.ts.bak
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+*.pem
+secrets*.json
+secrets*.ya?ml
+credentials*.ya?ml
+appsettings.Production*.json
+
+# Docker / compose local
+docker-data/
+postgres-data/
+
+# IDE / SO
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# OpenCode cache local
+.xd/

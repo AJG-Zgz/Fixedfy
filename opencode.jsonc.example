@@ -1,0 +1,6 @@
+// Fragmento de referencia. Fusionar con opencode.json/opencode.jsonc existente;
+// no sustituir la configuración actual sin revisarla.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "development-orchestrator"
+}

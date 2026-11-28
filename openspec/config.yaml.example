@@ -1,0 +1,56 @@
+schema: spec-driven
+
+context: |
+  Este proyecto utiliza SDD con OpenSpec. Escribe los artefactos en español.
+  Arquitectura conocida: backend C#/.NET y ASP.NET Core, DDD, Clean Architecture,
+  CQRS, MediatR, FluentValidation y xUnit; frontend React/TypeScript; aplicación
+  móvil React Native/TypeScript. Confirma siempre las rutas, versiones y estructura
+  reales del repositorio antes de diseñar o implementar.
+
+  Baseline de seguridad: OWASP ASVS 5.0.0 L2 para backend/API/web con refuerzos
+  L3 seleccionados por riesgo; perfiles móviles MAS-L2 + P y MAS-R selectivo;
+  persistencia con controles ASVS aplicables y CIS Benchmark del motor real.
+  Consulta .opencode/security/OWASP-SECURITY-BASELINE.md.
+
+  El aislamiento entre tenants/empresas y la autorización a nivel de recurso
+  son requisitos transversales de máxima prioridad. No confíes en TenantId
+  proporcionado por el cliente ni en permisos de UI.
+
+rules:
+  proposal:
+    - Redacta en español y resume problema, objetivos, alcance y fuera de alcance.
+    - Identifica componentes afectados, actores, datos personales/confidenciales y riesgos principales.
+    - Indica compatibilidad, dependencias y estrategia de despliegue/reversión cuando proceda.
+    - No declares cumplimiento legal o certificación por el mero uso de OWASP.
+  specs:
+    - Escribe requisitos observables y verificables, preferiblemente con escenarios Given/When/Then.
+    - Incluye requisitos de autorización, tenant, privacidad, validación y errores cuando sean pertinentes.
+    - Relaciona requisitos con versión e ID exacto OWASP solo tras contrastarlo; no inventes IDs.
+    - Define resultados negativos: acceso no autorizado, tenant incorrecto, token inválido y recurso inexistente cuando aplique.
+  design:
+    - Describe componentes, contratos, flujos de datos, límites de confianza, persistencia y cambios de esquema.
+    - Incluye threat modeling proporcional al riesgo y controles OWASP relevantes.
+    - Explica cómo se deriva el tenant confiable y cómo se mantiene el aislamiento en Commands, Queries, SQL, cachés, ficheros y procesos asíncronos.
+    - Separa autenticación, autorización, validación de entradas e invariantes de dominio.
+    - Identifica decisiones pendientes, riesgos residuales, observabilidad y estrategia de pruebas.
+  tasks:
+    - Divide el trabajo en tareas pequeñas, verificables y con un único propietario.
+    - Cada tarea debe indicar ID estable, Owner (agente implementador), dependencias, componentes/rutas afectadas y resultado esperado.
+    - Incluye criterios de aceptación, pruebas funcionales y pruebas de seguridad aplicables.
+    - Indica referencias OpenSpec y OWASP versionadas cuando proceda.
+    - No asignes a dos agentes tareas que modifiquen los mismos archivos o migraciones simultáneamente.
+
+operations:
+  apply:
+    guidance:
+      - El orquestador no implementa código directamente: delega cada tarea en el implementador especializado y revisa su informe.
+      - Los implementadores no editan proposal, specs, design, config, AGENTS.md ni baseline; el orquestador mantiene los artefactos OpenSpec.
+      - No marques tareas completas sin revisar archivos reportados y resultados de pruebas.
+      - Ejecuta tareas paralelas solo cuando contratos y archivos estén desacoplados; usa secuencia o worktrees si hay solapamiento.
+      - Los cambios de autorización, identidad o multi-tenancy requieren pruebas negativas específicas entre tenants y roles.
+  archive:
+    guidance:
+      - No archives si hay tareas incompletas, críticos confirmados sin resolver o verificaciones obligatorias pendientes.
+      - Los riesgos aceptados deben incluir aprobación humana explícita, motivo, controles compensatorios, responsable y fecha de revisión.
+      - NOT_VERIFIABLE y PENDING_DYNAMIC_TEST no son PASS; deja constancia de las pruebas externas pendientes.
+      - Sincroniza las especificaciones permanentes y resume pruebas, auditorías y excepciones antes del archivo.

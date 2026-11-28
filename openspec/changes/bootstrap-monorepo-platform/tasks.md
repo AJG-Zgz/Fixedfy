@@ -1,0 +1,75 @@
+# Tasks
+
+Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-implementer` (WEB), `mobile-implementer` (MOB). Orquestador: `development-orchestrator`. Orden TDD dentro de cada grupo: test → código.
+
+## 1. Repositorio y esqueleto del monorepo
+
+- [ ] 1.1 (PRIMARIO) `git init`, `.gitignore` multi-stack, rama `main`, primer commit del andamiaje de gobernanza y tag base; verificar con `git status` limpio y `git log` (P3). *El orquestador no puede: su shell solo permite `openspec *`.*
+- [ ] 1.2 (PRIMARIO) Crear estructura de carpetas `backend/ frontend-web/ mobile/ deploy/ docs/` con READMEs de área; verificar que las rutas coinciden con README §6.
+- [ ] 1.3 (BE) Solución .NET 8: `Fixedfy.sln` + proyectos Domain/Application/Infrastructure/Api + `tests/` por capa, nullable + implicit usings + warnings-as-errors; verificar `dotnet build` en verde.
+- [ ] 1.4 (ORQ) `LICENSE` Apache-2.0, `SECURITY.md` y `THIRD-PARTY-NOTICES.md` iniciales; verificar presencia y enlace desde README §14.
+
+## 2. API foundation (spec: api-foundation)
+
+- [ ] 2.1 (BE) Tests primero: `HealthReady_DatabaseDown_Returns503Degraded` y `HealthReady_DbAndStorageUp_Returns200WithChecks` (Postgres/Testcontainers) — rojos hasta 2.3.
+- [ ] 2.2 (BE) Test de contrato `RootEndpoint_Get_ReturnsServiceInfo` kebab-case — rojo hasta 2.3.
+- [ ] 2.3 (BE) Implementar `GET /`, `/health/live`, `/health/ready` (checks BD + `IFileStorage`, timeout, `application/health+json` sin detalles); verificar tests 2.1–2.2 en verde.
+- [ ] 2.4 (BE) Tests de middleware: `ProblemDetails_ValidationFailure_Returns400Rfc7807` en host de prueba (sin endpoint artificial en producto) y correlación `X-Trace-Id`; verificar rojos.
+- [ ] 2.5 (BE) Middleware ProblemDetails RFC7807 + correlación/trace + versionado `/api/v1` + JSON kebab-case; verificar 2.4 en verde.
+- [ ] 2.6 (BE) Swagger/Swashbuckle solo Development + `SwaggerJson_Exists_AndVersionsV1`; verificar test en verde y UI 404 simulando Production.
+
+## 3. Cimientos de datos y tenant (spec: data-platform, multi-tenant-foundation)
+
+- [ ] 3.1 (BE) Tests: `DateTimeProvider_Default_ReturnsUtcNow` con reloj falso; analizador/arquitectura `DomainApplication_NoEngineSql_NoDbContext` (falla con `ILIKE`/`TOP` de muestra); verificar rojos.
+- [ ] 3.2 (BE) `IDateTimeProvider` en Domain/Application + `SystemDateTimeProvider` en Infrastructure; convención `DateTimeOffset` UTC; verificar 3.1 en verde.
+- [ ] 3.3 (DB) Tests de convención EF: `TenantFilter_Convention_EntityWithOrganizationId_IsFiltered` (entidad sintética + `ITenantContext` de prueba) y `EfProvider_SwitchPostgresSqlServer_SameModelApplies`; verificar rojos.
+- [ ] 3.4 (DB) `DbContext` + `IEntityTypeConfiguration` + design-time factory + selector `Database__Provider`; convención índice/filtro `OrganizationId`; **sin tablas/migración** (P1); verificar 3.3 en verde y `dotnet ef migrations list` vacío-controlado.
+- [ ] 3.5 (BE) `ITenantContext` resuelto en Api (claim `tenant_id`, validación `X-Tenant-Slug`) + tests negativos `TenantHeader_MismatchWithToken_Returns403` y `Token_WithoutTenantClaim_OperationDenied`; verificar verdes.
+
+## 4. Cuotas, validación CQRS y semilla (spec: quota-guard)
+
+- [ ] 4.1 (BE) Tests: `NoOpQuotaGuard_AnyTenant_AlwaysAllows`, `MockBillingProvider_LimitReached_DeniesWithQuotaExceeded`, y test de arquitectura `Ticketing_NoBillingReference`; verificar rojos.
+- [ ] 4.2 (BE) `IQuotaGuard` (Application) + `NoOpQuotaGuard`/Mock (Infrastructure) + registro condicional por `Billing:Enabled/Provider`; verificar 4.1 en verde.
+- [ ] 4.3 (BE) Tests `ValidationBehavior_CommandWithValidationErrors_HandlerNeverRuns` (e igual para Queries) + integración 400; verificar rojos.
+- [ ] 4.4 (BE) `ValidationBehavior` MediatR global + `AddValidatorsFromAssembly` + pipeline (correlación, logging); verificar 4.3 en verde.
+- [ ] 4.5 (BE) Seed Development/Test-only (`test-tenant`, `admin@fixedfy.test`) + test `Seed_ProductionEnvironment_DoesNotRun`; verificar verde.
+
+## 5. Observabilidad (spec: observability)
+
+- [ ] 5.1 (BE) Test `SerilogSink_RequestWithPii_LogsWithoutPii` (sink de memoria con email/token/cuerpo) — rojo.
+- [ ] 5.2 (BE) Serilog JSON con enriquecedores `traceId/tenantId/userId` + filtros de redacción; verificar 5.1 en verde.
+
+## 6. Docker y ejecución local (US-1)
+
+- [ ] 6.1 (ORQ) `deploy/docker-compose.yml` (api+postgres+mailhog, TLS dev) + `Dockerfile.api`; verificar `docker compose up` y `GET /health/ready` → 200 desde el host (smoke).
+- [ ] 6.2 (BE) Quickstart verificado paso a paso contra el README §7; actualizar README si falta algo (docs en el mismo PR).
+
+## 7. Frontend web (WEB)
+
+- [ ] 7.1 (WEB) Scaffold Vite+React+TS estricto: router, providers (Query/Zustand/i18next), error boundary, layout con selector ES/EN visible; verificar `npm run build` + Vitest de render del shell.
+- [ ] 7.2 (WEB) Generación `openapi-typescript`+`openapi-fetch` del api-client + check de sincronía en pipeline (regenerar = sin diff); verificar script ejecutado dos veces con el mismo hash.
+- [ ] 7.3 (WEB) `es.json`/`en.json` con las 6 keys de spec 001 §7 + test Vitest de cambio ES↔EN sin recarga; verificar verdes y coverage ≥70% umbral configurado.
+
+## 8. Móvil (MOB)
+
+- [ ] 8.1 (MOB) Scaffold Expo + Expo Router con SDK soportado seleccionado (justificado en PR), i18n `expo-localization` ES/EN y pantalla placeholder; verificar `npx expo start` sin errores y Jest de arranque.
+- [ ] 8.2 (MOB) Capa api-client generada compartida en enfoque + `session-store` placeholder (sin SecureStore real aún); verificar lint + tests Jest en verde.
+
+## 9. CI y puertas (US-3)
+
+- [ ] 9.1 (ORQ) `.github/workflows/ci.yml` completo: format → build → unit → integración dual-BD (Testcontainers Postgres+SQL Server) → web → móvil → license-check → i18n keys → docker build; verificar pipeline verde en un PR real (si el remoto no está, D7, se deja documentado el paso operativo).
+- [ ] 9.2 (ORQ) Job i18n: comparación de sets de keys es/en (ausentes Y sobrantes); verificar que una key inventada rompe el job (prueba negativa).
+- [ ] 9.3 (ORQ) License-check: `dotnet-project-licenses` + `npm license-checker` sobre lockfiles congelados (FluentAssertions 7.x, SPDX de Testcontainers=MIT corregido en plan §9); verificar job verde y `THIRD-PARTY-NOTICES.md` actualizado.
+- [ ] 9.4 (BE) Cabeceras de seguridad en API (HSTS/X-Content-Type-Options/CORS allowlist dev) + decisión CSP del estático documentada e implementada en `deploy/` (resuelve D6); verificar test de headers y doc en README §11.
+
+## 10. Verificación transversal
+
+- [ ] 10.1 (ORQ) Verificación de conformidad spec↔código con el subagente `fixedfy-spec-verifier` sobre `specs/001` y los 5 deltas; sin hallazgos bloqueantes.
+- [ ] 10.2 (ORQ) Verificación de seguridad con `fixedfy-security-verifier` + auditoría OWASP (`owasp-security-coordinator`) del scaffold; críticos = cero.
+- [ ] 10.3 (ORQ) Definición de Hecho AGENTS §11: checklist completado con evidencia (coberturas ≥80/70, dual-BD en CI, OpenAPI, i18n, auditoría, `dotnet format`, ESLint).
+
+## Workflow follow-up
+
+- Sincronizar los deltas a `openspec/specs/` al archivar (`/openspec-sync-specs` o archive).
+- Marcar `specs/001-bootstrap-monorepo/` como IMPLEMENTADA/VERIFICADA en su `tasks.md` local (la fuente de verdad funcional sigue ahí).
+- Archive de la change solo tras 10.1–10.3 en verde (`/openspec-archive-change`).
