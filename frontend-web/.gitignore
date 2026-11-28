@@ -1,0 +1,6 @@
+# Dependencias y artefactos locales del frontend web
+node_modules/
+dist/
+coverage/
+*.local
+.DS_Store

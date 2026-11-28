@@ -1,25 +1,48 @@
+using Fixedfy.Api.Endpoints;
+using Fixedfy.Api.Middleware;
+using Fixedfy.Api.Setup;
+using Fixedfy.Infrastructure;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
-builder.Services.AddControllers();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+// Composición de capas: Api solo cablea; la lógica vive en Application/Infrastructure (AGENTS §2).
+builder.AddFixedfySerilog();
+builder.Services.AddFixedfyJson();
+builder.Services.AddFixedfyProblemDetails();
+builder.Services.AddFixedfyOpenApi();
+builder.Services.AddFixedfyInfrastructure(builder.Configuration);
+builder.Services.AddFixedfyHealthChecks();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// 1) Correlación: primero, para que X-Trace-Id esté también en las respuestas de error.
+app.UseTraceCorrelation();
+
+// 2) Registro de petición: envuelve todo el pipeline interior y mide su duración real.
+app.UseFixedfyRequestLogging();
+
+// 3) Errores RFC 7807 (spec 001 §4). .NET 8 no tiene app.UseProblemDetails(): la combinación
+//    UseExceptionHandler + UseStatusCodePages sobre AddProblemDetails() es el equivalente exacto
+//    (verificado: 400/401/403/404/409/422 y 500 → application/problem+json, sin detalle interno).
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+// 4) Documentación SOLO en Development: en Production /swagger y su documento no se mapean → 404.
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseFixedfyOpenApi();
 }
 
-app.UseHttpsRedirection();
+// Sin UseHttpsRedirection en esta fase: los probes de salud no deben recibir 307 y el TLS dev se
+// resuelve en deploy/ (compose, tarea 6.1) junto con HSTS y demás cabeceras (tarea 9.4).
 
-app.UseAuthorization();
-
-app.MapControllers();
+app.MapServiceInfoEndpoint();
+app.MapFixedfyHealthEndpoints();
 
 app.Run();
+
+/// <summary>
+/// Expuesto para <c>WebApplicationFactory&lt;Program&gt;</c> en Fixedfy.Api.Tests.
+/// No añade superficie a la aplicación.
+/// </summary>
+public partial class Program;

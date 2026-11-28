@@ -1,19 +1,34 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
+
+  <!--
+    FrameworkReference necesario para que los tests vean los tipos de ASP.NET Core del host
+    (RequestDelegate, StatusCodes, HealthCheckResult). Microsoft.AspNetCore.Mvc.Testing trae el
+    manifiesto de content root, pero no los implícitos de un proyecto Sdk.Web.
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+    <!-- MIT: host de integración en memoria sobre el Program real de Fixedfy.Api -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
+    <!--
+      Testcontainers.PostgreSql NO se referencia: arrastra SSH.NET 2023.0.0 (NU1903 High,
+      GHSA-mggc-4xg6-vcxf / GHSA-q939-rpr3-3284) cuyo parche es 2026.0.0. El test marcado
+      [Trait("Requires","docker")] usa un Postgres alcanzable (service container de CI, tarea 9.1)
+      vía FIXEDFY_TEST_POSTGRES_CONNECTIONSTRING, sin dependencias vulnerables.
+    -->
   </ItemGroup>
 
   <ItemGroup>

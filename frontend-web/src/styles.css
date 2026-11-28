@@ -1,0 +1,147 @@
+/* Estilos base del shell (sin estilos inline masivos — AGENTS.md §5).
+   Contraste AA y focus visible (requisito a11y de tests AGENTS §5). */
+:root {
+  --ff-bg: #ffffff;
+  --ff-fg: #1f2328;
+  --ff-accent: #0b5fff;
+  --ff-muted: #57606a;
+  --ff-ok: #1a7f37;
+  --ff-warn: #b35900;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ff-bg: #0d1117;
+    --ff-fg: #e6edf3;
+    --ff-accent: #58a6ff;
+    --ff-muted: #8b949e;
+    --ff-ok: #3fb950;
+    --ff-warn: #d29922;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ff-bg);
+  color: var(--ff-fg);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.5;
+}
+
+.app-shell {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ff-fg) 15%, transparent);
+}
+
+.app-header h1 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+
+.language-switcher {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.language-switcher button {
+  border: 1px solid var(--ff-muted);
+  background: transparent;
+  color: var(--ff-fg);
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.language-switcher button.is-active {
+  background: var(--ff-accent);
+  border-color: var(--ff-accent);
+  color: #ffffff;
+}
+
+.language-switcher button:disabled {
+  cursor: default;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--ff-accent);
+  outline-offset: 2px;
+}
+
+.app-main {
+  padding-top: 1.5rem;
+}
+
+.home-page .skeleton-note {
+  color: var(--ff-muted);
+  font-style: italic;
+}
+
+.status-legend {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: flex;
+  gap: 1.25rem;
+}
+
+.status-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--ff-fg) 20%, transparent);
+  border-radius: 8px;
+  padding: 0.4rem 0.8rem;
+}
+
+.status-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
+
+.status-dot--healthy {
+  background: var(--ff-ok);
+}
+
+.status-dot--degraded {
+  background: var(--ff-warn);
+}
+
+.error-fallback {
+  margin-top: 2rem;
+  padding: 1rem;
+  border: 2px solid var(--ff-warn);
+  border-radius: 8px;
+}
+
+.error-fallback button {
+  background: var(--ff-accent);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+  font-weight: 600;
+}

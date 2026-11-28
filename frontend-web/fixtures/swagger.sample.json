@@ -1,0 +1,137 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Fixedfy API (fixture bootstrap)",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, GET /health/live, GET /health/ready) con JSON kebab-case del delta api-foundation. Sirve para fijar y verificar el pipeline de generación del api-client mientras el backend está en construcción; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real.",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:7001"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "getRoot",
+        "summary": "Endpoint informativo de servicio (sin auth)",
+        "responses": {
+          "200": {
+            "description": "Información del servicio en JSON kebab-case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "getHealthLive",
+        "summary": "Liveness sin dependencias (probes anónimos)",
+        "responses": {
+          "200": {
+            "description": "Proceso vivo",
+            "content": {
+              "application/health+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLiveResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "getHealthReady",
+        "summary": "Readiness con checks de base de datos y almacenamiento",
+        "responses": {
+          "200": {
+            "description": "Todo operativo",
+            "content": {
+              "application/health+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio degradado, sin stack traces ni detalles internos",
+            "content": {
+              "application/health+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthStatus": {
+        "type": "string",
+        "enum": ["healthy", "degraded"]
+      },
+      "RootResponse": {
+        "type": "object",
+        "required": ["service-name", "api-version", "docs-url", "health-url"],
+        "properties": {
+          "service-name": {
+            "type": "string"
+          },
+          "api-version": {
+            "type": "string"
+          },
+          "docs-url": {
+            "type": "string"
+          },
+          "health-url": {
+            "type": "string"
+          }
+        }
+      },
+      "HealthLiveResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/HealthStatus"
+          }
+        }
+      },
+      "HealthChecks": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/HealthStatus"
+          }
+        }
+      },
+      "HealthReadyResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/HealthChecks"
+          }
+        }
+      }
+    }
+  }
+}
