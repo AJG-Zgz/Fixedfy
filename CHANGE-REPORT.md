@@ -18,3 +18,9 @@
 - Los auditores solo realizan análisis estático. Integrar SAST/SCA/DAST/MASTG y pruebas de integración aparte.
 - La consola OpenCode, los permisos efectivos y el comportamiento de subagentes deben validarse en la versión de OpenCode instalada.
 - No se configura modelo/proveedor; cada equipo debe asignar modelos autorizados según coste, capacidad y política de datos.
+
+## Decisiones ajustadas al adoptar en Fixedfy (2026-11-28)
+
+- (7) `shell: ask` global sustituido por **allowlist de tooling de desarrollo** (opción A acordada con el usuario): construcciones dotnet/npm/npx/git lectura/openspec en `allow`; denegados duros intactos y endurecidos (`git push`, `git commit`, `*publish` ahora también sin argumentos, `ef database update`, `kubectl/terraform apply`). Justificación: 3 implementadores en paralelo generaban decenas de prompts por sesión; el gate real es CI + puertas del orquestador.
+- Permisos `edit` de implementadores restringidos a su carpeta real (backend/frontend-web/mobile) cuando se creó la estructura del monorepo — cierre del riesgo declarado en "Riesgos y limitaciones deliberados".
+- Se conservan como estaban: auditores solo lectura, orquestador sin código de producto, patrones de secretos en lectura.

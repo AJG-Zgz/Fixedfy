@@ -45,17 +45,97 @@ permissions:
   - action: "shell"
     resource: "*"
     effect: ask
+  # ---- Opción A (2026-11-28): allowlist de tooling de desarrollo ----
+  - action: "shell"
+    resource: "dotnet build*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet test*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet restore*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet run*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet new*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet add*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet list*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet format*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet sln*"
+    effect: allow
+  - action: "shell"
+    resource: "dotnet ef migrations*"
+    effect: allow
+  - action: "shell"
+    resource: "npm*"
+    effect: allow
+  - action: "shell"
+    resource: "npx*"
+    effect: allow
+  - action: "shell"
+    resource: "pnpm*"
+    effect: allow
+  - action: "shell"
+    resource: "yarn*"
+    effect: allow
+  - action: "shell"
+    resource: "node*"
+    effect: allow
+  - action: "shell"
+    resource: "git status*"
+    effect: allow
+  - action: "shell"
+    resource: "git log*"
+    effect: allow
+  - action: "shell"
+    resource: "git diff*"
+    effect: allow
+  - action: "shell"
+    resource: "git show*"
+    effect: allow
+  - action: "shell"
+    resource: "git ls-files*"
+    effect: allow
+  - action: "shell"
+    resource: "openspec*"
+    effect: allow
+  # ---- denegados duros (última regla gana: priman sobre la allowlist) ----
+  - action: "shell"
+    resource: "git push"
+    effect: deny
   - action: "shell"
     resource: "git push *"
+    effect: deny
+  - action: "shell"
+    resource: "git commit"
     effect: deny
   - action: "shell"
     resource: "git commit *"
     effect: deny
   - action: "shell"
+    resource: "npm publish"
+    effect: deny
+  - action: "shell"
     resource: "npm publish *"
     effect: deny
   - action: "shell"
+    resource: "pnpm publish"
+    effect: deny
+  - action: "shell"
     resource: "pnpm publish *"
+    effect: deny
+  - action: "shell"
+    resource: "yarn publish"
     effect: deny
   - action: "shell"
     resource: "yarn publish *"
