@@ -4,8 +4,8 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 
 ## 1. Repositorio y esqueleto del monorepo
 
-- [ ] 1.1 (PRIMARIO) `git init`, `.gitignore` multi-stack, rama `main`, primer commit del andamiaje de gobernanza y tag base; verificar con `git status` limpio y `git log` (P3). *El orquestador no puede: su shell solo permite `openspec *`.*
-- [ ] 1.2 (PRIMARIO) Crear estructura de carpetas `backend/ frontend-web/ mobile/ deploy/ docs/` con READMEs de área; verificar que las rutas coinciden con README §6.
+- [x] 1.1 (PRIMARIO) `git init`, `.gitignore` multi-stack, rama `main`, primer commit del andamiaje de gobernanza y tag base; verificar con `git status` limpio y `git log` (P3). *El orquestador no puede: su shell solo permite `openspec *`.* ✅ commit `2d9ee60`, tag `base-governance`, `.gitattributes` añadido en `a0732b9`.
+- [x] 1.2 (PRIMARIO) Crear estructura de carpetas `backend/ frontend-web/ mobile/ deploy/ docs/` con READMEs de área; verificar que las rutas coinciden con README §6. ✅ commit `a0732b9` (READMEs de backend/frontend-web/mobile/deploy; docs/ preexistente).
 - [ ] 1.3 (BE) Solución .NET 8: `Fixedfy.sln` + proyectos Domain/Application/Infrastructure/Api + `tests/` por capa, nullable + implicit usings + warnings-as-errors; verificar `dotnet build` en verde.
 - [ ] 1.4 (ORQ) `LICENSE` Apache-2.0, `SECURITY.md` y `THIRD-PARTY-NOTICES.md` iniciales; verificar presencia y enlace desde README §14.
 
