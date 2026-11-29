@@ -11,6 +11,15 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.11" />
+    <!-- MIT: Sqlite SOLO dev/test (delta data-platform); el selector lo rechaza en Production -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
+    <!--
+      Mitigación NU1903 (GHSA-2m69-gcr7-jv3q / CVE-2025-6965): EF 8 arrastra SQLitePCLRaw 2.1.6,
+      con SQLite nativo < 3.50.2 (High). Fijamos la cabecera de familia 3.x (Apache-2.0), que trae
+      SQLite 3.53.x parcheado; mismo patrón que System.Net.Http 4.3.4 en Directory.Build.props.
+      drop-in compatible: Microsoft.Data.Sqlite resuelve SQLitePCLRaw por nombre de ensamblado.
+    -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <!-- MIT: solo design-time (migraciones/DbSet en tarea 3.4, database-implementer) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

@@ -6,6 +6,7 @@ using Fixedfy.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -27,20 +28,30 @@ public static class InfrastructureServiceCollectionExtensions
     /// <c>Storage:Provider</c>).
     /// </summary>
     /// <remarks>
-    /// Alcance de la tarea 2.x: lo mínimo para los readiness checks. Modelo de entidades,
-    /// <c>IEntityTypeConfiguration</c>, factoría design-time, convención de filtro por
-    /// <c>OrganizationId</c> y soporte SQLite dev-only corresponden a la tarea 3.4
-    /// (database-implementer).
+    /// Tarea 3.4 completada: convención de filtro/índice por <c>OrganizationId</c> en
+    /// <see cref="FixedfyDbContext"/>, factoría design-time (<see cref="FixedfyDbContextDesignTimeFactory"/>)
+    /// y selector con <c>Sqlite</c> admitido solo en Development/Test (delta data-platform).
+    /// Sigue sin haber modelo de negocio ni migraciones (spec 001, decisión P1): las entidades y
+    /// sus <c>IEntityTypeConfiguration</c> legítimas llegan con la spec que defina tablas (003+).
     /// </remarks>
+    /// <param name="environmentName">
+    /// Nombre de entorno autoritativo (en Api: <c>builder.Environment.EnvironmentName</c>, tarea
+    /// 3.5). Es la fuente que decide si <c>Sqlite</c> está permitido; si no se pasa, la
+    /// composición hace fallback a <c>configuration["environment"]</c> y luego a las variables
+    /// <c>ASPNETCORE_ENVIRONMENT</c>/<c>DOTNET_ENVIRONMENT</c>. Un entorno desconocido se trata
+    /// como no-Production (los hosts de prueba no sembran estas claves); la negación estricta
+    /// exige que el anfitrión pase el nombre explícito.
+    /// </param>
     public static IServiceCollection AddFixedfyInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        string? environmentName = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.AddFixedfyClock();
-        services.AddFixedfyDatabase(configuration);
+        services.AddFixedfyDatabase(configuration, environmentName);
         services.AddFixedfyFileStorage(configuration);
         return services;
     }
@@ -56,8 +67,17 @@ public static class InfrastructureServiceCollectionExtensions
         return services;
     }
 
-    private static IServiceCollection AddFixedfyDatabase(this IServiceCollection services, IConfiguration configuration)
+    private static IServiceCollection AddFixedfyDatabase(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string? environmentName)
     {
+        // Contexto de tenant con defecto nulo y seguro: mientras la tarea 3.5 (backend-implementer)
+        // no registre en Api la implementación derivada del claim tenant_id del JWT, la convención
+        // de FixedfyDbContext produce un filtro que no coincide con ninguna fila (nunca "todas").
+        // TryAdd: si un host registra su ITenantContext antes, esa implementación gana sin duplicar.
+        services.TryAddScoped<ITenantContext, NullTenantContext>();
+
         // Lectura DIFERIDA dentro de la acción de opciones: así ven tanto appsettings como las
         // fuentes inyectadas por WebApplicationFactory (que se aplican al Build, no antes —
         // causa raíz del fallo en hosts de prueba). La configuración inválida se reporta en el
@@ -75,6 +95,20 @@ public static class InfrastructureServiceCollectionExtensions
                 case DatabaseProviders.SqlServerKey:
                     options.UseSqlServer(connectionString);
                     break;
+                case DatabaseProviders.SqliteKey:
+                    // Delta data-platform: Sqlite SOLO en Development/Test. En Production la única
+                    // fuente autoritativa es el entorno (parámetro explícito > configuration >
+                    // variables de entorno); el gate corre en la acción diferida, igual que el
+                    // resto de la configuración.
+                    if (IsProduction(configuration, environmentName))
+                    {
+                        throw new InvalidOperationException(
+                            "El proveedor 'Sqlite' solo está habilitado en Development/Test; " +
+                            "en Production use 'Postgres' o 'SqlServer' (delta data-platform).");
+                    }
+
+                    options.UseSqlite(connectionString);
+                    break;
                 default:
                     throw new InvalidOperationException($"Proveedor de base de datos no soportado: '{provider}'.");
             }
@@ -82,6 +116,24 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddScoped<IDatabaseReadinessProbe, DatabaseReadinessProbe>();
         return services;
+    }
+
+    /// <summary>
+    /// Decide si el anfitrión corre en Production. Fuentes, en orden de autoridad: nombre
+    /// explícito (Api lo pasará de <c>IHostEnvironment</c> en 3.5), clave de configuración
+    /// <c>environment</c> (sembrada por Generic Host) y variables <c>ASPNETCORE_ENVIRONMENT</c>/
+    /// <c>DOTNET_ENVIRONMENT</c>. Desconocido ⇒ no-Production, deliberado para no romper hosts de
+    /// prueba sin entorno sembrado: la negación estricta de Sqlite-Production exige nombre
+    /// resolvable; el aislamiento de tenant no depende de este gate.
+    /// </summary>
+    private static bool IsProduction(IConfiguration configuration, string? environmentName)
+    {
+        var name = environmentName
+            ?? configuration["environment"]
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+
+        return string.Equals(name?.Trim(), "Production", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string RequireConnectionString(IConfiguration configuration)
