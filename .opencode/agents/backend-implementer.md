@@ -1,7 +1,8 @@
 ---
 description: "Implementador especializado en C#/.NET, ASP.NET Core, API REST, DDD, CQRS, MediatR, FluentValidation y xUnit."
 mode: subagent
-steps: 50
+model: "opencode-go/qwen3.8-flash"
+steps: 80
 permissions:
   - action: "*"
     resource: "*"

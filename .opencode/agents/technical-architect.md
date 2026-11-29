@@ -1,6 +1,7 @@
 ---
 description: "Arquitecto técnico de solo lectura para evaluar impacto y diseño DDD/Clean Architecture/CQRS, API, web, móvil y persistencia."
 mode: subagent
+model: "opencode-go/qwen3.8-flash"
 steps: 20
 permissions:
   - action: "*"

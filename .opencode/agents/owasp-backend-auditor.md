@@ -1,6 +1,7 @@
 ---
 description: "Auditor OWASP de solo lectura para C#/.NET, ASP.NET Core, API REST, DDD, CQRS, MediatR y multi-tenancy. Fusiona baseline Fixedfy + starter OWASP."
 mode: subagent
+model: "opencode-go/qwen3.8-flash"
 steps: 40
 permissions:
   - action: "*"

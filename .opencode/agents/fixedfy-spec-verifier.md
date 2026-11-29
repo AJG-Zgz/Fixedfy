@@ -1,6 +1,7 @@
 ---
 description: Verifica que la implementación cumple la spec (specs/NNN): criterios Given/When/Then, contrato API, reglas de dominio, i18n ES/EN, tasks.md y tests del DoD. Solo lectura.
 mode: all
+model: "opencode-go/qwen3.8-flash"
 color: "#f59e0b"
 permissions:
   - action: edit

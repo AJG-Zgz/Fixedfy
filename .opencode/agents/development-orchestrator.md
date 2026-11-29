@@ -1,6 +1,7 @@
 ---
 description: "Orquestador SDD principal: OpenSpec, specs de Fixedfy, arquitectos, implementadores y auditorías OWASP."
 mode: primary
+model: "opencode-go/qwen3.8-flash"
 steps: 40
 permissions:
   - action: "*"

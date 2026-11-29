@@ -30,5 +30,8 @@
       }
     }
   },
-  "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+  // Modelo: sesión y subagentes trabajan en opencode-go/qwen3.8-flash (decisión 2026-11-29:
+  // continuidad sin depender de la cuota ~50/día de OpenRouter free). Los modelos free de
+  // OpenRouter quedan disponibles para elegirlos a mano con /model si falta capacidad.
+  "model": "opencode-go/qwen3.8-flash"
 }

@@ -1,6 +1,7 @@
 ---
 description: Auditoría de seguridad Fixedfy: aislamiento multi-tenant, auth/JWT/2FA, OWASP, PII y secretos, audit log, dependencias vulnerables y licencias OSS. Solo lectura.
 mode: all
+model: "opencode-go/qwen3.8-flash"
 color: "#ef4444"
 permissions:
   - action: edit
