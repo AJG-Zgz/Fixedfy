@@ -23,7 +23,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Liveness sin dependencias (probes anónimos) */
+        /** Liveness sin dependencias (probes anÃ³nimos) */
         get: operations["getHealthLive"];
         put?: never;
         post?: never;
@@ -91,7 +91,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Información del servicio en JSON kebab-case */
+            /** @description InformaciÃ³n del servicio en JSON kebab-case */
             200: {
                 headers: {
                     [name: string]: unknown;

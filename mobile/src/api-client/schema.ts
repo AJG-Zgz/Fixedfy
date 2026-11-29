@@ -11,6 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Endpoint informativo de servicio (sin auth) */
         get: operations["getRoot"];
         put?: never;
         post?: never;
@@ -27,6 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Liveness sin dependencias (probes anÃ³nimos) */
         get: operations["getHealthLive"];
         put?: never;
         post?: never;
@@ -43,6 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Readiness con checks de base de datos y almacenamiento */
         get: operations["getHealthReady"];
         put?: never;
         post?: never;
@@ -64,14 +67,16 @@ export interface components {
             "docs-url": string;
             "health-url": string;
         };
-        LivenessResponse: {
+        HealthLiveResponse: {
             status: components["schemas"]["HealthStatus"];
         };
-        ReadinessResponse: {
+        HealthChecks: {
+            database?: components["schemas"]["HealthStatus"];
+            storage?: components["schemas"]["HealthStatus"];
+        };
+        HealthReadyResponse: {
             status: components["schemas"]["HealthStatus"];
-            checks: {
-                [key: string]: components["schemas"]["HealthStatus"];
-            };
+            checks?: components["schemas"]["HealthChecks"];
         };
     };
     responses: never;
@@ -91,7 +96,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Identidad del servicio. */
+            /** @description InformaciÃ³n del servicio en JSON kebab-case */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -111,13 +116,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Liveness (no toca dependencias). */
+            /** @description Proceso vivo */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/health+json": components["schemas"]["LivenessResponse"];
+                    "application/health+json": components["schemas"]["HealthLiveResponse"];
                 };
             };
         };
@@ -131,22 +136,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Readiness OK. */
+            /** @description Todo operativo */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/health+json": components["schemas"]["ReadinessResponse"];
+                    "application/health+json": components["schemas"]["HealthReadyResponse"];
                 };
             };
-            /** @description Readiness degradada (sin detalles internos). */
+            /** @description Servicio degradado, sin stack traces ni detalles internos */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/health+json": components["schemas"]["ReadinessResponse"];
+                    "application/health+json": components["schemas"]["HealthReadyResponse"];
                 };
             };
         };

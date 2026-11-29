@@ -1,23 +1,23 @@
 {
-  "openapi": "3.0.1",
+  "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Fixture contractual de spec 001 (GET /, /health/live, /health/ready). Refleja el contrato aprobado; se reemplaza por /swagger/v1/swagger.json del backend cuando esté en vivo.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, GET /health/live, GET /health/ready) con JSON kebab-case del delta api-foundation. Sirve para fijar y verificar el pipeline de generaciÃ³n del api-client mientras el backend estÃ¡ en construcciÃ³n; CI (tarea 9.x) generarÃ¡ contra /swagger/v1/swagger.json real.",
     "version": "v1"
   },
   "servers": [
     {
-      "url": "https://localhost:7001"
+      "url": "http://localhost:7001"
     }
   ],
   "paths": {
     "/": {
       "get": {
         "operationId": "getRoot",
-        "tags": ["platform"],
+        "summary": "Endpoint informativo de servicio (sin auth)",
         "responses": {
           "200": {
-            "description": "Identidad del servicio.",
+            "description": "InformaciÃ³n del servicio en JSON kebab-case",
             "content": {
               "application/json": {
                 "schema": {
@@ -32,14 +32,14 @@
     "/health/live": {
       "get": {
         "operationId": "getHealthLive",
-        "tags": ["platform"],
+        "summary": "Liveness sin dependencias (probes anÃ³nimos)",
         "responses": {
           "200": {
-            "description": "Liveness (no toca dependencias).",
+            "description": "Proceso vivo",
             "content": {
               "application/health+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LivenessResponse"
+                  "$ref": "#/components/schemas/HealthLiveResponse"
                 }
               }
             }
@@ -50,24 +50,24 @@
     "/health/ready": {
       "get": {
         "operationId": "getHealthReady",
-        "tags": ["platform"],
+        "summary": "Readiness con checks de base de datos y almacenamiento",
         "responses": {
           "200": {
-            "description": "Readiness OK.",
+            "description": "Todo operativo",
             "content": {
               "application/health+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReadinessResponse"
+                  "$ref": "#/components/schemas/HealthReadyResponse"
                 }
               }
             }
           },
           "503": {
-            "description": "Readiness degradada (sin detalles internos).",
+            "description": "Servicio degradado, sin stack traces ni detalles internos",
             "content": {
               "application/health+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReadinessResponse"
+                  "$ref": "#/components/schemas/HealthReadyResponse"
                 }
               }
             }
@@ -84,7 +84,6 @@
       },
       "RootResponse": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["service-name", "api-version", "docs-url", "health-url"],
         "properties": {
           "service-name": {
@@ -101,9 +100,8 @@
           }
         }
       },
-      "LivenessResponse": {
+      "HealthLiveResponse": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["status"],
         "properties": {
           "status": {
@@ -111,19 +109,26 @@
           }
         }
       },
-      "ReadinessResponse": {
+      "HealthChecks": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["status", "checks"],
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/HealthStatus"
+          }
+        }
+      },
+      "HealthReadyResponse": {
+        "type": "object",
+        "required": ["status"],
         "properties": {
           "status": {
             "$ref": "#/components/schemas/HealthStatus"
           },
           "checks": {
-            "type": "object",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/HealthStatus"
-            }
+            "$ref": "#/components/schemas/HealthChecks"
           }
         }
       }

@@ -1,8 +1,8 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Fixedfy API (fixture bootstrap)",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, GET /health/live, GET /health/ready) con JSON kebab-case del delta api-foundation. Sirve para fijar y verificar el pipeline de generación del api-client mientras el backend está en construcción; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real.",
+    "title": "Fixedfy API",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, GET /health/live, GET /health/ready) con JSON kebab-case del delta api-foundation. Sirve para fijar y verificar el pipeline de generaciÃ³n del api-client mientras el backend estÃ¡ en construcciÃ³n; CI (tarea 9.x) generarÃ¡ contra /swagger/v1/swagger.json real.",
     "version": "v1"
   },
   "servers": [
@@ -17,7 +17,7 @@
         "summary": "Endpoint informativo de servicio (sin auth)",
         "responses": {
           "200": {
-            "description": "Información del servicio en JSON kebab-case",
+            "description": "InformaciÃ³n del servicio en JSON kebab-case",
             "content": {
               "application/json": {
                 "schema": {
@@ -32,7 +32,7 @@
     "/health/live": {
       "get": {
         "operationId": "getHealthLive",
-        "summary": "Liveness sin dependencias (probes anónimos)",
+        "summary": "Liveness sin dependencias (probes anÃ³nimos)",
         "responses": {
           "200": {
             "description": "Proceso vivo",
