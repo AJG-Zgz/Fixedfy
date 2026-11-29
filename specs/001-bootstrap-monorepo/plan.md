@@ -94,6 +94,8 @@ Versiones objetivo según README/spec aprobada. El primer PR debe resolver versi
 |---|---|---|---|
 | .NET SDK / ASP.NET Core | .NET 8 LTS del entorno | MIT | Stack aprobado; framework de plataforma .NET. |
 | EF Core + proveedor PostgreSQL + proveedor SQL Server | 8.x | MIT | EF agnóstico y dos motores requeridos; se evita SQL por proveedor en Domain/Application. |
+| Proveedor SQLite EF Core (`Microsoft.EntityFrameworkCore.Sqlite`) | 8.0.11 (igual que Npgsql/SqlServer instalados) | MIT | Aprobada por orquestador 2026-11-29: exigida por el delta data-platform ("Sqlite solo en dev/test"); el selector la rechaza en Production. Solo apoyo dev/test, sin tablas en esta fase (P1). |
+| Herramienta local `dotnet-ef` (`backend/.config/dotnet-tools.json`) | 8.0.11 | MIT | Solo dev/design-time (fija versión coincidente con EF runtime; evita el desajuste 7.0.x observado). No se empaqueta ni despliega; `migrations add`/`database update` siguen prohibidos hasta su change (AGENTS.md §8). |
 | MediatR | 12.x objetivo | Apache-2.0 | Mediación y eventos in-process exigidos por arquitectura. Verificar versión/licencia publicada antes de fijar. |
 | FluentValidation + FluentValidation.DependencyInjectionExtensions | 11.x/12.x objetivo (verificar SPDX al congelar) | Apache-2.0 | Validación backend por convención; `ValidationBehavior` MediatR propio en Application (sin paquetes comunitarios obsoletos); `AddValidatorsFromAssembly` para registrar validators. |
 | Serilog + sink consola JSON | 3.x/4.x objetivo | Apache-2.0 | Logging estructurado; revisar licencias de paquetes transitivos. |
