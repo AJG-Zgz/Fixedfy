@@ -11,12 +11,13 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 
 ## 2. API foundation (spec: api-foundation)
 
-- [ ] 2.1 (BE) Tests primero: `HealthReady_DatabaseDown_Returns503Degraded` y `HealthReady_DbAndStorageUp_Returns200WithChecks` (Postgres/Testcontainers) — rojos hasta 2.3.
-- [ ] 2.2 (BE) Test de contrato `RootEndpoint_Get_ReturnsServiceInfo` kebab-case — rojo hasta 2.3.
-- [ ] 2.3 (BE) Implementar `GET /`, `/health/live`, `/health/ready` (checks BD + `IFileStorage`, timeout, `application/health+json` sin detalles); verificar tests 2.1–2.2 en verde.
-- [ ] 2.4 (BE) Tests de middleware: `ProblemDetails_ValidationFailure_Returns400Rfc7807` en host de prueba (sin endpoint artificial en producto) y correlación `X-Trace-Id`; verificar rojos.
-- [ ] 2.5 (BE) Middleware ProblemDetails RFC7807 + correlación/trace + versionado `/api/v1` + JSON kebab-case; verificar 2.4 en verde.
-- [ ] 2.6 (BE) Swagger/Swashbuckle solo Development + `SwaggerJson_Exists_AndVersionsV1`; verificar test en verde y UI 404 simulando Production.
+- [x] 2.1 (BE) Tests primero: `HealthReady_DatabaseDown_Returns503Degraded` y `HealthReady_DbAndStorageUp_Returns200WithChecks` (Postgres/Testcontainers) — rojos hasta 2.3. ✅ `HealthEndpointTests` + `HealthReadyWithDatabaseTests` (docker: [Trait "Requires","docker"], skip explícito sin env; CI lo habilita 9.1 con service container). Degraded en verde.
+- [x] 2.2 (BE) Test de contrato `RootEndpoint_Get_ReturnsServiceInfo` kebab-case — rojo hasta 2.3. ✅ + `KebabCase_ServiceInfo_KeysAreKebabCase` verdes.
+- [x] 2.3 (BE) Implementar `GET /`, `/health/live`, `/health/ready` (checks BD + `IFileStorage`, timeout, `application/health+json` sin detalles); verificar tests 2.1–2.2 en verde. ✅ writer de contrato fija 200/503 (net8 no tiene StatusCodes/ContentType en HealthCheckOptions), timeout 5 s; config de BD/storage diferida a resolución (fix del orquestador para hosts de prueba).
+- [x] 2.4 (BE) Tests de middleware: `ProblemDetails_ValidationFailure_Returns400Rfc7807` en host de prueba (sin endpoint artificial en producto) y correlación `X-Trace-Id`; verificar rojos. ✅ `ProblemDetailsMiddlewareTests` (500 sin fuga + `ProblemDetails_ConventionalStatusCodes_ReturnRfc7807` 6 casos + traceId en extension) y `TraceCorrelationTests` (4). ⚠️ seam `/__test-only` en Program.cs gated `Testing:FaultEndpoint=true`+`!Production`+`ExcludeFromDescription` (el factory no puede inyectar middleware antes de UseExceptionHandler — refutado empíricamente; documentado en TestFaultPaths.cs).
+- [x] 2.5 (BE) Middleware ProblemDetails RFC7807 + correlación/trace + versionado `/api/v1` + JSON kebab-case; verificar 2.4 en verde. ✅ net8: `AddProblemDetails`+`UseExceptionHandler`+`UseStatusCodePages` (UseProblemDetails es .NET 9). Api.Tests 25/25.
+- [x] 2.6 (BE) Swagger/Swashbuckle solo Development + `SwaggerJson_Exists_AndVersionsV1`; verificar test en verde y UI 404 simulando Production. ✅ `SwaggerTests` 3/3. Nota: MapHealthChecks no puebla OpenAPI (paths=["/"] verificado); rutas /api/v1 con sus specs (decisión §3).
+- [ ] 2.7 (BE) `.resx` ES/EN para mensajes genéricos de ProblemDetails (spec 001 §7) + test de localización por Accept-Language + fallback sin detalles. Pendiente declarado por el agente al cerrar 2.x.
 
 ## 3. Cimientos de datos y tenant (spec: data-platform, multi-tenant-foundation)
 

@@ -12,8 +12,8 @@ namespace Fixedfy.Api.Tests.Middleware;
 /// <c>X-Trace-Id</c> (tareas 2.4 y 2.5).
 /// </summary>
 /// <remarks>
-/// El endpoint que lanza la excepción vive en el host de prueba (<see cref="TestFaultMiddleware"/>),
-/// nunca en el producto (spec 001 plan §4).
+/// El endpoint que lanza la excepción es el seam de pruebas (config <c>Testing:FaultEndpoint=true</c>),
+/// inactivo en Production (spec 001 plan §4).
 /// </remarks>
 public sealed class ProblemDetailsMiddlewareTests
 {
@@ -22,7 +22,7 @@ public sealed class ProblemDetailsMiddlewareTests
     {
         using var factory = new FixedfyApiFactory(enableTestFaultEndpoint: true);
 
-        var response = await factory.CreateClient().GetAsync(TestFaultMiddleware.UnhandledExceptionPath);
+        var response = await factory.CreateClient().GetAsync(TestFaultPaths.UnhandledExceptionPath);
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -36,7 +36,7 @@ public sealed class ProblemDetailsMiddlewareTests
         Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("title").GetString()));
 
         // OWASP: ni el mensaje de la excepción ni la traza pueden salir del servidor.
-        Assert.DoesNotContain(TestFaultMiddleware.LeakMarker, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(TestFaultPaths.LeakMarker, body, StringComparison.Ordinal);
         Assert.DoesNotContain("InvalidOperationException", body, StringComparison.Ordinal);
         Assert.DoesNotContain("at Fixedfy", body, StringComparison.Ordinal);
     }
@@ -55,7 +55,7 @@ public sealed class ProblemDetailsMiddlewareTests
         using var factory = new FixedfyApiFactory(enableTestFaultEndpoint: true);
 
         var response = await factory.CreateClient()
-            .GetAsync($"{TestFaultMiddleware.StatusPath}/{statusCode}");
+            .GetAsync($"{TestFaultPaths.StatusPath}/{statusCode}");
 
         Assert.Equal((HttpStatusCode)statusCode, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -73,11 +73,11 @@ public sealed class ProblemDetailsMiddlewareTests
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TraceCorrelationMiddleware.HeaderName, traceId);
 
-        var response = await client.GetAsync(TestFaultMiddleware.UnhandledExceptionPath);
+        var response = await client.GetAsync(TestFaultPaths.UnhandledExceptionPath);
         var body = await response.Content.ReadAsStringAsync();
 
         // La cabecera sobrevive a la limpieza de la respuesta hecha por el manejador de excepciones.
-        Assert.Equal(traceId, Single(response, TraceCorrelationMiddleware.HeaderName));
+        Assert.Equal(traceId, response.SingleHeaderValue(TraceCorrelationMiddleware.HeaderName));
 
         using var document = JsonDocument.Parse(body);
         Assert.Equal(traceId, document.RootElement.GetProperty(ProblemDetailsSetup.TraceIdExtension).GetString());
@@ -97,7 +97,7 @@ public sealed class TraceCorrelationTests
 
         var response = await factory.CreateClient().GetAsync(path);
 
-        var traceId = Single(response, TraceCorrelationMiddleware.HeaderName);
+        var traceId = response.SingleHeaderValue(TraceCorrelationMiddleware.HeaderName);
         Assert.False(string.IsNullOrWhiteSpace(traceId));
         Assert.Matches("^[0-9a-f]{32}$", traceId);
     }
@@ -114,8 +114,8 @@ public sealed class TraceCorrelationTests
         var first = await client.GetAsync("/");
         var second = await client.GetAsync("/");
 
-        Assert.Equal(provided, Single(first, TraceCorrelationMiddleware.HeaderName));
-        Assert.Equal(provided, Single(second, TraceCorrelationMiddleware.HeaderName));
+        Assert.Equal(provided, first.SingleHeaderValue(TraceCorrelationMiddleware.HeaderName));
+        Assert.Equal(provided, second.SingleHeaderValue(TraceCorrelationMiddleware.HeaderName));
     }
 
     [Theory]
@@ -137,17 +137,11 @@ public sealed class TraceCorrelationTests
 
         var response = await factory.CreateClient().SendAsync(request);
 
-        var traceId = Single(response, TraceCorrelationMiddleware.HeaderName);
+        var traceId = response.SingleHeaderValue(TraceCorrelationMiddleware.HeaderName);
         Assert.Matches("^[0-9a-f]{32}$", traceId);
         if (provided.Length > 0)
         {
             Assert.DoesNotContain(provided, traceId, StringComparison.Ordinal);
         }
-    }
-
-    private static string Single(HttpResponseMessage response, string headerName)
-    {
-        Assert.True(response.Headers.TryGetValues(headerName, out var values));
-        return Assert.Single(values!);
     }
 }

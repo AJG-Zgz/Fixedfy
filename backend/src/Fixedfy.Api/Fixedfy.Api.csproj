@@ -18,4 +18,11 @@
     <ProjectReference Include="..\Fixedfy.Domain\Fixedfy.Domain.csproj" />
   </ItemGroup>
 
+  <!-- El vocabulario del contrato de salud es internal: se expone solo al proyecto de ensayos. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>Fixedfy.Api.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

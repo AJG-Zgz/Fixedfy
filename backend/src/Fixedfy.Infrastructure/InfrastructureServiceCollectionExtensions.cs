@@ -5,6 +5,7 @@ using Fixedfy.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Fixedfy.Infrastructure;
@@ -44,17 +45,15 @@ public static class InfrastructureServiceCollectionExtensions
 
     private static IServiceCollection AddFixedfyDatabase(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString(DatabaseConnectionStringName);
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                $"Falta la cadena de conexión '{DatabaseConnectionStringName}' (ConnectionStrings__Database).");
-        }
-
-        var provider = RequireConfiguration(configuration, $"Database:{ProviderKey}", "Database__Provider");
-
+        // Lectura DIFERIDA dentro de la acción de opciones: así ven tanto appsettings como las
+        // fuentes inyectadas por WebApplicationFactory (que se aplican al Build, no antes —
+        // causa raíz del fallo en hosts de prueba). La configuración inválida se reporta en el
+        // primer uso (DbContext/health check degradado), no en el arranque.
         services.AddDbContext<FixedfyDbContext>(options =>
         {
+            var connectionString = RequireConnectionString(configuration);
+            var provider = RequireConfiguration(configuration, $"Database:{ProviderKey}", "Database__Provider");
+
             switch (Normalize(provider))
             {
                 case DatabaseProviders.PostgresKey:
@@ -72,28 +71,44 @@ public static class InfrastructureServiceCollectionExtensions
         return services;
     }
 
+    private static string RequireConnectionString(IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString(DatabaseConnectionStringName);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                $"Falta la cadena de conexión '{DatabaseConnectionStringName}' (ConnectionStrings__Database).");
+        }
+
+        return connectionString;
+    }
+
     private static IServiceCollection AddFixedfyFileStorage(this IServiceCollection services, IConfiguration configuration)
     {
-        var provider = RequireConfiguration(configuration, $"Storage:{ProviderKey}", "Storage__Provider");
-        var configuredPath = configuration[$"{LocalFileStorageOptions.SectionName}:Path"];
-
-        var options = new LocalFileStorageOptions
-        {
-            RootPath = string.IsNullOrWhiteSpace(configuredPath)
-                ? LocalFileStorageOptions.DefaultRootPath
-                : configuredPath,
-        };
-
+        // Registro con fábrica diferida (misma razón que AddFixedfyDatabase): la configuración se
+        // lee a la primera resolución de IFileStorage, cuando todas las fuentes —incluidas las de
+        // los hosts de prueba— ya están aplicadas.
         // OCP (AGENTS.md §2): un proveedor nuevo = una clase nueva y una clave admitida aquí.
-        switch (Normalize(provider))
+        services.AddSingleton<IFileStorage>(sp =>
         {
-            case StorageProviders.LocalKey:
-                services.AddSingleton(Options.Create(options));
-                services.AddSingleton<IFileStorage, LocalFileStorage>();
-                break;
-            default:
-                throw new InvalidOperationException($"Proveedor de almacenamiento no soportado: '{provider}'.");
-        }
+            var provider = RequireConfiguration(configuration, $"Storage:{ProviderKey}", "Storage__Provider");
+
+            switch (Normalize(provider))
+            {
+                case StorageProviders.LocalKey:
+                    var configuredPath = configuration[$"{LocalFileStorageOptions.SectionName}:Path"];
+                    var options = Options.Create(new LocalFileStorageOptions
+                    {
+                        RootPath = string.IsNullOrWhiteSpace(configuredPath)
+                            ? LocalFileStorageOptions.DefaultRootPath
+                            : configuredPath,
+                    });
+
+                    return new LocalFileStorage(options, sp.GetRequiredService<ILogger<LocalFileStorage>>());
+                default:
+                    throw new InvalidOperationException($"Proveedor de almacenamiento no soportado: '{provider}'.");
+            }
+        });
 
         return services;
     }

@@ -24,10 +24,12 @@ public sealed class SwaggerTests
 
         // Documento versionado v1 (decisión del orquestador: no se inventan rutas /api/v1 de
         // negocio porque la decisión P1 de spec 001 prohíbe endpoints de negocio en esta fase).
+        // Ojo: MapHealthChecks NO puebla el documento OpenAPI en Swashbuckle 6.6 — las rutas de
+        // salud quedan fuera de "paths" (verificado); se documentan explícitamente cuando el
+        // contrato de negocio llegue con sus controllers.
         Assert.Equal("v1", root.GetProperty("info").GetProperty("version").GetString());
         Assert.Equal("Fixedfy API", root.GetProperty("info").GetProperty("title").GetString());
         Assert.True(root.TryGetProperty("paths", out var paths));
-        Assert.Contains("/health/ready", paths.EnumerateObject().Select(p => p.Name));
         Assert.Contains("/", paths.EnumerateObject().Select(p => p.Name));
     }
 

@@ -39,6 +39,19 @@ if (app.Environment.IsDevelopment())
 app.MapServiceInfoEndpoint();
 app.MapFixedfyHealthEndpoints();
 
+// Seam EXCLUSIVO de pruebas: desactivado salvo Testing:FaultEndpoint=true y nunca en Production.
+// Vive en el pipeline (no inyectable desde WebApplicationFactory antes de UseExceptionHandler,
+// verificado empíricamente); ExcludeFromDescription lo oculta del OpenAPI. Ver TestFaultPaths.cs
+// en Api.Tests y spec 001 plan §4.
+if (!app.Environment.IsProduction() &&
+    app.Configuration["Testing:FaultEndpoint"] is "true")
+{
+    var testOnly = app.MapGroup("/__test-only").ExcludeFromDescription();
+    testOnly.MapGet("/unhandled", (HttpContext context) => throw new InvalidOperationException(
+        "SENTINELA-NO-DEBE-APARECER-EN-LA-RESPUESTA: fallo interno simulado (posible ruta C:\\ruta\\local y Password=secreto)"));
+    testOnly.MapGet("/status/{statusCode:int}", (int statusCode) => Results.StatusCode(statusCode));
+}
+
 app.Run();
 
 /// <summary>

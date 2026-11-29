@@ -83,6 +83,7 @@ public sealed class LocalFileStorage : IFileStorage
     public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(storageKey);
+        EnsureValidKey(storageKey);
         cancellationToken.ThrowIfCancellationRequested();
 
         var source = ResolveOptional(storageKey);
@@ -194,6 +195,21 @@ public sealed class LocalFileStorage : IFileStorage
             ?? throw new ArgumentException("La clave de almacenamiento es inválida.", nameof(storageKey));
 
         return resolved;
+    }
+
+    /// <summary>
+    /// Rechaza explícitamente claves malformadas (traversal <c>..</c>, rutas absolutas, cualquier
+    /// separador de directorio): son entrada inválida (400/422), no "objeto inexistente" (404). Las
+    /// claves válidas pero ausentes siguen devolviendo <c>null</c> desde <see cref="OpenReadAsync"/>.
+    /// </summary>
+    private static void EnsureValidKey(string storageKey)
+    {
+        if (Path.IsPathRooted(storageKey)
+            || storageKey.Contains("..", StringComparison.Ordinal)
+            || storageKey.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, Path.VolumeSeparatorChar]) >= 0)
+        {
+            throw new ArgumentException("La clave de almacenamiento es inválida.", nameof(storageKey));
+        }
     }
 
     private string? ResolveOptional(string storageKey)

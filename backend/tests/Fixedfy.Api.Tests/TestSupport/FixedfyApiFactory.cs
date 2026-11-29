@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -5,8 +6,9 @@ using Microsoft.Extensions.Configuration;
 namespace Fixedfy.Api.Tests.TestSupport;
 
 /// <summary>
-/// Host de pruebas de la API. Solo existe en el proyecto de tests: el endpoint
-/// artificial de fallo (<see cref="TestFaultMiddleware"/>) NO se registra en el producto
+/// Host de pruebas de la API. Solo existe en el proyecto de tests: el seam de fallo
+/// (<see cref="TestFaultPaths"/>) se activa vía configuración (<c>Testing:FaultEndpoint=true</c>)
+/// y el producto no lo expone salvo en entornos no-productivos con esa bandera explícita
 /// (spec 001 plan §4: "No incluir endpoint artificial de error/validación en el producto").
 /// </summary>
 public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposable
@@ -48,27 +50,30 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
 
         // Valores por defecto del host de pruebas; los overrides del test se añaden después
         // para que ganen (las fuentes de configuración se resuelven en orden inverso).
+        // La BD siempre se aponta a una cadena inalcanzable: los checks degradan rápido y
+        // sin Docker; los tests que necesitan Postgres real ponen su propia variable (Requires=docker).
+        var defaults = new Dictionary<string, string?>
+        {
+            ["Storage:Provider"] = "Local",
+            ["Storage:Local:Path"] = StorageRoot,
+            ["Database:Provider"] = "Postgres",
+            ["ConnectionStrings:Database"] = UnreachableDatabaseConnectionString,
+            ["Serilog:MinimumLevel:Default"] = "Error",
+            ["Serilog:MinimumLevel:Override:Microsoft.AspNetCore"] = "Error",
+        };
+
+        if (_enableTestFaultEndpoint)
+        {
+            defaults["Testing:FaultEndpoint"] = "true";
+        }
+
         builder.ConfigureAppConfiguration((_, configurationBuilder) =>
-            configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Storage:Provider"] = "Local",
-                ["Storage:Local:Path"] = StorageRoot,
-                ["Serilog:MinimumLevel:Default"] = "Error",
-                ["Serilog:MinimumLevel:Override:Microsoft.AspNetCore"] = "Error",
-            }));
+            configurationBuilder.AddInMemoryCollection(defaults));
 
         if (_overrides.Count > 0)
         {
             builder.ConfigureAppConfiguration((_, configurationBuilder) =>
                 configurationBuilder.AddInMemoryCollection(_overrides));
-        }
-
-        if (_enableTestFaultEndpoint)
-        {
-            // Añadido al pipeline después de los middleware de la aplicación y antes del
-            // middleware de endpoints: así el exception handler de ProblemDetails lo envuelve
-            // y la respuesta es RFC 7807 real de extremo a extremo.
-            builder.Configure(app => app.UseMiddleware<TestFaultMiddleware>());
         }
 
         base.ConfigureWebHost(builder);

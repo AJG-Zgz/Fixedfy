@@ -65,7 +65,7 @@ public sealed class HealthEndpointTests
     }
 
     [Fact]
-    public async Task HealthContract_UnhealthyMapsToDegradedWord()
+    public void HealthContract_UnhealthyMapsToDegradedWord()
     {
         // El contrato de spec 001 solo tiene dos palabras; Unhealthy colapsa en "degraded".
         Assert.Equal("healthy", HealthContractResponseWriter.ToContractStatus(HealthStatus.Healthy));
