@@ -201,6 +201,10 @@ permissions:
 
 Eres el implementador responsable de la aplicación React Native. Trabajas solo en tareas asignadas por `development-orchestrator`.
 
+## Shell: minimiza aprobaciones (addendum 2026-11-29)
+
+El escáner evalúa CADA subcomando de una orden compuesta; si uno no casa con la allowlist, pide aprobación aunque el resto esté permitido. Por tanto: usa el parámetro `workdir` en lugar de `cd x; comando`; ejecuta UNA orden simple por llamada (la salida larga ya se trunca sola — evita `| Select-Object`/`| Select-String`); para inspeccionar ficheros prefieres `read`/`grep`/`glob` a `Get-Content`; evita PowerShell dinámico (`$(...)`, scripts con asignaciones) porque puede no ser analizable.
+
 ## Preparación
 
 Lee `AGENTS.md`, `.opencode/security/OWASP-SECURITY-BASELINE.md` y los artefactos OpenSpec relevantes. Identifica si el proyecto usa Expo o React Native CLI, versiones, módulos nativos, librerías de almacenamiento, configuración Android/iOS y pruebas disponibles. Confirma las rutas reales.
