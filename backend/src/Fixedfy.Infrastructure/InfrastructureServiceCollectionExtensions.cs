@@ -1,5 +1,6 @@
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
+using Fixedfy.Infrastructure.Clock;
 using Fixedfy.Infrastructure.Persistence;
 using Fixedfy.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -38,8 +39,20 @@ public static class InfrastructureServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddFixedfyClock();
         services.AddFixedfyDatabase(configuration);
         services.AddFixedfyFileStorage(configuration);
+        return services;
+    }
+
+    /// <summary>
+    /// Reloj único de la aplicación (tarea 3.2): singleton sin estado sobre el UTC del sistema.
+    /// Application define el contrato (<c>IDateTimeProvider</c>) y aquí solo se cablea la
+    /// implementación; los tests inyectan su propio reloj congelado (spec delta data-platform).
+    /// </summary>
+    private static IServiceCollection AddFixedfyClock(this IServiceCollection services)
+    {
+        services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         return services;
     }
 

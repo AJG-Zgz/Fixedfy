@@ -6,8 +6,11 @@ using Fixedfy.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
 // Composición de capas: Api solo cablea; la lógica vive en Application/Infrastructure (AGENTS §2).
+// AddFixedfyInfrastructure compone también el reloj UTC (IDateTimeProvider, tarea 3.2): ningún
+// endpoint lo consume aún, pero queda resuelto desde DI para los casos de uso de 3.x/specs.
 builder.AddFixedfySerilog();
 builder.Services.AddFixedfyJson();
+builder.Services.AddFixedfyLocalization();
 builder.Services.AddFixedfyProblemDetails();
 builder.Services.AddFixedfyOpenApi();
 builder.Services.AddFixedfyInfrastructure(builder.Configuration);
@@ -21,13 +24,18 @@ app.UseTraceCorrelation();
 // 2) Registro de petición: envuelve todo el pipeline interior y mide su duración real.
 app.UseFixedfyRequestLogging();
 
-// 3) Errores RFC 7807 (spec 001 §4). .NET 8 no tiene app.UseProblemDetails(): la combinación
+// 3) Localización (spec 001 §7): ES y EN por Accept-Language, defecto es-ES. ANTES del pipeline de
+//    errores, para que el feature de cultura esté resuelto cuando se arma el ProblemDetails.
+app.UseFixedfyRequestLocalization();
+
+// 4) Errores RFC 7807 (spec 001 §4). .NET 8 no tiene app.UseProblemDetails(): la combinación
 //    UseExceptionHandler + UseStatusCodePages sobre AddProblemDetails() es el equivalente exacto
 //    (verificado: 400/401/403/404/409/422 y 500 → application/problem+json, sin detalle interno).
+//    Los títulos/descripciones de esos códigos salen ya localizados de los .resx (tarea 2.7).
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// 4) Documentación SOLO en Development: en Production /swagger y su documento no se mapean → 404.
+// 5) Documentación SOLO en Development: en Production /swagger y su documento no se mapean → 404.
 if (app.Environment.IsDevelopment())
 {
     app.UseFixedfyOpenApi();
