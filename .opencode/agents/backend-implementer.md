@@ -112,6 +112,48 @@ permissions:
   - action: "shell"
     resource: "openspec*"
     effect: allow
+  # ---- Addendum 2026-11-29: el escáner partiendo compuestas (pipes, ";") ----
+  # Reglas para subcomandos de lectura/navegación típicos en PowerShell y para
+  # tooling dotnet completo (los denegados duros posteriores siguen ganando).
+  - action: "shell"
+    resource: "dotnet *"
+    effect: allow
+  - action: "shell"
+    resource: "cd *"
+    effect: allow
+  - action: "shell"
+    resource: "Select-Object*"
+    effect: allow
+  - action: "shell"
+    resource: "Select-String*"
+    effect: allow
+  - action: "shell"
+    resource: "Get-Content*"
+    effect: allow
+  - action: "shell"
+    resource: "Get-ChildItem*"
+    effect: allow
+  - action: "shell"
+    resource: "Get-FileHash*"
+    effect: allow
+  - action: "shell"
+    resource: "Measure-Object*"
+    effect: allow
+  - action: "shell"
+    resource: "ConvertFrom-Json*"
+    effect: allow
+  - action: "shell"
+    resource: "Format-List*"
+    effect: allow
+  - action: "shell"
+    resource: "Sort-Object*"
+    effect: allow
+  - action: "shell"
+    resource: "Where-Object*"
+    effect: allow
+  - action: "shell"
+    resource: "Test-Path*"
+    effect: allow
   # ---- denegados duros (última regla gana: priman sobre la allowlist) ----
   - action: "shell"
     resource: "git push"
@@ -145,6 +187,9 @@ permissions:
     effect: deny
   - action: "shell"
     resource: "dotnet ef database update *"
+    effect: deny
+  - action: "shell"
+    resource: "dotnet nuget push*"
     effect: deny
   - action: "shell"
     resource: "kubectl apply *"
