@@ -10,18 +10,39 @@ namespace Fixedfy.Infrastructure.Persistence;
 /// propiedad <c>OrganizationId</c> de tipo <see cref="Guid"/> o <see cref="Nullable{T}"/> recibe,
 /// por reflexión sobre el modelo y sin configuración por-entidad:
 /// <list type="bullet">
-/// <item>query filter global equivalente a <c>e.OrganizationId == context.CurrentTenantId</c>, y</item>
+/// <item>query filter global por el tenant del contexto activo y</item>
 /// <item>índice mono-columna sobre <c>OrganizationId</c>.</item>
 /// </list>
 /// Las entidades sin esa propiedad (p. ej. de tenancy o compartidas) quedan intactas.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Con <c>CurrentTenantId == null</c> la comparación nullificada (<see cref="Nullable{T}"/> ==) no
+/// Contrato del filtro según si la columna de tenant es nullable o no (ver <see cref="BuildTenantFilter"/>):
+/// </para>
+/// <list type="bullet">
+/// <item>
+/// Columna <b>no nullable</b>: <c>e.OrganizationId == context.CurrentTenantId</c>. Con
+/// <c>CurrentTenantId == null</c> la comparación nullificada (<see cref="Nullable{T}"/> ==) no
 /// coincide con ningún valor: sin contexto de tenant resuelto las consultas no devuelven NADA,
-/// nunca "todo". Verificado empíricamente: EF 8+Npgsql pliega ese caso a <c>WHERE FALSE</c> en el
-/// SQL compilado. Es el comportamiento por defecto de <c>NullTenantContext</c> hasta que la
+/// nunca "todo". Verificado empíricamente en EF 8: <c>WHERE FALSE</c> (Npgsql), <c>WHERE 0 = 1</c>
+/// (SQL Server) y <c>WHERE 0</c> (Sqlite).
+/// </item>
+/// <item>
+/// Columna <b>nullable</b> (<c>Guid? OrganizationId</c>): <c>e.OrganizationId != null &amp;&amp;
+/// e.OrganizationId == context.CurrentTenantId</c>. La guarda <c>IS NOT NULL</c> NO es opcional
+/// (hallazgo CR-P1 del informe OWASP 10.2): sin ella EF expande la igualdad a
+/// <c>(col = @p) OR (col IS NULL AND @p IS NULL)</c> y, con contexto nulo, el SQL emitido era
+/// <c>WHERE col IS NULL</c> — un camino sin tenant devolvía las filas huérfanas de TODAS las
+/// organizaciones. Es el comportamiento por defecto de <c>NullTenantContext</c> hasta que la
 /// tarea 3.5 derive el tenant del JWT en Api.
+/// </item>
+/// </list>
+/// <para>
+/// Filas huérfanas (contrato fijado aquí, input para specs/003): una fila con
+/// <c>OrganizationId IS NULL</c> no pertenece a ninguna organización y por tanto nunca es visible a
+/// través de una entidad sujeta a esta convención. Si se necesitara una tabla compartida o
+/// global-es, se modelará como entidad SIN propiedad <c>OrganizationId</c> (queda fuera de la
+/// convención), jamás como <c>OrganizationId</c> nullable con valor <c>null</c>.
 /// </para>
 /// <para>
 /// Límites honestos (AGENTS.md §15: el filtro global no es la única defensa): <c>IgnoreQueryFilters</c>
@@ -84,21 +105,56 @@ public static class TenantModelConvention
 
     private static bool IsTenantKeyType(Type type) => type == typeof(Guid) || type == typeof(Guid?);
 
+    /// <summary>
+    /// Construye el predicado de aislamiento para una entidad con <c>OrganizationId</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Columna <b>no nullable</b> (<see cref="Guid"/>): <c>(Guid?)e.OrganizationId == context.CurrentTenantId</c>.
+    /// Con <c>CurrentTenantId == null</c> la comparación es falsable de forma constante y EF pliega a
+    /// <c>WHERE FALSE</c> (Npgsql), <c>WHERE 0 = 1</c> (SQL Server) o <c>WHERE 0</c> (Sqlite): cero filas.
+    /// </para>
+    /// <para>
+    /// Columna <b>nullable</b> (<see cref="Nullable{T}"/>): <c>e.OrganizationId != null &amp;&amp;
+    /// e.OrganizationId == context.CurrentTenantId</c>. La guarda explícita es obligatoria (CR-P1): sin
+    /// ella, la semántica null de EF expande <c>col = @p</c> a
+    /// <c>(col = @p) OR (col IS NULL AND @p IS NULL)</c> y, cuando el contexto no tiene tenant
+    /// (<c>@p IS NULL</c>), el SQL resultante es <c>WHERE col IS NULL</c> — es decir, el camino
+    /// sin-tenant leería todas las filas huérfanas de todas las organizaciones. Con la guarda, la
+    /// conjunción <c>col IS NOT NULL</c> neutraliza esa rama sea cual sea el valor del parámetro.
+    /// </para>
+    /// <para>
+    /// Decisión de contrato sobre huérfanos: una fila con <c>OrganizationId IS NULL</c> no pertenece a
+    /// ninguna organización y, por tanto, <b>jamás</b> puede ser devuelta por una entidad sujeta a la
+    /// convención. Si una spec necesitara datos compartidos/global-es, la entidad debe modelarse SIN
+    /// propiedad <c>OrganizationId</c> (así queda fuera de la convención), nunca con <c>OrganizationId
+    /// null</c>. Anotado como input para specs/003.
+    /// </para>
+    /// </remarks>
     private static LambdaExpression BuildTenantFilter(Type clrType, FixedfyDbContext context)
     {
         var parameter = Expression.Parameter(clrType, "e");
 
-        Expression organizationId = Expression.Property(parameter, OrganizationIdPropertyName);
+        var organizationId = Expression.Property(parameter, OrganizationIdPropertyName);
+        var contextRoot = Expression.Constant(context, context.GetType());
+        var currentTenantId = Expression.Property(contextRoot, CurrentTenantIdProperty);
+
         if (organizationId.Type == typeof(Guid))
         {
             // Comparación nullificada: con CurrentTenantId == null, `x = NULL` no iguala a ningún
             // valor ⇒ cero filas (documentado; jamás "todas").
-            organizationId = Expression.Convert(organizationId, typeof(Guid?));
+            return Expression.Lambda(
+                Expression.Equal(Expression.Convert(organizationId, typeof(Guid?)), currentTenantId),
+                parameter);
         }
 
-        var contextRoot = Expression.Constant(context, context.GetType());
-        var currentTenantId = Expression.Property(contextRoot, CurrentTenantIdProperty);
+        // Columna nullable: primero la guarda `IS NOT NULL` (excluye huérfanos de forma estructural,
+        // independiente del valor del parámetro) y después la igualdad por tenant.
+        var hasOrganization = Expression.NotEqual(organizationId, Expression.Constant(null, typeof(Guid?)));
+        var belongsToCurrentTenant = Expression.Equal(organizationId, currentTenantId);
 
-        return Expression.Lambda(Expression.Equal(organizationId, currentTenantId), parameter);
+        return Expression.Lambda(
+            Expression.AndAlso(hasOrganization, belongsToCurrentTenant),
+            parameter);
     }
 }

@@ -59,3 +59,7 @@ Thumbs.db
 
 # OpenCode cache local
 .xd/
+
+# Artefactos locales del gate de licencias (salidas de dotnet-project-licenses)
+/licenses.json
+THIRD-PARTY-NOTICES.dotnet.json
