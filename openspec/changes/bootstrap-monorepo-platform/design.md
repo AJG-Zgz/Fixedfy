@@ -58,7 +58,8 @@ Mapeo de los requisitos de specs a la baseline (`.opencode/security/OWASP-SECURI
 
 ## Open Questions
 
-- D6 exacta: ¿la CSP del bundle web se sirve desde `Fixedfy.Api` o solo desde el contenedor de estáticos en `deploy/`? (no bloquea backend).
+- ~~D6 exacta: ¿la CSP del bundle web se sirve desde `Fixedfy.Api` o solo desde el contenedor de estáticos en `deploy/`?~~ **RESUELTA (tarea 9.4, doc en deploy/README.md + README §11)**: cada servidor emite la CSP del contenido que sirve — la API la suya; la del bundle estático la emitirá el servidor de estáticos en spec 015 (en 001 la web solo corre bajo vite dev).
 - D7: organización/remote GitHub para `ci.yml` y rama protegida.
 - D8 (hallazgo T4.4, no bloquea 001): MediatR 12 **no pasa `INotification` por los behaviors** del pipeline — cuando lleguen los domain events (spec 002/003) decidir publisher custom vs. wrapper con validación/correlación. Además: `AddFixedfyMessaging` escanea ensamblados explícitos (Application+Api) — ampliar la lista o convención cuando haya más; y `ValidateOnBuild`/`ValidateScopes` en el host es candidato para las puertas de CI 9.x.
+- D9 (hallazgo T9.4, no bloquea 001): `AllowedHosts:"*"` sigue abierto — decidir allowlist de Host con spec 002 (junto a rate-limit/replay). Y la CSP de la UI Swagger usa `'unsafe-eval'` solo en Development (Swashbuckle 6.6 incrusta scripts); eliminarlo exigiría servir la UI con assets externos — decisión consciente aplazada.
 - Ninguna altera specs ni la descomposición de tasks: se resuelven dentro de sus tareas correspondientes (git, deploy y spec 002/003).

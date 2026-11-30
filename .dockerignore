@@ -1,0 +1,17 @@
+# Contexto de build para deploy/Dockerfile.api (context = raíz del repo).
+# Solo backend/{src,*.props,*.sln} interesa; nada de esto viaja al daemon.
+.git
+.gitignore
+**/bin/
+**/obj/
+**/node_modules/
+**/.vs/
+**/.vscode/
+frontend-web/dist/
+frontend-web/coverage/
+mobile/.expo/
+mobile/coverage/
+deploy/certs/
+backend/**/TestResults/
+backend/storage/
+*.log

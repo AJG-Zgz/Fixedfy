@@ -61,7 +61,7 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 - [ ] 9.1 (ORQ) `.github/workflows/ci.yml` completo: format → build → unit → integración dual-BD (Testcontainers Postgres+SQL Server) → web → móvil → license-check → i18n keys → docker build; verificar pipeline verde en un PR real (si el remoto no está, D7, se deja documentado el paso operativo).
 - [ ] 9.2 (ORQ) Job i18n: comparación de sets de keys es/en (ausentes Y sobrantes); verificar que una key inventada rompe el job (prueba negativa).
 - [ ] 9.3 (ORQ) License-check: `dotnet-project-licenses` + `npm license-checker` sobre lockfiles congelados (FluentAssertions 7.x, SPDX de Testcontainers=MIT corregido en plan §9); verificar job verde y `THIRD-PARTY-NOTICES.md` actualizado.
-- [ ] 9.4 (BE) Cabeceras de seguridad en API (HSTS/X-Content-Type-Options/CORS allowlist dev) + decisión CSP del estático documentada e implementada en `deploy/` (resuelve D6); verificar test de headers y doc en README §11.
+- [x] 9.4 (BE) Cabeceras de seguridad en API (HSTS/X-Content-Type-Options/CORS allowlist dev) + decisión CSP del estático documentada e implementada en `deploy/` (resuelve D6); verificar test de headers y doc en README §11. ✅ Verificado por orquestador: **178/178** (Api 112, +20 `SecurityHeadersTests`), build 0 warnings, format 0. `SecurityHeadersSetup`: CSP bifurcada datos-estricta vs UI Swagger (solo Development, `unsafe-inline/eval` documentado), XFO+frame-ancestors juntos, HSTS triple gate (Production ∧ HTTPS real ∧ sin preload; TestServer vía XFP+flag con semántica de plataforma replicada), CORS allowlist 100% config fail-closed (sin config = sin ACA), `OnStarting` sobrevive status-pages/ProblemDetails/cortocircuitos. El rojo destapó 2 bugs reales del wiring (AddCors ausente; lectura eager → diferida patrón 3.4). D6 **cerrada** (deploy/README + README §11 actualizados, design.md tachado). ⚠️ Pendientes movidos a design.md D9: `AllowedHosts:"*"` → allowlist con spec 002; quitar `'unsafe-eval'` de Swagger exigiría UI con assets externos (decisión consciente).
 
 ## 10. Verificación transversal
 
@@ -74,5 +74,5 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 - Sincronizar los deltas a `openspec/specs/` al archivar (`/openspec-sync-specs` o archive).
 - Marcar `specs/001-bootstrap-monorepo/` como IMPLEMENTADA/VERIFICADA en su `tasks.md` local (la fuente de verdad funcional sigue ahí).
 - Archive de la change solo tras 10.1–10.3 en verde (`/openspec-archive-change`).
-- Unificar `mobile/fixtures/swagger.sample.json` y `frontend-web/fixtures/swagger.sample.json` a contenido idéntico antes de CI (puerta de sincronía de contratos T9.x; detectado por mobile-implementer).
+- [x] Unificar `mobile/fixtures/swagger.sample.json` y `frontend-web/fixtures/swagger.sample.json` a contenido idéntico antes de CI (puerta de sincronía de contratos T9.x; detectado por mobile-implementer). — HECHO 29-nov (`bfa4751`): hash idéntico, schemas regenerados, check:api-client verde en ambos.
 - Anotar en PR 8.x: `npm install --legacy-peer-deps` en mobile (peer typescript^5 de openapi-typescript vs TS6 del SDK 58; solo tooling dev).

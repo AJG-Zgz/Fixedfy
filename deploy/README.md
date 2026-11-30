@@ -2,14 +2,36 @@
 
 Despliegue local y de contenedores de Fixedfy.
 
-Contenido previsto (spec 001 §5/§9 del plan, tareas T6.x):
+## Contenido (spec 001 §5, tarea 6.1)
 
 ```
 deploy/
   docker-compose.yml         # dev: api + postgres + mailhog (P5: SQL Server solo en CI)
-  Dockerfile.api
+  docker-compose.tls.yml     # override TLS de desarrollo (https://localhost:7001)
+  Dockerfile.api             # multi-stage .NET 8, usuario no root
+  make-dev-cert.ps1          # genera certs/fixedfy-dev.pfx (autofirmado, dev-only, gitignored)
+  certs/                     # material generado — NUNCA commitear (ver .gitignore)
 ```
 
-- TLS con certificado de desarrollo; secretos solo por env (ver `AGENTS.md` §3).
-- Decisiones pendientes de la change: D6 (dónde se sirve la CSP del bundle web).
-- Producción: imagen Docker + guía (spec 015 release-hardening).
+## Levantar el stack (desde la raíz del repo)
+
+```bash
+# 1) Base (http) — sin requisitos previos:
+docker compose -f deploy/docker-compose.yml up --build
+#    API:      http://localhost:7000  (swagger: /swagger, OpenAPI json: /swagger/v1/swagger.json)
+#    Salud:    /health/live, /health/ready (ready requiere postgres/Storage OK)
+#    Postgres: 127.0.0.1:5432 (fixedfy/fixedfy/fixedfy — coincide con appsettings.Development.json)
+#    MailHog:  http://localhost:8025 (SMTP interno mailhog:1025)
+
+# 2) TLS de desarrollo (contrato del README raíz: https://localhost:7001):
+powershell -File deploy/make-dev-cert.ps1
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up --build
+```
+
+- Secretos solo por env con defectos **dev-only** (`POSTGRES_PASSWORD`, `DEV_CERT_PASSWORD`; ver `AGENTS.md` §3). Un `dotnet ef` con diseño local se ejecuta desde `backend/` (ahí vive `.config/dotnet-tools.json`; desde la raíz caería en una herramienta global).
+- El seam de pruebas `/__test-only` está muerto: requiere `Testing:FaultEndpoint=true` **y** entorno no Production (no se activa aquí).
+- **D6 (resuelta, tarea 9.4):** la CSP de las respuestas de la API la emite `Fixedfy.Api` (`SecurityHeadersSetup`). La CSP del **bundle web estático** NO la sirve la API: la emitirá el servidor de estáticos que sirva `frontend-web/dist` en el change correspondiente (spec 015/release-hardening; en 001 la web solo corre bajo `vite dev`, sin superficie servida). Base: separación de responsabilidades — cada servidor declara la política del contenido que sirve; nada de `AddHeader` cruzado desde la API hacia un origen que no controla.
+
+## Producción
+
+Imagen Docker + guía viven en spec 015 (release-hardening). Esta fase fija los cimientos verificados por `spec 001 / bootstrap-monorepo-platform`.

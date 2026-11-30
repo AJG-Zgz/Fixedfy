@@ -1,0 +1,16 @@
+# Override TLS de desarrollo (tarea 6.1): activar SOLO tras deploy/make-dev-cert.ps1.
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up --build
+# Expone https://localhost:7001 (contrato del README §7). El pfx es material de desarrollo:
+# autofirmado, contraseña fija dev, montado read-only y gitignored. NUNCA usar en producción
+# (spec 015: certificados reales + HSTS que ya emite la app solo en Production).
+
+services:
+  api:
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/fixedfy-dev.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${DEV_CERT_PASSWORD:-fixedfy-dev}
+    ports:
+      - "7001:8443"
+    volumes:
+      - ./certs:/https:ro

@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+# Imagen de desarrollo/producción-base de la API Fixedfy (spec 001 §5, tarea 6.1).
+# Contexto de build: la RAÍZ del repo (ver deploy/docker-compose.yml); solo se copia backend/.
+# 100% OSS: imágenes mcr.microsoft.com/dotnet (MIT).
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+# Copia acotada a backend: el resto del monorepo no afecta a esta imagen.
+COPY backend/ ./
+# warnings-as-errors activo en Directory.Build.props: si la build pasa, el código está limpio.
+RUN dotnet publish src/Fixedfy.Api/Fixedfy.Api.csproj -c Release -o /publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+WORKDIR /app
+COPY --from=build /publish ./
+
+# Usuario no root (CIS/ASVS: principio de mínimo privilegio).
+RUN useradd --home-dir /home/app --shell /usr/sbin/nologin --create-home appuser \
+    && mkdir -p /app/storage \
+    && chown -R appuser:appuser /app
+USER appuser
+
+# Kestrel: 8080 http (healthchecks internos) + 8443 https (TLS de desarrollo, ver deploy/README.md).
+ENV ASPNETCORE_URLS=http://+:8080;https://+:8443 \
+    Storage__Local__Path=/app/storage
+EXPOSE 8080 8443
+
+ENTRYPOINT ["dotnet", "Fixedfy.Api.dll"]

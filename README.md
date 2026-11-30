@@ -230,6 +230,8 @@ Sin spec aprobada no hay código. Ver `AGENTS.md` para reglas DDD/SOLID, convenc
 
 Ver §3.4 + `docs/threat-model.md`. OWASP ASVS L1 obligatorio, L2 objetivo. Logs sin PII, auditoría 2 años, backups cifrados, `SECURITY.md` para reportes.
 
+Cabeceras de la API (spec 001, tarea 9.4, testeadas en `Fixedfy.Api.Tests/Security`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP estricta en respuestas de datos (`default-src 'none'`; la UI Swagger solo en Development relaja a `'self' + unsafe-inline/eval`), `Referrer-Policy: no-referrer`, `Permissions-Policy` denegando APIs de navegador, `Cross-Origin-Resource-Policy/Opener-Policy: same-origin`, HSTS (`max-age=31536000; includeSubDomains`, sin preload) **solo Production sobre HTTPS real** y CORS por allowlist en configuración (sin orígenes = sin cross-origin). La CSP del **bundle web estático** la emite el servidor de estáticos que lo sirva (contenedor de spec 015), no `Fixedfy.Api` — decisión D6 cerrada en `deploy/README.md`.
+
 ## 12. Roadmap
 
 - v1.0 MVP: lo descrito aquí.

@@ -1,0 +1,71 @@
+# Dev stack Fixedfy (spec 001 par. 5, tarea 6.1; decision P5: SQL Server solo en CI).
+# Uso (desde la RAIZ del repo):
+#   docker compose -f deploy/docker-compose.yml up --build
+#     API (http):   http://localhost:7000   Swagger: http://localhost:7000/swagger
+#     Postgres dev: 127.0.0.1:5432 (coincide con appsettings.Development.json del repo)
+#     MailHog UI:   http://localhost:8025   (SMTP interno: mailhog:1025)
+#   TLS de desarrollo (URL https://localhost:7001 del README):
+#     powershell -File deploy/make-dev-cert.ps1   # genera deploy/certs/fixedfy-dev.pfx (gitignored)
+#     docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up --build
+# Imagenes (todas OSS): mcr.microsoft.com/dotnet (MIT), postgres:16-alpine (PostgreSQL),
+# mailhog v1.0.1 (MIT). Secretos solo por env, con defectos DEV-ONLY (nunca reutilizar fuera).
+
+name: fixedfy-dev
+
+services:
+  api:
+    build:
+      context: ..                      # monorepo: la imagen solo copia backend/ (ver Dockerfile.api)
+      dockerfile: deploy/Dockerfile.api
+    image: fixedfy-api:dev
+    restart: unless-stopped
+    environment:
+      # Swagger/UI solo en Development (tarea 2.6): en el contenedor dev lo activamos.
+      ASPNETCORE_ENVIRONMENT: Development
+      # Kestrel plano: http interno (TLS se anade via docker-compose.tls.yml).
+      ASPNETCORE_URLS: http://+:8080
+      Database__Provider: Postgres
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=fixedfy;Username=fixedfy;Password=${POSTGRES_PASSWORD:-fixedfy-dev}"
+      Storage__Provider: Local         # Storage__Local__Path=/app/storage ya fijado en la imagen
+      Billing__Enabled: "false"        # P5/spec 001 par. 8: cuotas off por defecto (NoOpQuotaGuard)
+      # El seam /__test-only queda MUERTO fuera de pruebas (gate Testing:FaultEndpoint + !Production).
+      Testing__FaultEndpoint: "false"
+      # --- Placeholders spec 002+ (aun sin consumidor en 001; NO son secretos reales) ---
+      # Jwt__Issuer=fixedfy-dev
+      # Jwt__Audience=fixedfy-clients
+      # Smtp__Host=mailhog
+      # Smtp__Port=1025
+    ports:
+      - "7000:8080"
+    volumes:
+      - api-storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fixedfy
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-fixedfy-dev}"
+      POSTGRES_DB: fixedfy
+    ports:
+      - "127.0.0.1:5432:5432"          # permite correr la API fuera del contenedor en dev
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fixedfy -d fixedfy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"          # UI web; SMTP solo en la red interna del compose
+
+volumes:
+  pg-data:
+  api-storage:
