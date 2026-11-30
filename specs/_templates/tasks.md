@@ -28,6 +28,6 @@
 ## Cierre
 
 - [ ] **T13** — `dotnet format` + ESLint en verde · `license-check` · README/docs si cambió la arquitectura
-- [ ] **T14** — Verificación con `fixedfy-spec-verifier` (spec {NNN}) y `fixedfy-security-verifier` sin hallazgos bloqueantes; corregir los que haya con el agente de área
+- [ ] **T14** — Verificación con `openspec-verify-change` (spec {NNN}) y auditoría `owasp-security-coordinator` sin hallazgos bloqueantes; corregir los que haya con el agente de área
 
 > Ajusta el esqueleto a la spec real: elimina áreas que no apliquen, añade una tarea T por cada criterio GWT adicional y mantén la numeración correlativa.

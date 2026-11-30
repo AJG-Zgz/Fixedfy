@@ -12,7 +12,7 @@ Pasos:
 3. Reglas del desglose:
    - TDD estricto: cada bloque abre con el test en rojo y sigue con la implementación hasta verde.
    - Cobertura total: cada criterio Given/When/Then de la spec tiene al menos una tarea de test; incluye aislamiento multi-tenant y dual-BD si toca EF.
-   - Orden: Domain → Application → Infrastructure → Api → Frontend/Mobile → i18n ES/EN → auditoría → cierre (format, ESLint, license-check, verificación `fixedfy-spec-verifier` + `fixedfy-security-verifier`).
+   - Orden: Domain → Application → Infrastructure → Api → Frontend/Mobile → i18n ES/EN → auditoría → cierre (format, ESLint, license-check, verificación con `openspec-verify-change` + auditoría `owasp-security-coordinator`).
    - Cada tarea debe caber en un PR ≤400 líneas; si no, pártela.
 4. Todas las tareas salen como `[ ]`; el `[x]` solo se marca durante la implementación con el test en verde.
 5. Termina resumiendo el número de tareas por área y el orden de ejecución recomendado.

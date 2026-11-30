@@ -10,18 +10,18 @@ Una organización nueva se provisiona; un **Reporter** crea una incidencia con a
 
 **Checklist de salida del MVP** (ver también §6):
 
-- [ ] Las 15 specs en estado VERIFICADA (verificación con `fixedfy-spec-verifier`, sin hallazgos bloqueantes).
-- [ ] Verificación de seguridad global (`fixedfy-security-verifier` + auditoría OWASP vía `owasp-security-coordinator`) sin hallazgos críticos/altos abiertos.
+- [ ] Las 15 specs en estado VERIFICADA (verificación con `openspec-verify-change`, sin hallazgos bloqueantes).
+- [ ] Verificación de seguridad global (auditoría OWASP vía `owasp-security-coordinator`) sin hallazgos críticos/altos abiertos.
 - [ ] CI en verde: format, unit, integración dual-BD (Postgres + SQL Server), web/móvil tests, license-check OSS.
 - [ ] Coberturas: ≥80% Domain/Application, ≥70% web.
 - [ ] `docker compose up` levanta API + Postgres + Mailhog y el quickstart del README funciona tal cual.
 
 ## 2. Reglas de ejecución
 
-1. **Una spec = un PR-stream pequeño**: cada spec pasa por `/spec → /plan → /tasks → /implement → verificación (`fixedfy-spec-verifier`)`, ejecutando la implementación el área correspondiente (`backend-implementer`, `database-implementer`, `web-implementer` o `mobile-implementer`).
+1. **Una spec = un PR-stream pequeño**: cada spec pasa por `/spec → /plan → /tasks → /implement → verificación (`openspec-verify-change`)`, ejecutando la implementación el área correspondiente (`backend-implementer`, `database-implementer`, `web-implementer` o `mobile-implementer`).
 2. **Valor vertical por spec**: se implementa backend → web → móvil dentro de la misma spec antes de pasar a la siguiente (salvo las marcadas "solo backend"), para mantener el producto demostrable siempre.
 3. **Fases secuenciales; specs paralelizables** dentro de una fase si no hay dependencia explícita (indicada en cada spec).
-4. **Puerta de fase**: al cerrar cada fase, verificación `fixedfy-spec-verifier` de todas sus specs + verificación `fixedfy-security-verifier` (o auditoría con `owasp-security-coordinator`) con ámbito de fase.
+4. **Puerta de fase**: al cerrar cada fase, verificación `openspec-verify-change` de todas sus specs + auditoría con `owasp-security-coordinator` con ámbito de fase.
 5. Cross-cutting obligatorio en toda spec: i18n ES/EN, auditoría de mutaciones, aislamiento multi-tenant con test, ProblemDetails, OpenAPI actualizado.
 
 ## 3. Fases y specs
@@ -93,7 +93,7 @@ Una organización nueva se provisiona; un **Reporter** crea una incidencia con a
 
 - **013 `mobile-offline`**: lecturas cacheadas (TanStack Query + SQLite), creaciones/comentarios en cola **outbox** con sync al reconectar e idempotencia; manejo de `409` en conflictos. GWT: crear ticket sin red → aparece al reconectar sin duplicados.
 - **014 `billing-quotas`**: `ManualBillingProvider` + edición de `Plan{maxUsers, maxTicketsPerMonth, maxStorageBytes, slaPremium}` por Admin; superación → `403 QuotaExceeded` (problem+json) + evento → aviso al Admin. Con `Billing:Enabled=false` todo esto es invisible (NoOp). **Opcional para declarar MVP cerrado**: el resto funciona sin ella.
-- **015 `release-hardening`**: cabeceras `CSP/HSTS/X-Content-Type-Options`, CORS allowlist, `docs/threat-model.md` y `SECURITY.md` actualizados, gates de cobertura en CI, imagen Docker de producción + guía de despliegue, verificación de seguridad del repo completo (`fixedfy-security-verifier` + auditoría OWASP) como puerta final.
+- **015 `release-hardening`**: cabeceras `CSP/HSTS/X-Content-Type-Options`, CORS allowlist, `docs/threat-model.md` y `SECURITY.md` actualizados, gates de cobertura en CI, imagen Docker de producción + guía de despliegue, verificación de seguridad del repo completo (auditoría OWASP con `owasp-security-coordinator`) como puerta final.
 
 ## 4. Cross-cutting (no son specs, viven en todas)
 

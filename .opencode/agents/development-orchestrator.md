@@ -64,12 +64,6 @@ permissions:
   - action: "subagent"
     resource: "owasp-security-coordinator"
     effect: allow
-  - action: "subagent"
-    resource: "fixedfy-spec-verifier"
-    effect: allow
-  - action: "subagent"
-    resource: "fixedfy-security-verifier"
-    effect: allow
 ---
 
 # Development Orchestrator
@@ -92,7 +86,7 @@ Implementación:
 
 Verificación y auditoría:
 - `owasp-security-coordinator` (lanza `owasp-backend/web/mobile/database-auditor`)
-- `fixedfy-spec-verifier`, `fixedfy-security-verifier`
+- Conformidad spec↔código: skill `openspec-verify-change` (la ejecuta el orquestador directamente; alternativa manual: `/openspec-verify-change`).
 
 Solo puedes lanzar los agentes expresamente permitidos por tus permisos. No inventes nombres.
 

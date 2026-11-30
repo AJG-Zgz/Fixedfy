@@ -65,8 +65,8 @@ Owners por área: `backend-implementer` (BE), `database-implementer` (DB), `web-
 
 ## 10. Verificación transversal
 
-- [ ] 10.1 (ORQ) Verificación de conformidad spec↔código con el subagente `fixedfy-spec-verifier` sobre `specs/001` y los 5 deltas; sin hallazgos bloqueantes.
-- [ ] 10.2 (ORQ) Verificación de seguridad con `fixedfy-security-verifier` + auditoría OWASP (`owasp-security-coordinator`) del scaffold; críticos = cero.
+- [ ] 10.1 (ORQ) Verificación de conformidad spec↔código con la skill `openspec-verify-change` sobre `specs/001` y los 5 deltas (reemplazo del verifier fijo, decisión 30-nov); sin hallazgos bloqueantes.
+- [ ] 10.2 (ORQ) Verificación de seguridad con auditoría OWASP (`owasp-security-coordinator` → auditores backend/web/móvil/BD) del scaffold; críticos = cero.
 - [ ] 10.3 (ORQ) Definición de Hecho AGENTS §11: checklist completado con evidencia (coberturas ≥80/70, dual-BD en CI, OpenAPI, i18n, auditoría, `dotnet format`, ESLint).
 
 ## Workflow follow-up
