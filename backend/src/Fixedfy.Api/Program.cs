@@ -5,8 +5,8 @@ using Fixedfy.Api.Tenancy;
 using Fixedfy.Api.Setup;
 using Fixedfy.Application.Ports;
 using Fixedfy.Infrastructure;
+using Fixedfy.Infrastructure.Environments;
 using MediatR;
-using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -60,23 +60,12 @@ app.UseFixedfyRequestLocalization();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// 9.4: honra el flag de plataforma para proxies TLS, leído DESPUÉS de Build (la detección
-// automática del host solo mira variables de entorno del proceso; las fuentes que añade
-// WebApplicationFactory —y cualquier config tardía— solo existen aquí). Debe ir ANTES de
-// UseSecurityHeaders para que el gate HSTS vea el scheme reescrito. Con TLS directo de Kestrel
-// (deploy/Dockerfile.api:8443) no intervienen cabeceras: IsHttps es cierto sin más.
-if (app.Configuration["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] is "true")
-{
-    // Paridad exacta con el auto-register del framework cuando el flag viene como ENV var real
-    // (HostFactoryResolver): KnownProxies/KnownNetworks vacíos = confiar en el proxy inmediato.
-    var forwardedOptions = new ForwardedHeadersOptions
-    {
-        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-    };
-    forwardedOptions.KnownNetworks.Clear();
-    forwardedOptions.KnownProxies.Clear();
-    app.UseForwardedHeaders(forwardedOptions);
-}
+// 9.4 + BE-05 (auditoría 10.2): reescritura X-Forwarded-* SOLO con lista de confianza explícita
+// (Security:Forwarded:KnownProxies/KnownNetworks). Flag ON sin lista = no se aplica + warning
+// (fail-closed; antes cualquier cliente forjaba el scheme). Leer aquí (post-Build) permite ver las
+// fuentes que añade WebApplicationFactory. ANTES de UseSecurityHeaders para que el gate HSTS vea
+// el scheme reescrito. Con TLS directo de Kestrel (deploy 8443) no intervienen cabeceras.
+app.UseFixedfyForwardedHeaders();
 
 // 9.4: cabeceras de seguridad (nosniff/XFO/Referrer/Permissions/CORP/X-PCDP/COOP/CSP bifurcada;
 //    HSTS solo Production+HTTPS) + CORS por allowlist. El callback OnStarting se inscribe aquí,
@@ -104,12 +93,13 @@ if (app.Environment.IsDevelopment())
 app.MapServiceInfoEndpoint();
 app.MapFixedfyHealthEndpoints();
 
-// Seam EXCLUSIVO de pruebas: desactivado salvo Testing:FaultEndpoint=true y nunca en Production.
-// Vive en el pipeline (no inyectable desde WebApplicationFactory antes de UseExceptionHandler,
-// verificado empíricamente); ExcludeFromDescription lo oculta del OpenAPI. Ver TestFaultPaths.cs
-// en Api.Tests y spec 001 plan §4.
-if (!app.Environment.IsProduction() &&
-    app.Configuration["Testing:FaultEndpoint"] is "true")
+// Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
+// denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita
+// Testing:FaultEndpoint=true. Vive en el pipeline (no inyectable desde WebApplicationFactory antes
+// de UseExceptionHandler, verificado empíricamente); ExcludeFromDescription lo oculta del OpenAPI.
+// Ver TestFaultPaths.cs en Api.Tests y spec 001 plan §4.
+if (SandboxEnvironments.IsSandbox(app.Environment.EnvironmentName)
+    && app.Configuration["Testing:FaultEndpoint"] is "true")
 {
     var testOnly = app.MapGroup("/__test-only").ExcludeFromDescription();
     testOnly.MapGet("/unhandled", (HttpContext context) => throw new InvalidOperationException(

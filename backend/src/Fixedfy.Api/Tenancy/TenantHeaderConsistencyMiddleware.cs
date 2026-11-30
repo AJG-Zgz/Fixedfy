@@ -24,6 +24,22 @@ namespace Fixedfy.Api.Tenancy;
 /// lo convierte en <c>application/problem+json</c> con título localizado ES/EN — mismo camino
 /// verificado en spec 001 §4 para los códigos convencionales.
 /// </para>
+/// <para>
+/// CONTRATO DE COMPARACIÓN (fijado por la matriz de variants BE-09, auditoría 10.2 — cada regla
+/// tiene su test en <c>TenantContextIntegrationTests</c>):
+/// <list type="bullet">
+/// <item>Se comparan el claim <c>tenant_slug</c> y la cabecera tras TRIM y case-insensitive
+/// (<see cref="StringComparison.OrdinalIgnoreCase"/>). Ignorar mayúsculas no amplía acceso: la
+/// identidad ya la fija el token; un slug normalizado en minúsculas es la convención de
+/// organización, y el guard no inventa canonicalizaciones extra.</item>
+/// <item>Cabecera con MÚLTIPLES valores: ASP.NET los concatena ("a, b") y eso jamás iguala un
+/// claim único ⇒ 403. El guard no elige uno: entrada ambigua del cliente nunca manda (AGENTS §15).</item>
+/// <item>Cabecera presente con token <b>sin</b> claim <c>tenant_slug</c> ⇒ 403 (no hay con qué
+/// contrastar la afirmación del cliente).</item>
+/// <item>Cabecera ausente o en blanco ⇒ sin conflicto: no se deniega; la necesidad de tenant la
+/// exige cada operación vía <c>ITenantContext</c>.</item>
+/// </list>
+/// </para>
 /// </remarks>
 public sealed class TenantHeaderConsistencyMiddleware(RequestDelegate next)
 {
@@ -68,7 +84,9 @@ public sealed class TenantHeaderConsistencyMiddleware(RequestDelegate next)
             return true;
         }
 
-        // Coincidencia exacta (ignorando mayúsculas) del claim autorizado vs. la cabecera del cliente.
+        // Coincidencia tras TRIM y case-insensitive (contrato BE-09 documentado en el remarks del
+        // tipo): claim autorizado vs. cabecera del cliente. Multi-valor llega concatenado y no
+        // iguala nunca un claim único ⇒ deniega.
         return !string.Equals(tokenSlug.Trim(), provided.ToString().Trim(), StringComparison.OrdinalIgnoreCase);
     }
 }

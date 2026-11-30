@@ -228,8 +228,11 @@ public sealed class SecurityHeadersTests
     }
 
     /// <summary>
-    /// El guard 403 cortocircuitado (T3.5, anterior al wiring de cabeceras) conserva su ProblemDetails
-    /// localizado y gana además el set base: no hubo regresión de comportamiento en tenancy.
+    /// BE-08 (remediación auditoría 10.2): antes el test añadía <c>X-Tenant-Slug</c> a la
+    /// RESPUESTA (no-op) y asertaba un 200. Ahora ejercita el guard REAL: token con claim
+    /// <c>tenant_slug=tenant-a</c> + cabecera de PETICIÓN <c>X-Tenant-Slug: tenant-b</c> ⇒ 403
+    /// cortocircuitado ANTES del endpoint, con ProblemDetails intactos y el set base de cabeceras
+    /// (el callback OnStarting sobrevive al cortocircuito).
     /// </summary>
     [Fact]
     public async Task SecurityHeaders_TenantMismatchDenial_KeepsProblemDetailsAndCarriesBaseSet()
@@ -238,27 +241,57 @@ public sealed class SecurityHeadersTests
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantId, Guid.NewGuid().ToString("D"));
         client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantSlug, "tenant-a");
+        client.DefaultRequestHeaders.Add("X-Tenant-Slug", "tenant-b");
 
         var response = await client.GetAsync("/__test-only/tenant-required");
-        response.Headers.Add("X-Tenant-Slug", "tenant-b");
 
-        // (El 403 real ya lo cubre TenantContextIntegrationTests; aquí: cortocuito + cabeceras.)
-        using var factoryOk = new FixedfyApiFactory(enableTestFaultEndpoint: true, enableTestAuthentication: true);
-        var okClient = factoryOk.CreateClient();
-        okClient.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantId, Guid.NewGuid().ToString("D"));
-        var okResponse = await okClient.GetAsync("/__test-only/tenant-required");
+        // Negación real del guard (T3.5).
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(403, document.RootElement.GetProperty("status").GetInt32());
 
+        // Y el set base de seguridad presente en la respuesta negada.
         foreach (var header in AlwaysExpected)
         {
-            Assert.True(okResponse.Headers.Contains(header), $"Falta {header} en el 200 autenticado.");
+            Assert.True(
+                response.Headers.TryGetValues(header, out _),
+                $"Falta {header} en el 403 del guard de tenant.");
         }
+
+        Assert.Equal("nosniff", response.Headers.GetValues(ContentTypeOptions).Single());
+        Assert.Equal("DENY", response.Headers.GetValues(FrameOptions).Single());
     }
 
-    /// <summary>Host de producción/desarrollo con TLS reescrito por cabecera (ver Hsts_*).</summary>
+    /// <summary>
+    /// Host con TLS "reescrito por proxy": flag ON + lista de confianza explícita (BE-05) — sin
+    /// lista la reescritura NO se aplica (fail-closed), como fija Hsts_ForgedProtoWithoutTrustList.
+    /// 127.0.0.1 es la RemoteIpAddress de TestServer (el "proxy inmediato" simulado).
+    /// </summary>
     private static FixedfyApiFactory CreateForwardedFactory(string environment)
         => new(
-            new Dictionary<string, string?> { ["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true" },
+            new Dictionary<string, string?>
+            {
+                ["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true",
+                ["Security:Forwarded:KnownProxies:0"] = "127.0.0.1",
+            },
             environment);
+
+    /// <summary>
+    /// BE-05 e2e: flag ON sin lista de confianza ⇒ la reescritura no se aplica; un cliente que
+    /// forja <c>X-Forwarded-Proto: https</c> en Production NO activa el gate HSTS.
+    /// </summary>
+    [Fact]
+    public async Task Hsts_ForgedProtoWithoutTrustList_IsNotApplied()
+    {
+        using var factory = new FixedfyApiFactory(
+            new Dictionary<string, string?> { ["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true" },
+            FixedfyApiFactory.ProductionEnvironment);
+
+        var response = await GetOverForwardedHttps(factory);
+
+        Assert.False(response.Headers.Contains(Hsts));
+    }
 
     private static async Task<HttpResponseMessage> GetOverForwardedHttps(FixedfyApiFactory factory)
     {

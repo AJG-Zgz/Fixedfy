@@ -173,6 +173,82 @@ public sealed class TenantContextIntegrationTests
         Assert.Null(tenantContext.TenantId);
     }
 
+    // ---- Remediación BE-09 (auditoría 10.2): matriz de variantes del guard X-Tenant-Slug ----
+
+    /// <summary>
+    /// Contrato fijado: la comparación claim-vs-cabecera es case-insensitive (el slug es el propio
+    /// claim del token; ignorar mayúsculas no amplía acceso — la identidad ya viene del token).
+    /// </summary>
+    [Theory]
+    [InlineData("TENANT-A")]
+    [InlineData("Tenant-A")]
+    [InlineData("tEnAnT-a")]
+    public async Task TenantHeader_CaseDifference_OperationAllowed(string headerCasing)
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantId, TenantA.ToString("D"));
+        client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantSlug, "tenant-a");
+        client.DefaultRequestHeaders.Add(TenantSlugHeader, headerCasing);
+
+        var response = await client.GetAsync(TenantRequiredPath);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>
+    /// Contrato fijado: múltiple valor NO coincide nunca con el claim único ⇒ 403 (la concatenación
+    /// "a, b" jamas es un slug; no se intenta elegir uno — AGENTS §15: la entrada ambigua no manda).
+    /// </summary>
+    [Fact]
+    public async Task TenantHeader_MultipleValues_Returns403()
+    {
+        using var factory = CreateFactory();
+        var request = new HttpRequestMessage(HttpMethod.Get, TenantRequiredPath);
+        request.Headers.Add(TestAuthenticationHeaders.TenantId, TenantA.ToString("D"));
+        request.Headers.Add(TestAuthenticationHeaders.TenantSlug, "tenant-a");
+        request.Headers.Add(TenantSlugHeader, "tenant-a");
+        request.Headers.Add(TenantSlugHeader, "tenant-b");
+
+        var response = await factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    /// <summary>
+    /// Contrato fijado: OWS (espacios/tabulaciones) alrededor del valor se trima ANTES de comparar
+    /// (el parser HTTP ya recorta; el guard trima también el claim: doble defensa, documentada).
+    /// </summary>
+    [Fact]
+    public async Task TenantHeader_WhitespacePaddedValue_OperationAllowed()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantId, TenantA.ToString("D"));
+        client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantSlug, "tenant-a");
+        client.DefaultRequestHeaders.TryAddWithoutValidation(TenantSlugHeader, "  tenant-a  ");
+
+        var response = await client.GetAsync(TenantRequiredPath);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>Contrato fijado (maintain): token válido SIN claim tenant_slug + cabecera ⇒ 403.</summary>
+    [Fact]
+    public async Task TenantHeader_TokenWithoutSlugClaim_Returns403()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.User, "usuario-sin-slug");
+        client.DefaultRequestHeaders.Add(TestAuthenticationHeaders.TenantId, TenantA.ToString("D"));
+        client.DefaultRequestHeaders.Add(TenantSlugHeader, "cualquiera");
+
+        var response = await client.GetAsync(TenantRequiredPath);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private static FixedfyApiFactory CreateFactory()
         => new(enableTestFaultEndpoint: true, enableTestAuthentication: true);
 }

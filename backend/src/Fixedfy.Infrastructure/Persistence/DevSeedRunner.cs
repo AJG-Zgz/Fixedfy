@@ -23,18 +23,15 @@ public static class DevSeedData
 /// <summary>
 /// Gate del seed: la autoridad es el nombre de entorno autoritativo del host
 /// (<c>builder.Environment.EnvironmentName</c> en Api — misma fuente del gate Sqlite de 3.4/3.5).
-/// Solo Development y Test; Staging, Production y cualquier valor desconocido quedan fuera
-/// (falla cerrado: entorno raro ≠ seed).
+/// BE-02/03/04 (auditoría 10.2): la semántica es exactamente la allowlist compartida
+/// <see cref="Environments.SandboxEnvironments.IsSandbox"/> — un único predicado de sandbox para
+/// todos los gates por entorno; Staging/Production/desconocido quedan fuera (fail-closed).
 /// </summary>
 public static class DevSeedGate
 {
     /// <summary><see langword="true"/> únicamente para Development/Test (trim, case-insensitive).</summary>
     public static bool IsSeedEnvironment(string? environmentName)
-    {
-        var name = environmentName?.Trim();
-        return string.Equals(name, "Development", StringComparison.OrdinalIgnoreCase)
-               || string.Equals(name, "Test", StringComparison.OrdinalIgnoreCase);
-    }
+        => Environments.SandboxEnvironments.IsSandbox(environmentName);
 }
 
 /// <summary>

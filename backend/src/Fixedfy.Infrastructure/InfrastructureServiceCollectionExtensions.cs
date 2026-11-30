@@ -3,6 +3,7 @@ using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
 using Fixedfy.Infrastructure.Billing;
 using Fixedfy.Infrastructure.Clock;
+using Fixedfy.Infrastructure.Environments;
 using Fixedfy.Infrastructure.Persistence;
 using Fixedfy.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -38,11 +39,12 @@ public static class InfrastructureServiceCollectionExtensions
     /// </remarks>
     /// <param name="environmentName">
     /// Nombre de entorno autoritativo (en Api: <c>builder.Environment.EnvironmentName</c>, tarea
-    /// 3.5). Es la fuente que decide si <c>Sqlite</c> está permitido; si no se pasa, la
-    /// composición hace fallback a <c>configuration["environment"]</c> y luego a las variables
-    /// <c>ASPNETCORE_ENVIRONMENT</c>/<c>DOTNET_ENVIRONMENT</c>. Un entorno desconocido se trata
-    /// como no-Production (los hosts de prueba no sembran estas claves); la negación estricta
-    /// exige que el anfitrión pase el nombre explícito.
+    /// 3.5). Es la fuente que decide los gates por entorno (Sqlite, billing Mock); si no se pasa,
+    /// la composición hace fallback a <c>configuration["environment"]</c> y luego a las variables
+    /// <c>ASPNETCORE_ENVIRONMENT</c>/<c>DOTNET_ENVIRONMENT</c>. BE-03 (auditoría 10.2): los gates
+    /// usan la allowlist única <see cref="Environments.SandboxEnvironments"/> — un entorno
+    /// desconocido o nulo NO es sandbox (fail-closed; antes "desconocido == no-Production" y
+    /// admitía Sqlite/Mock en Staging).
     /// </param>
     public static IServiceCollection AddFixedfyInfrastructure(
         this IServiceCollection services,
@@ -55,7 +57,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddFixedfyClock();
         services.AddFixedfyDatabase(configuration, environmentName);
         services.AddFixedfyFileStorage(configuration);
-        services.AddFixedfyBilling(configuration);
+        services.AddFixedfyBilling(configuration, environmentName);
         return services;
     }
 
@@ -99,15 +101,17 @@ public static class InfrastructureServiceCollectionExtensions
                     options.UseSqlServer(connectionString);
                     break;
                 case DatabaseProviders.SqliteKey:
-                    // Delta data-platform: Sqlite SOLO en Development/Test. En Production la única
-                    // fuente autoritativa es el entorno (parámetro explícito > configuration >
-                    // variables de entorno); el gate corre en la acción diferida, igual que el
-                    // resto de la configuración.
-                    if (IsProduction(configuration, environmentName))
+                    // BE-03 (auditoría 10.2): ALLOWLIST de sandbox (delta data-platform "solo
+                    // dev/test"). Era denylist !Production: Staging y entornos desconocidos
+                    // admitían Sqlite. El nombre resuelto es el autoritativo ya threadado
+                    // (parámetro explícito > configuration > env vars); desconocido ⇒ fuera.
+                    var environment = ResolveEnvironmentName(configuration, environmentName);
+                    if (!SandboxEnvironments.IsSandbox(environment))
                     {
                         throw new InvalidOperationException(
-                            "El proveedor 'Sqlite' solo está habilitado en Development/Test; " +
-                            "en Production use 'Postgres' o 'SqlServer' (delta data-platform).");
+                            "El proveedor 'Sqlite' solo está habilitado en entornos sandbox " +
+                            $"(Development/Test); entorno actual: '{environment ?? "desconocido"}'. " +
+                            "En Production use 'Postgres' o 'SqlServer' (delta data-platform).");
                     }
 
                     options.UseSqlite(connectionString);
@@ -122,22 +126,18 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Decide si el anfitrión corre en Production. Fuentes, en orden de autoridad: nombre
-    /// explícito (Api lo pasará de <c>IHostEnvironment</c> en 3.5), clave de configuración
-    /// <c>environment</c> (sembrada por Generic Host) y variables <c>ASPNETCORE_ENVIRONMENT</c>/
-    /// <c>DOTNET_ENVIRONMENT</c>. Desconocido ⇒ no-Production, deliberado para no romper hosts de
-    /// prueba sin entorno sembrado: la negación estricta de Sqlite-Production exige nombre
-    /// resolvable; el aislamiento de tenant no depende de este gate.
+    /// Resuelve el nombre de entorno con el orden de autoridad usado por los gates: parámetro
+    /// explícito (Api pasa <c>builder.Environment.EnvironmentName</c>, decisión 3.5), clave de
+    /// configuración <c>environment</c> (sembrada por Generic Host) y variables
+    /// <c>ASPNETCORE_ENVIRONMENT</c>/<c>DOTNET_ENVIRONMENT</c>. BE-03: quien consume el resultado
+    /// decide con la ALLOWLIST (<see cref="SandboxEnvironments.IsSandbox"/>): nulo/desconocido ⇒
+    /// NO sandbox (fail-closed), invirtiendo la antigua denylist "desconocido == no-Production".
     /// </summary>
-    private static bool IsProduction(IConfiguration configuration, string? environmentName)
-    {
-        var name = environmentName
-            ?? configuration["environment"]
-            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
-
-        return string.Equals(name?.Trim(), "Production", StringComparison.OrdinalIgnoreCase);
-    }
+    private static string? ResolveEnvironmentName(IConfiguration configuration, string? environmentName)
+        => environmentName
+           ?? configuration["environment"]
+           ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+           ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
 
     private static string RequireConnectionString(IConfiguration configuration)
     {
@@ -197,8 +197,19 @@ public static class InfrastructureServiceCollectionExtensions
     /// despliegue con env vars) no podrían activar el Mock. El fallo de configuración (proveedor
     /// desconocido, clave ausente con Billing activo, límite no numérico) se reporta en la
     /// resolución, nunca silenciosamente.
+    /// <para>
+    /// BE-04 (auditoría 10.2): <c>Mock</c> — doble de pruebas con contadores en memoria y límites
+    /// inventables — queda RESTRINGIDO a entornos sandbox
+    /// (<see cref="SandboxEnvironments.IsSandbox"/>): con <c>Billing:Enabled=true</c> fuera de
+    /// Development/Test, resolver <see cref="IQuotaGuard"/> falla en caliente en lugar de dejar
+    /// cuotas ficticias en un despliegue real. Un proveedor real (Manual/Stripe, spec 002) no se
+    /// gatea: su seguridad no depende del nombre de entorno.
+    /// </para>
     /// </remarks>
-    private static IServiceCollection AddFixedfyBilling(this IServiceCollection services, IConfiguration configuration)
+    private static IServiceCollection AddFixedfyBilling(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string? environmentName)
     {
         services.TryAddSingleton<IQuotaGuard>(sp =>
         {
@@ -219,6 +230,16 @@ public static class InfrastructureServiceCollectionExtensions
             switch (Normalize(provider))
             {
                 case BillingProviders.MockKey:
+                    // BE-04: el Mock solo vive en sandbox (fail-closed fuera del allowlist).
+                    var environment = ResolveEnvironmentName(configuration, environmentName);
+                    if (!SandboxEnvironments.IsSandbox(environment))
+                    {
+                        throw new InvalidOperationException(
+                            "El proveedor de billing 'Mock' solo está habilitado en entornos sandbox " +
+                            $"(Development/Test); entorno actual: '{environment ?? "desconocido"}'. " +
+                            "En entornos reales use un proveedor de cuotas auténtico (spec 002).");
+                    }
+
                     var options = new MockBillingOptions
                     {
                         MaxTicketsPerMonth = ReadInt32(

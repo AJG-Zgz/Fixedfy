@@ -137,6 +137,37 @@ public sealed class RequestLogPiiSinkTests
             && line.Contains($"userId=\"{UserMarker}\"", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Remediación BE-01 (auditoría 10.2): un anónimo NO puede forjar la atribución de logs. El
+    /// campo <c>tenantId</c> sale SOLO de claims de identidad autenticada (como JwtTenantContext);
+    /// la cabecera <c>X-Tenant-Slug</c> deja de ser fallback del enriquecedor. Request anónimo con
+    /// slug centinela ⇒ cero <c>tenantId</c> y cero centinela en cualquier evento del sink.
+    /// </summary>
+    [Fact]
+    public async Task SerilogSink_AnonymousTenantSlugHeader_DoesNotForgeTenantId()
+    {
+        const string poisonSlug = "POISON-SLUG-BE01";
+
+        var sink = new MemoryLogSink();
+        using var factory = CreateFactory(sink);
+
+        // Sin cabeceras X-Test-*: petición anónima (el test-auth solo monta principal si las ve).
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Tenant-Slug", poisonSlug);
+
+        await client.GetAsync("/");
+
+        // Anti-verde-vacuo: el request generó eventos (el 403 del guard produce completado/errores).
+        Assert.NotEmpty(sink.Lines);
+
+        // Ningún evento lleva el slug del cliente como tenantId ni como valor de propiedades...
+        Assert.All(sink.Lines, line =>
+        {
+            Assert.DoesNotContain(poisonSlug, line, StringComparison.Ordinal);
+            Assert.DoesNotContain("tenantId=", line, StringComparison.Ordinal);
+        });
+    }
+
     private static FixedfyApiFactory CreateFactory(MemoryLogSink sink)
         => new(
             new Dictionary<string, string?>
