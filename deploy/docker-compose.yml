@@ -25,7 +25,7 @@ services:
       # Kestrel plano: http interno (TLS se anade via docker-compose.tls.yml).
       ASPNETCORE_URLS: http://+:8080
       Database__Provider: Postgres
-      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=fixedfy;Username=fixedfy;Password=${POSTGRES_PASSWORD:-fixedfy-dev}"
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=fixedfy;Username=fixedfy_app;Password=${APPPG_PASSWORD:-fixedfy-dev-app}"
       Storage__Provider: Local         # Storage__Local__Path=/app/storage ya fijado en la imagen
       Billing__Enabled: "false"        # P5/spec 001 par. 8: cuotas off por defecto (NoOpQuotaGuard)
       # El seam /__test-only queda MUERTO fuera de pruebas (gate Testing:FaultEndpoint + !Production).
@@ -36,7 +36,7 @@ services:
       # Smtp__Host=mailhog
       # Smtp__Port=1025
     ports:
-      - "7000:8080"
+      - "127.0.0.1:7000:8080"          # bind loopback (BE-07): la LAN no ve la API de desarrollo
     volumes:
       - api-storage:/app/storage
     depends_on:
@@ -57,6 +57,7 @@ services:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"    # permite correr la API fuera del contenedor en dev
     volumes:
       - pg-data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro   # rol de app no-superuser (BE-06, 01-roles.sql)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fixedfy -d fixedfy"]
       interval: 5s

@@ -22,14 +22,13 @@ const ALLOWED_SPDX = new Set([
   'EPL-2.0',
   'MPL-2.0',
   '0BSD',
-  'Unlicense',
-  'CC0-1.0',
-  'CC-BY-4.0',
   'Python-2.0',
   'Zlib',
   'PostgreSQL',
-  'OFL-1.1', // fuentes en assets; sin código
 ]);
+// SEC-S08 (auditoría 10.2): lista estricta OSI. Las públicas-domino/no-OSI (Unlicense, CC0,
+// CC-BY, OFL) se retiraron: si un transitivo legítimo las exigiera, se documenta excepción
+// EXPLÍCITA en plan.md §9 — no se ensancha el gate en silencio.
 
 // Mapa de URL de licencia → SPDX para la salida de dotnet-project-licenses (que no siempre
 // trae expresión SPDX). URLs NO mapeadas = desconocida = gate roto (a revisar manualmente).

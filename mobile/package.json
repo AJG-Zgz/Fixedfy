@@ -45,5 +45,10 @@
     "jest-expo": "~58.0.16",
     "openapi-typescript": "^7.13.0",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }

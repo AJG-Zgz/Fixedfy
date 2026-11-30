@@ -31,8 +31,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
       - name: Restaurar
@@ -72,8 +72,8 @@ jobs:
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Fixedfy-CI!Only1' -Q 'SELECT 1' || exit 1"
           --health-interval 10s --health-timeout 5s --health-retries 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
       - run: dotnet test Fixedfy.sln -c Release --filter "Requires=docker"
@@ -89,8 +89,8 @@ jobs:
       run:
         working-directory: frontend-web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -111,8 +111,8 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -128,8 +128,8 @@ jobs:
     name: i18n ES/EN (9.2)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Sets de claves idénticos (web y móvil, ausentes Y sobrantes)
@@ -141,19 +141,26 @@ jobs:
     name: licencias OSS (9.3)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: .NET — dotnet-project-licenses (Sicos1977, MIT)
+        env:
+          # El tool apunta a net7.0 y el runner no trae runtime 7: roll-forward a 8 (SEC-S06).
+          DOTNET_ROLL_FORWARD: LatestMajor
         run: |
           dotnet tool install --global dotnet-project-licenses
           dotnet-project-licenses -i backend/Fixedfy.sln -u --json -o /tmp/dotnet-licenses.json
           # Allowlist AGENTS §9: solo OSI. Fail si aparece algo propietaria/UNLICENSED/AGPL.
           node scripts/license-gate.mjs dotnet /tmp/dotnet-licenses.json
+      - name: Advisories reales (SEC-S06 — no solo pines NU1903)
+        run: |
+          dotnet list backend/Fixedfy.sln package --vulnerable --include-transitive | tee /tmp/vuln.txt
+          if grep -E "High|Critical" /tmp/vuln.txt > /dev/null; then echo "::error::advisories High/Critical presentes"; exit 1; fi
       - name: web — license-checker
         run: |
           npm install -g license-checker
@@ -174,6 +181,6 @@ jobs:
     runs-on: ubuntu-24.04
     needs: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: "Build de la imagen de API (sin push: D7/registry pendiente)"
         run: docker build -f deploy/Dockerfile.api -t fixedfy-api:ci .
