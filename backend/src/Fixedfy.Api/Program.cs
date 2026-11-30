@@ -28,6 +28,10 @@ builder.Services.AddFixedfyTenancy();
 builder.Services.AddFixedfyInfrastructure(builder.Configuration, builder.Environment.EnvironmentName);
 builder.Services.AddFixedfyHealthChecks();
 
+// 4.5: seed SOLO Development/Test (gate sobre el entorno autoritativo; AGENTS §8). En
+// Production/Staging no queda ni el IHostedService (observación: DevSeedHostCompositionTests).
+builder.Services.AddFixedfyDevSeed(builder.Environment.EnvironmentName);
+
 // 4.4: pipeline CQRS global (MediatR + ValidationBehavior + AddValidatorsFromAssembly) registrado
 // en el composition root: Application define contratos; solo Api conoce los ensamblados cableados.
 builder.Services.AddFixedfyMessaging();

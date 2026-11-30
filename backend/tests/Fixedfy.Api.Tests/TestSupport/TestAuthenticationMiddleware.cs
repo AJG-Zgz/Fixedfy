@@ -71,6 +71,13 @@ public sealed class TestAuthenticationStartupFilter : IStartupFilter
                     // llega como claim presente pero inválido y el producto debe tratarlo como
                     // sin-contexto (nunca intentar "arreglar" la entrada del cliente).
                     AddLiteralClaim(identity, headers, TestAuthenticationHeaders.User, ClaimTypes.NameIdentifier);
+
+                    // El CorrelationEnricher lee userId desde claims JWT cortos (sub/nameid), no desde
+                    // el URI largo de ClaimTypes.NameIdentifier. Spec 002 poblará sub/nameid con el JWT
+                    // real; aquí se replica ese formato para ejercitar el enriquecido 5.2 end-to-end.
+                    AddLiteralClaim(identity, headers, TestAuthenticationHeaders.User, "nameid");
+                    AddLiteralClaim(identity, headers, TestAuthenticationHeaders.User, "sub");
+
                     AddLiteralClaim(identity, headers, TestAuthenticationHeaders.TenantId, "tenant_id");
                     AddLiteralClaim(identity, headers, TestAuthenticationHeaders.TenantSlug, "tenant_slug");
 

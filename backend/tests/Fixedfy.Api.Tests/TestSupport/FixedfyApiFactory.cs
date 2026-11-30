@@ -29,17 +29,20 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
     private readonly string _environment;
     private readonly bool _enableTestFaultEndpoint;
     private readonly bool _enableTestAuthentication;
+    private readonly Action<IServiceCollection>? _configureTestServices;
 
     public FixedfyApiFactory(
         IReadOnlyDictionary<string, string?>? settings = null,
         string environment = DevelopmentEnvironment,
         bool enableTestFaultEndpoint = false,
-        bool enableTestAuthentication = false)
+        bool enableTestAuthentication = false,
+        Action<IServiceCollection>? configureTestServices = null)
     {
         _overrides = settings ?? new Dictionary<string, string?>();
         _environment = environment;
         _enableTestFaultEndpoint = enableTestFaultEndpoint;
         _enableTestAuthentication = enableTestAuthentication;
+        _configureTestServices = configureTestServices;
 
         StorageRoot = Path.Combine(Path.GetTempPath(), "fixedfy-api-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(StorageRoot);
@@ -63,6 +66,14 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
         {
             builder.ConfigureTestServices(services =>
                 services.AddTransient<IStartupFilter, TestAuthenticationStartupFilter>());
+        }
+
+        // Gancho genérico de servicios de prueba (tarea 5.1): registro AÑADIDO al contenedor del
+        // host real (no lo reemplaza), p. ej. el ILogEventSink de memoria que la composición de
+        // Serilog recoge para verificar anti-PII sobre la tubería de producción.
+        if (_configureTestServices is not null)
+        {
+            builder.ConfigureTestServices(_configureTestServices);
         }
 
         // Valores por defecto del host de pruebas; los overrides del test se añaden después
