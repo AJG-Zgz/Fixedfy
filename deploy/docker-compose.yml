@@ -51,7 +51,10 @@ services:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-fixedfy-dev}"
       POSTGRES_DB: fixedfy
     ports:
-      - "127.0.0.1:5432:5432"          # permite correr la API fuera del contenedor en dev
+      # Host expone 5432 por defecto (coincide con appsettings.Development.json); si otro
+      # proyecto ocupa el puerto, arranca con POSTGRES_HOST_PORT=5433 (la API del stack conecta
+      # por red interna "postgres:5432" y no depende de este mapeo).
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"    # permite correr la API fuera del contenedor en dev
     volumes:
       - pg-data:/var/lib/postgresql/data
     healthcheck:

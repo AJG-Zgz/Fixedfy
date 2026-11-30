@@ -160,37 +160,50 @@ fixedfy/
 git clone <repo> fixedfy
 cd fixedfy
 
-# 1. API + Postgres + Mailhog en Docker
-docker compose -f deploy/docker-compose.yml up --build
+# 1. API + Postgres + MailHog en Docker (http base):
+docker compose -f deploy/docker-compose.yml up -d --build
+#    API:      http://localhost:7000/            (info: service-name/api-version/docs-url)
+#    Swagger:  http://localhost:7000/swagger     (OpenAPI json: /swagger/v1/swagger.json; solo Development)
+#    Salud:    /health/live y /health/ready      (ready comprueba BD + almacenamiento)
+#    MailHog:  http://localhost:8025
+#    Si 5432 está ocupado por otro proyecto: arranca con POSTGRES_HOST_PORT=5433.
 
-# API: https://localhost:7001/swagger (OpenAPI json en /swagger/v1/swagger.json)
-# Web:
+# 1b. TLS de desarrollo (https://localhost:7001 del contrato):
+powershell -File deploy/make-dev-cert.ps1
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up -d
+
+# 2. Web:
 cd frontend-web && npm install && npm run dev
-# Móvil:
-cd mobile && npx expo install && npx expo start
+# 3. Móvil:
+cd mobile && npm install && npx expo start
 ```
 
-Variables mínimas (`backend/src/Fixedfy.Api/appsettings.Development.json` + `.env`):
+Variables mínimas (`backend/src/Fixedfy.Api/appsettings.Development.json` + env; la clave real que
+consume la app es `ConnectionStrings__Database` — verificado; el stack Docker ya inyecta las suyas):
 
 ```env
-Database__Provider=Postgres # o SqlServer / Sqlite
-ConnectionStrings__Default=Host=localhost;Database=fixedfy;Username=postgres;Password=postgres
-Jwt__Issuer=fixedfy-dev
-Jwt__Audience=fixedfy-clients
-Jwt__SigningKey=change-me-32-chars-min
+Database__Provider=Postgres        # o SqlServer; Sqlite SOLO dev/test (rechazado en Production)
+ConnectionStrings__Database=Host=localhost;Port=5432;Database=fixedfy;Username=fixedfy;Password=fixedfy
+Storage__Provider=Local            # Local | S3 | AzureBlob
 Billing__Enabled=false
-Billing__Provider=Mock # Mock | Manual | Stripe(roadmap)
-Storage__Provider=Local # Local | S3 | AzureBlob
-Smtp__Host=localhost
-Smtp__Port=1025
-ExpoPush__Enabled=false
+Billing__Provider=Mock             # Mock | Manual | Stripe(roadmap)
+# --- spec 002+ (aún sin consumidor en 001; se listan como contrato futuro) ---
+# Jwt__Issuer=fixedfy-dev
+# Jwt__Audience=fixedfy-clients
+# Jwt__SigningKey=change-me-32-chars-min
+# Smtp__Host=localhost             # mailhog en el stack Docker (localhost:1025)
+# Smtp__Port=1025
+# ExpoPush__Enabled=false
 ```
 
-Migraciones agnósticas:
+Migraciones agnósticas — **001 no define tablas (decisión P1)**; el flujo llega con spec 003. Desde
+`backend/` (ahí vive `.config/dotnet-tools.json` con `dotnet-ef` 8.0.11 fijado; desde la raíz del repo
+caería en una herramienta global):
 
 ```bash
-dotnet ef migrations add Init --project backend/src/Fixedfy.Infrastructure --startup-project backend/src/Fixedfy.Api
-dotnet ef database update --project backend/src/Fixedfy.Infrastructure --startup-project backend/src/Fixedfy.Api
+cd backend
+dotnet ef migrations add Init --project src/Fixedfy.Infrastructure --startup-project src/Fixedfy.Api   # spec 003+
+dotnet ef database update --project src/Fixedfy.Infrastructure --startup-project src/Fixedfy.Api       # solo dev local
 ```
 
 Para SQL Server basta cambiar `Database__Provider=SqlServer` y la connection string. Prohibido SQL crudo específico de un motor en `Domain/Application`; solo en `Infrastructure` tras interfaz.
