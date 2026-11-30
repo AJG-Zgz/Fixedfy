@@ -5,6 +5,21 @@
  * cualquier otro mecanismo de persistencia de credenciales. Todo consumo de sesión
  * (token access, refresh, tenant, usuario) pasa por esta interfaz.
  *
+ * Gate automatizado (MOB-S10, auditoría OWASP 10.2): `eslint.config.js` impone
+ * `no-restricted-imports` + `no-restricted-syntax` (require/dynamic import) sobre
+ * todo el proyecto, con excepción SOLO para `src/session-store/**`. La prueba
+ * negativa `__tests__/session-store-lint.test.ts` (corre con `npm test`) ejecuta
+ * ESLint sobre probes virtuales y falla si el gate se relaja. NO desactives
+ * esas reglas con eslint-disable sin aprobación del orquestador.
+ *
+ * Política pendiente — deep links (spec 002): `app.json` declara
+ * `scheme: "fixedfy"`. Antes de aceptar cualquier acción originada en una URL
+ * entrante (expo-linking / expo-router), la spec 002 debe validarla: allowlist
+ * de rutas, sin tokens ni PII en la URL, y nunca hidratar/alterar esta sesión
+ * desde un deep link sin verificación contra el backend (la biometría/local no
+ * sustituye la autorización del servidor). No cambiar el `scheme` sin decisión
+ * del orquestador; la validación de URLs entrantes entra con esa spec.
+ *
  * Estado en spec 001 (T8.2): implementación EN MEMORIA, solo para dev/test/scaffold.
  * ⚠️ NO es segura para producción: nada se persiste entre reinicios y el estado vive
  * en el heap del JS runtime.

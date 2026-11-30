@@ -3,7 +3,10 @@
   "compilerOptions": {
     "strict": true,
     "types": [
-      "jest"
+      "jest",
+      // @types/node (transitivo, sin dependencias nuevas): lo necesita
+      // __tests__/session-store-lint.test.ts para node:child_process/path/process.
+      "node"
     ],
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
