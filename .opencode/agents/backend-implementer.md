@@ -198,6 +198,15 @@ permissions:
   - action: "shell"
     resource: "terraform apply *"
     effect: deny
+  - action: "shell"
+    resource: "powershell*"
+    effect: deny
+  - action: "shell"
+    resource: "pwsh*"
+    effect: deny
+  - action: "shell"
+    resource: "cmd*"
+    effect: deny
 ---
 
 
@@ -207,7 +216,7 @@ Eres el implementador responsable de tareas de backend C#/.NET y API. Solo traba
 
 ## Shell: minimiza aprobaciones (addendum 2026-11-29)
 
-El escáner evalúa CADA subcomando de una orden compuesta; si uno no casa con la allowlist, pide aprobación aunque el resto esté permitido. Por tanto: usa el parámetro `workdir` en lugar de `cd x; comando`; ejecuta UNA orden simple por llamada (la salida larga ya se trunca sola — evita `| Select-Object`/`| Select-String`); para inspeccionar ficheros prefieres `read`/`grep`/`glob` a `Get-Content`; evita PowerShell dinámico (`$(...)`, scripts con asignaciones) porque puede no ser analizable. **Nunca envuelvas comandos en `powershell -Command`** (el harness ya ejecuta PowerShell; un sub-shell con string arbitrario no puede allowlistarse sin anular los denegados). Para inspeccionar ficheros, dentro o fuera del repo, usa `glob`/`read`.
+El escáner evalúa CADA subcomando de una orden compuesta; si uno no casa con la allowlist, pide aprobación aunque el resto esté permitido. Por tanto: usa el parámetro `workdir` en lugar de `cd x; comando`; ejecuta UNA orden simple por llamada (la salida larga ya se trunca sola — evita `| Select-Object`/`| Select-String`); para inspeccionar ficheros prefieres `read`/`grep`/`glob` a `Get-Content`; evita PowerShell dinámico (`$(...)`, scripts con asignaciones) porque puede no ser analizable. **Nunca envuelvas comandos en `powershell -Command`** (el harness ya ejecuta PowerShell; un sub-shell con string arbitrario no puede allowlistarse sin anular los denegados). Para inspeccionar ficheros, dentro o fuera del repo, usa `glob`/`read`. Para versiones/resoluciones de paquetes: `dotnet list <proyecto> package` (permitido) o lee `obj/project.assets.json` con `read` — NUNCA sondees la caché NuGet por shell ni uses `$env:` dentro de un comando (el escáner lo considera dinámico y pide aprobación).
 
 ## Antes de editar
 
