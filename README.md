@@ -173,7 +173,10 @@ powershell -File deploy/make-dev-cert.ps1
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up -d
 
 # 2. Web:
-cd frontend-web && npm install && npm run dev
+cd frontend-web && npm install
+cp .env.example .env.local    # VITE_API_BASE_URL dev (mismo repo: copy deploy\.. en Windows)
+npm run dev                   # sin .env.local: same-origin (la API debe servirse bajo el mismo origen)
+
 # 3. Móvil:
 cd mobile && npm install && npx expo start
 ```

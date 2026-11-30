@@ -19,12 +19,13 @@ Web de Fixedfy: **React 18 + TypeScript estricto + Vite** (spec 001, tareas T7.1
 
 ```
 frontend-web/
+  .env.example                   # plantilla VITE_API_BASE_URL (copiar a .env.local en dev; BE-10)
   fixtures/swagger.sample.json   # mini OpenAPI 3 con GET /, /health/live, /health/ready (kebab-case)
   scripts/                       # generación/comprobación del api-client (Node ESM, sin deps extra)
   src/
     app/App.tsx                  # providers (React Query v5), error boundary, rutas (react-router 6)
     api-client/
-      index.ts                   # createApiClient(baseUrl, fetch?) — única capa HTTP (openapi-fetch)
+      index.ts                   # createApiClient/resolveApiBaseUrl — única capa HTTP (openapi-fetch; BE-10)
       schema.ts                  # GENERADO (openapi-typescript) — NO editar; regenerar al cambiar el contrato
     components/                  # AppLayout (selector ES/EN visible), ErrorBoundary, LanguageSwitcher
     pages/HomePage.tsx           # pantalla inicial informativa, sin negocio
@@ -42,8 +43,17 @@ frontend-web/
 - **i18n ES/EN obligatorio**: exactamente las 6 keys de `specs/001` §7; el selector cambia de idioma sin recarga; el test de paridad es espejo del job CI 9.2 (compara sets de keys, ausentes y sobrantes).
 - **Cobertura ≥70%** configurada en `vite.config.ts` (excluye `main.tsx` y `api-client/schema.ts` generado).
 
+## URL base de la API (BE-10 — OWASP 10.2, ASVS V9 / MASVS-NETWORK)
+
+`resolveApiBaseUrl()` (en `src/api-client/index.ts`) resuelve el origen de la API desde `import.meta.env.VITE_API_BASE_URL`. Regla de negocio de seguridad, cubierta por tests en `src/test/api-client.test.ts`:
+
+- **Sin variable (o vacía en prod): mismo origen** (base `''`). No se hardcodea `http://localhost:7001`: el bundle de producción no debe contener URLs de desarrollo en texto plano y todas las llamadas remotas van sobre TLS. Las rutas del contrato (`/`, `/health/live`, `/health/ready`, futuro `/api/v1/...`) resuelven contra `window.location.origin`; el despliegue debe exponer la API bajo el mismo origen (proxy) o fijar `VITE_API_BASE_URL=https://…` en el build.
+- **Dev (`npm run dev`):** copiar `.env.example` → `.env.local` y definir `VITE_API_BASE_URL=http://localhost:7000` (quickstart README §7) o `https://localhost:7001` (override TLS). `import.meta.env.DEV` permite `http:` **solo** hacia `localhost`/`127.0.0.1`/`[::1]`.
+- **Validación:** se aceptan `https:` y, en dev, `http://` loopback; se rechazan otros `http:`, esquemas peligrosos (`javascript:`, `data:`, `file:`), URLs protocol-relative (`//host`), credenciales en la URL y cadenas no parseables. Rechazo ⇒ **throw en dev** (fail-fast) y **fallback same-origin + `console.error` en prod** (no tumbar la UI por un mal build).
+
 ## api-client y CI (tareas 9.x)
 
 - `src/api-client/schema.ts` está **generado desde el fixture** porque el backend está en construcción. Cuando el swagger real esté disponible, regenerar con `npm run generate:api-client` (o `FIXEDFY_SWAGGER_URL`) y commitear; el pipeline es determinista (doble generación = mismo hash).
+- **WEB-S09 (determinismo/hash):** `npm run check:api-client` (`scripts/check-api-client.mjs`) ya afirma `sha256(generar(fixture)) == sha256(src/api-client/schema.ts)` y falla con exit 1 si hay deriva; es la comprobación pedida, así que **no se duplica** en un test de Vitest (el generador y `schema.ts` no se tocan). Queda como gate de CI (9.x).
 - CI debe añadir: `npm run check:api-client -- --spec http://localhost:7001/swagger/v1/swagger.json` frente a la API del job, o `generate + git diff --exit-code`.
 - Versiones fijadas: React 18.3.x (requerido), Vite 8, Vitest 5, ESLint 10, TypeScript 5.9 (TS 7 aún sin soporte en `typescript-eslint` 8.74), react-router 6.30.x, `@tanstack/react-query` 5.108.x, zustand 5.1.x, i18next 27.x + react-i18next 18.x, openapi-typescript 7.13.x + openapi-fetch 0.17.x. Todas MIT/Apache-2.0 (pendiente `npm license-checker` en CI, tarea 9.3).
