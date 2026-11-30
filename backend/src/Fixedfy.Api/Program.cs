@@ -6,6 +6,7 @@ using Fixedfy.Api.Setup;
 using Fixedfy.Application.Ports;
 using Fixedfy.Infrastructure;
 using MediatR;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +37,10 @@ builder.Services.AddFixedfyDevSeed(builder.Environment.EnvironmentName);
 // en el composition root: Application define contratos; solo Api conoce los ensamblados cableados.
 builder.Services.AddFixedfyMessaging();
 
+// 9.4: CORS por allowlist desde configuración (ASVS V-5.3; AGENTS §3). Sin orígenes = sin política
+// registrada: cero ACA, cross-origin denegado (defecto seguro; el producto no inventa orígenes).
+builder.Services.AddFixedfyCors(builder.Configuration);
+
 var app = builder.Build();
 
 // 1) Correlación: primero, para que X-Trace-Id esté también en las respuestas de error.
@@ -55,6 +60,33 @@ app.UseFixedfyRequestLocalization();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// 9.4: honra el flag de plataforma para proxies TLS, leído DESPUÉS de Build (la detección
+// automática del host solo mira variables de entorno del proceso; las fuentes que añade
+// WebApplicationFactory —y cualquier config tardía— solo existen aquí). Debe ir ANTES de
+// UseSecurityHeaders para que el gate HSTS vea el scheme reescrito. Con TLS directo de Kestrel
+// (deploy/Dockerfile.api:8443) no intervienen cabeceras: IsHttps es cierto sin más.
+if (app.Configuration["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] is "true")
+{
+    // Paridad exacta con el auto-register del framework cuando el flag viene como ENV var real
+    // (HostFactoryResolver): KnownProxies/KnownNetworks vacíos = confiar en el proxy inmediato.
+    var forwardedOptions = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    };
+    forwardedOptions.KnownNetworks.Clear();
+    forwardedOptions.KnownProxies.Clear();
+    app.UseForwardedHeaders(forwardedOptions);
+}
+
+// 9.4: cabeceras de seguridad (nosniff/XFO/Referrer/Permissions/CORP/X-PCDP/COOP/CSP bifurcada;
+//    HSTS solo Production+HTTPS) + CORS por allowlist. El callback OnStarting se inscribe aquí,
+//    antes de cualquier reescritura del cuerpo (StatusCodePages/ProblemDetails re-registran el
+//    suyo sobre el MISMO feature): la lista de callbacks vive en HttpProtocol, no en la respuesta,
+//    así que ni el cortocircuito 403 del guard ni el writer de errores borran estas cabeceras
+//    (verificado por tests en /, health, 404, 400, 403, 500, swagger.json y UI).
+app.UseSecurityHeaders();
+app.UseFixedfyCors();
+
 // 3.5: guard X-Tenant-Slug vs claim tenant_slug del token (403 ante inconsistencia). Después del
 //    pipeline de errores para que ese 403 salga como ProblemDetails localizado; antes de endpoints.
 app.UseTenantHeaderConsistency();
@@ -66,7 +98,8 @@ if (app.Environment.IsDevelopment())
 }
 
 // Sin UseHttpsRedirection en esta fase: los probes de salud no deben recibir 307 y el TLS dev se
-// resuelve en deploy/ (compose, tarea 6.1) junto con HSTS y demás cabeceras (tarea 9.4).
+// resuelve en deploy/ (compose, tarea 6.1). Las cabeceras de seguridad de la API llegaron con 9.4
+// (UseSecurityHeaders); el redirect HTTPS/hosts de cabecera siguen siendo terreno de deploy.
 
 app.MapServiceInfoEndpoint();
 app.MapFixedfyHealthEndpoints();
