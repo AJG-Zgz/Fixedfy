@@ -6,8 +6,8 @@ Fecha: 30-nov-2026 · Verificador: orquestador (skill `openspec-verify-change`) 
 
 | Dimension | Status |
 |---|---|
-| Completeness | Task Completion: 35/38 al iniciar el informe; 10.1-10.3 son precisamente las tareas de verificación que este informe evidencia (ver nota) · Spec Coverage: 13/13 requisitos ADDED trazados a código · 0 REMOVED / 0 RENAMED |
-| Correctness | Requirement Implementation Mapping: 13/13 · Scenario Coverage: 25/25 escenarios con prueba o evidencia equivalente (2 con evidencia parcial documentada) |
+| Completeness | Task Completion: 38/38 (10.1-10.3 cerradas con este informe, la auditoría 10.2 y el checklist DoD 10.3) · Spec Coverage: 15/15 requisitos ADDED trazados a código · 0 REMOVED / 0 RENAMED |
+| Correctness | Requirement Implementation Mapping: 15/15 · Scenario Coverage: 21/21 escenarios con prueba o evidencia equivalente (1 con evidencia parcial documentada: elusión del filtro) |
 | Coherence | Design Adherence: 10/10 decisiones seguidas, 2 anotaciones obsoletas en `design.md` corregidas · Code Pattern Consistency: consistente |
 
 ## Evidencia de conformidad por requisito
