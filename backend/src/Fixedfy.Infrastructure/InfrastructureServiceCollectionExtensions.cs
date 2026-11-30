@@ -1,5 +1,7 @@
+using System.Globalization;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
+using Fixedfy.Infrastructure.Billing;
 using Fixedfy.Infrastructure.Clock;
 using Fixedfy.Infrastructure.Persistence;
 using Fixedfy.Infrastructure.Storage;
@@ -53,6 +55,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddFixedfyClock();
         services.AddFixedfyDatabase(configuration, environmentName);
         services.AddFixedfyFileStorage(configuration);
+        services.AddFixedfyBilling(configuration);
         return services;
     }
 
@@ -176,6 +179,89 @@ public static class InfrastructureServiceCollectionExtensions
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// Cuotas (tarea 4.2, delta <c>quota-guard</c> + AGENTS.md §6): con <c>Billing:Enabled</c>
+    /// ausente o false (defecto) resuelve <see cref="NoOpQuotaGuard"/>, que permite todo sin
+    /// tablas ni proveedor; con true, la fábrica resuelve el proveedor por <c>Billing:Provider</c>
+    /// (hoy solo <c>Mock</c> con límites en <c>Billing:Mock:*</c>). Un proveedor nuevo = una clase
+    /// nueva + una clave admitida AQUÍ (OCP); ningún consumidor ramifica por nombre.
+    /// </summary>
+    /// <remarks>
+    /// El gate de habilitación se evalúa en la FÁBRICA DIFERIDA (al primer uso de
+    /// <see cref="IQuotaGuard"/>), no al registrar: es el mismo error de raíz que el fix del
+    /// orquestador en base de datos/almacenamiento (tarea 3.4) — las fuentes inyectadas por
+    /// <c>WebApplicationFactory</c> se aplican al Build, después de esta composición. Decidir
+    /// «NoOp vs Mock» en el registro leería siempre el appsettings base y las pruebas (o un
+    /// despliegue con env vars) no podrían activar el Mock. El fallo de configuración (proveedor
+    /// desconocido, clave ausente con Billing activo, límite no numérico) se reporta en la
+    /// resolución, nunca silenciosamente.
+    /// </remarks>
+    private static IServiceCollection AddFixedfyBilling(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton<IQuotaGuard>(sp =>
+        {
+            var enabled = configuration[BillingConfiguration.EnabledKey];
+            if (!string.Equals(enabled?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                // Defecto seguro (AGENTS §6): la plataforma opera sin Billing — sin tablas,
+                // sin proveedor, sin configuración adicional.
+                return new NoOpQuotaGuard();
+            }
+
+            var provider = RequireConfiguration(
+                configuration,
+                BillingConfiguration.ProviderKey,
+                "Billing__Provider");
+
+            // OCP: nuevo proveedor = nueva clase + nueva clave; sin `if provider==` fuera de aquí.
+            switch (Normalize(provider))
+            {
+                case BillingProviders.MockKey:
+                    var options = new MockBillingOptions
+                    {
+                        MaxTicketsPerMonth = ReadInt32(
+                            configuration, $"{MockBillingOptions.SectionName}:MaxTicketsPerMonth",
+                            MockBillingOptions.DefaultMaxTicketsPerMonth),
+                        MaxAttachmentBytes = ReadInt64(
+                            configuration, $"{MockBillingOptions.SectionName}:MaxAttachmentBytes",
+                            MockBillingOptions.DefaultMaxAttachmentBytes),
+                    };
+
+                    return new MockBillingProvider(options, sp.GetRequiredService<IDateTimeProvider>());
+                default:
+                    throw new InvalidOperationException($"Proveedor de billing no soportado: '{provider}'.");
+            }
+        });
+
+        return services;
+    }
+
+    private static int ReadInt32(IConfiguration configuration, string key, int defaultValue)
+    {
+        var raw = configuration[key];
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return defaultValue;
+        }
+
+        return int.TryParse(raw, NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : throw new InvalidOperationException($"La configuración '{key}' debe ser un entero: '{raw}'.");
+    }
+
+    private static long ReadInt64(IConfiguration configuration, string key, long defaultValue)
+    {
+        var raw = configuration[key];
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return defaultValue;
+        }
+
+        return long.TryParse(raw, NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : throw new InvalidOperationException($"La configuración '{key}' debe ser un entero: '{raw}'.");
     }
 
     private static string RequireConfiguration(IConfiguration configuration, string key, string environmentName)

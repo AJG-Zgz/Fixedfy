@@ -1,7 +1,8 @@
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fixedfy.Api.Tests.TestSupport;
 
@@ -27,15 +28,18 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
     private readonly IReadOnlyDictionary<string, string?> _overrides;
     private readonly string _environment;
     private readonly bool _enableTestFaultEndpoint;
+    private readonly bool _enableTestAuthentication;
 
     public FixedfyApiFactory(
         IReadOnlyDictionary<string, string?>? settings = null,
         string environment = DevelopmentEnvironment,
-        bool enableTestFaultEndpoint = false)
+        bool enableTestFaultEndpoint = false,
+        bool enableTestAuthentication = false)
     {
         _overrides = settings ?? new Dictionary<string, string?>();
         _environment = environment;
         _enableTestFaultEndpoint = enableTestFaultEndpoint;
+        _enableTestAuthentication = enableTestAuthentication;
 
         StorageRoot = Path.Combine(Path.GetTempPath(), "fixedfy-api-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(StorageRoot);
@@ -47,6 +51,19 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(_environment);
+
+        // Esquema de autenticación de pruebas (tarea 3.5): se registra SOLO cuando el test lo pide,
+        // para no alterar los tests existentes. Vía IStartupFilter (ConfigureTestServices), no
+        // builder.Configure(...): verificado empíricamente que inyectar middleware con Configure
+        // desde el factory en una app de hosting mínimo (WebApplication) reemplaza la tubería y
+        // desmapea los endpoints del producto (todo → 404). El filtro envuelve la tubería real sin
+        // sustituirla: monta HttpContext.User desde cabeceras de prueba y delega; el producto
+        // permanece agnóstico y solo lee claims (en 002 los pondrá el JWT verificado).
+        if (_enableTestAuthentication)
+        {
+            builder.ConfigureTestServices(services =>
+                services.AddTransient<IStartupFilter, TestAuthenticationStartupFilter>());
+        }
 
         // Valores por defecto del host de pruebas; los overrides del test se añaden después
         // para que ganen (las fuentes de configuración se resuelven en orden inverso).

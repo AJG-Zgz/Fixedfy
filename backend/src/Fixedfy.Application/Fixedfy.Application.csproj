@@ -4,6 +4,17 @@
     <ProjectReference Include="..\Fixedfy.Domain\Fixedfy.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Apache-2.0: mediación in-process CQRS (plan §9, objetivo 12.x). MediatR trae solo
+         Microsoft.Extensions.DependencyInjection.Abstractions: ni EF Core ni ASP.NET Core
+         entran en Application (guard de pureza 3.1 intacto). -->
+    <PackageReference Include="MediatR" Version="12.4.1" />
+    <!-- Apache-2.0: validación de entrada (plan §9). El ValidationBehavior es propio; el paquete
+         de extensiones aporta AddValidatorsFromAssembly al composition root. -->
+    <PackageReference Include="FluentValidation" Version="11.11.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
+  </ItemGroup>
+
   <PropertyGroup>
 
     <ImplicitUsings>enable</ImplicitUsings>

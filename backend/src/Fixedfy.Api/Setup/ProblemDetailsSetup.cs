@@ -34,6 +34,9 @@ public static class ProblemDetailsSetup
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        // Mapeos tipados ANTES del manejo por defecto: ExceptionHandlerMiddleware recorre los
+        // IExceptionHandler en orden de registro (cuota ⇒ 403 con code; lo demás ⇒ 500 genérico).
+        services.AddExceptionHandler<QuotaExceededExceptionHandler>();
         services.AddProblemDetails(options => options.CustomizeProblemDetails = Customize);
         return services;
     }

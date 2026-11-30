@@ -28,3 +28,31 @@ public static class StorageProviders
 
     internal const string LocalKey = "local";
 }
+
+/// <summary>
+/// Claves de configuración del gate de cuotas (delta <c>quota-guard</c>, AGENTS.md §6). Defecto
+/// seguro: sin <c>Billing:Enabled</c> la plataforma opera con <c>NoOpQuotaGuard</c> y sin tablas.
+/// </summary>
+public static class BillingConfiguration
+{
+    /// <summary>Sección raíz (<c>Billing</c>).</summary>
+    public const string SectionName = "Billing";
+
+    /// <summary><c>Billing:Enabled</c> (bool, defecto <see langword="false"/>).</summary>
+    public const string EnabledKey = "Billing:Enabled";
+
+    /// <summary><c>Billing:Provider</c>: obligatorio solo cuando <see cref="EnabledKey"/> es true.</summary>
+    public const string ProviderKey = "Billing:Provider";
+}
+
+/// <summary>
+/// Valores admitidos para <c>Billing:Provider</c>. OCP (AGENTS.md §2): proveedor nuevo = clase
+/// nueva + clave admitida en la fábrica de composición; ningún consumidor ramifica por nombre.
+/// </summary>
+public static class BillingProviders
+{
+    /// <summary>Doble de desarrollo/pruebas: límites por config, contadores en memoria (P1).</summary>
+    public const string Mock = "Mock";
+
+    internal const string MockKey = "mock";
+}

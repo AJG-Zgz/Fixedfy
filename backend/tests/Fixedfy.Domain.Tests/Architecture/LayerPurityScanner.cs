@@ -135,7 +135,10 @@ internal static class LayerPurityScanner
         return sources;
     }
 
-    private static string StripComments(string content)
+    /// <summary>
+    /// Elimina comentarios conservando la numeración de líneas (se reemplazan por saltos).
+    /// </summary>
+    internal static string StripComments(string content)
     {
         // Se sustituyen por saltos de línea para conservar la numeración original de las violaciones.
         var withoutBlocks = BlockComment.Replace(content, match =>

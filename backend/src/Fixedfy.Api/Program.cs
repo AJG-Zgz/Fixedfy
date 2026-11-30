@@ -1,6 +1,8 @@
 using Fixedfy.Api.Endpoints;
 using Fixedfy.Api.Middleware;
+using Fixedfy.Api.Tenancy;
 using Fixedfy.Api.Setup;
+using Fixedfy.Application.Ports;
 using Fixedfy.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,7 +15,15 @@ builder.Services.AddFixedfyJson();
 builder.Services.AddFixedfyLocalization();
 builder.Services.AddFixedfyProblemDetails();
 builder.Services.AddFixedfyOpenApi();
-builder.Services.AddFixedfyInfrastructure(builder.Configuration);
+
+// 3.5: el ITenantContext derivado del JWT se compone ANTES que la infraestructura. Su
+// TryAddScoped(NullTenantContext) respeta este registro previo ("host registra primero ⇒ gana",
+// decisión del orquestador); así los casos de uso y la convención EF ven el claim tenant_id.
+builder.Services.AddFixedfyTenancy();
+
+// 3.5 (decisión explícita del orquestador): builder.Environment.EnvironmentName es la fuente
+// autoritativa del gate Sqlite-Production (delta data-platform); config/env vars son fallback.
+builder.Services.AddFixedfyInfrastructure(builder.Configuration, builder.Environment.EnvironmentName);
 builder.Services.AddFixedfyHealthChecks();
 
 var app = builder.Build();
@@ -34,6 +44,10 @@ app.UseFixedfyRequestLocalization();
 //    Los títulos/descripciones de esos códigos salen ya localizados de los .resx (tarea 2.7).
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+// 3.5: guard X-Tenant-Slug vs claim tenant_slug del token (403 ante inconsistencia). Después del
+//    pipeline de errores para que ese 403 salga como ProblemDetails localizado; antes de endpoints.
+app.UseTenantHeaderConsistency();
 
 // 5) Documentación SOLO en Development: en Production /swagger y su documento no se mapean → 404.
 if (app.Environment.IsDevelopment())
@@ -58,6 +72,35 @@ if (!app.Environment.IsProduction() &&
     testOnly.MapGet("/unhandled", (HttpContext context) => throw new InvalidOperationException(
         "SENTINELA-NO-DEBE-APARECER-EN-LA-RESPUESTA: fallo interno simulado (posible ruta C:\\ruta\\local y Password=secreto)"));
     testOnly.MapGet("/status/{statusCode:int}", (int statusCode) => Results.StatusCode(statusCode));
+
+    // Tarea 3.5: representación mínima de una "operación que requiere tenant" (delta
+    // multi-tenant-foundation, escenario «Sin claim de tenant»): en 001 no hay endpoints de negocio
+    // (P1), así que este probe ejerce el contrato real — lee ITenantContext (claim tenant_id del
+    // token vía JwtTenantContext) y NUNCA se ejecuta sin contexto resuelto: null ⇒ 403 vacío que
+    // UseStatusCodePages convierte en ProblemDetails localizado. El eco del Guid verifica además la
+    // composición DI del host con identidad autenticada.
+    testOnly.MapGet("/tenant-required", (ITenantContext tenant) => tenant.TenantId is { } tenantId
+        ? Results.Ok(new { TenantId = tenantId })
+        : Results.StatusCode(StatusCodes.Status403Forbidden));
+
+    // Tarea 4.2: probe de la cuota de creación de ticket. Deriva el tenant SOLO del claim (T3.5,
+    // nunca del cliente) y aplica IQuotaGuard; si la deniega, lanza QuotaExceededException que
+    // ProblemDetailsSetup mapea a 403 { "code": "QuotaExceeded" }. Con Billing desactivado (defecto)
+    // el NoOp permite ⇒ 200 { allowed: true }.
+    testOnly.MapGet("/quota-create-ticket", (IQuotaGuard quota, ITenantContext tenant) =>
+    {
+        if (tenant.TenantId is not { } authenticatedTenant)
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!quota.AllowCreateTicket(authenticatedTenant))
+        {
+            throw new QuotaExceededException(authenticatedTenant, "MaxTicketsPerMonth");
+        }
+
+        return Results.Ok(new { Allowed = true });
+    });
 }
 
 app.Run();
