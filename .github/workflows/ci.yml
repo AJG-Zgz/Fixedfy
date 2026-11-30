@@ -1,0 +1,179 @@
+# CI Fixedfy — orden AGENTS.md §10: format → build → unit → integración dual-BD → web → móvil
+# → license-check → docker build. Notas de esta fase (spec 001 / bootstrap-monorepo-platform):
+#  - D7 pendiente: sin remoto GitHub todavía; este workflow está escrito para activarse al
+#    existir (pinned por tag mayor — subir a SHAs al crear el repo, plan §9).
+#  - Sonar omitido deliberadamente: el plan §9 prohíbe asumir licencia OSS del servicio
+#    propietario; se añadirá con decisión explícita.
+#  - "Dual-BD" en 001: Postgres ejercita los tests Requires=docker (health/ready real);
+#    SQL Server arranca como servicio con smoke de conexión — la equivalencia de MODELO ya se
+#    verifica offline (EfProvider_SwitchPostgresSqlServer + Sqlite, T3.3/3.4). La verificación
+#    dual-BD con tablas/migraciones reales llega con spec 003 (P1: 001 no crea tablas).
+#  - Cobertura ≥80/70 (DoD §11): pendiente de gate numérico (10.3); vitest ya corre con
+#    --coverage según su config umbral.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (format · build · unit)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restaurar
+        run: dotnet restore Fixedfy.sln
+      - name: Format (verify)
+        run: dotnet format Fixedfy.sln --verify-no-changes
+      - name: Build
+        run: dotnet build Fixedfy.sln -c Release --no-restore
+      - name: Unit/integración sin contenedores
+        run: dotnet test Fixedfy.sln -c Release --no-build --filter "Requires!=docker"
+
+  backend-integration-dual-db:
+    name: backend integración (Postgres + SQL Server)
+    runs-on: ubuntu-24.04
+    needs: backend
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fixedfy
+          POSTGRES_PASSWORD: fixedfy-ci
+          POSTGRES_DB: fixedfy
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fixedfy -d fixedfy"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Fixedfy-CI!Only1
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Fixedfy-CI!Only1' -Q 'SELECT 1' || exit 1"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test Fixedfy.sln -c Release --filter "Requires=docker"
+        env:
+          FIXEDFY_TEST_POSTGRES_CONNECTIONSTRING: Host=localhost;Port=5432;Database=fixedfy;Username=fixedfy;Password=fixedfy-ci
+      - name: Smoke SQL Server disponible (pre-parada de spec 003)
+        run: docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Fixedfy-CI!Only1' -Q "SELECT 1"
+
+  web:
+    name: frontend-web
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend-web/package-lock.json
+      - run: npm ci
+      - name: Contrato determinista (sample → schema → check)
+        run: |
+          npm run generate:api-client:sample
+          npm run check:api-client
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  mobile:
+    name: móvil (Expo)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Contrato determinista (fixture unificado bfa4751)
+        run: npm run check:api-client
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  i18n-parity:
+    name: i18n ES/EN (9.2)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sets de claves idénticos (web y móvil, ausentes Y sobrantes)
+        run: node scripts/i18n-check.mjs
+      - name: Prueba negativa (una key inventada DEBE romper el gate)
+        run: node scripts/i18n-check.mjs --negative-test
+
+  license-check:
+    name: licencias OSS (9.3)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: .NET — dotnet-project-licenses (Sicos1977, MIT)
+        run: |
+          dotnet tool install --global dotnet-project-licenses
+          dotnet-project-licenses -i backend/Fixedfy.sln -u --json -o /tmp/dotnet-licenses.json
+          # Allowlist AGENTS §9: solo OSI. Fail si aparece algo propietaria/UNLICENSED/AGPL.
+          node scripts/license-gate.mjs dotnet /tmp/dotnet-licenses.json
+      - name: web — license-checker
+        run: |
+          npm install -g license-checker
+          cd frontend-web && license-checker --production --json > /tmp/web-licenses.json
+          cd .. && node scripts/license-gate.mjs npm /tmp/web-licenses.json
+      - name: móvil — license-checker
+        run: |
+          cd mobile && license-checker --production --json > /tmp/mobile-licenses.json
+          cd .. && node scripts/license-gate.mjs npm /tmp/mobile-licenses.json
+      - name: THIRD-PARTY-NOTICES (artefacto)
+        run: |
+          cp /tmp/dotnet-licenses.json THIRD-PARTY-NOTICES.dotnet.json || true
+          test -f THIRD-PARTY-NOTICES.md
+        # El .md se mantiene a mano/por PR cuando la licencia exige atribución (AGENTS §9.3).
+
+  docker:
+    name: docker build (6.1)
+    runs-on: ubuntu-24.04
+    needs: backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Build de la imagen de API (sin push: D7/registry pendiente)"
+        run: docker build -f deploy/Dockerfile.api -t fixedfy-api:ci .
