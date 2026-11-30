@@ -17,7 +17,7 @@ Repositorio sin código (greenfield): solo gobernanza y specs. La fuente de verd
 ## Decisions
 
 1. **Solución .NET con 4 proyectos + tests por capa** (`Fixedfy.Domain/Application/Infrastructure/Api` + `tests/`). Alternativa (un solo proyecto) descartada: AGENTS §2 exige límites de capa verificables por analizador de arquitectura.
-2. **`Result` propio en Domain** para fallos de regla (422), frente a excepciones o FluentResults: sin dependencia nueva y coincide con el ejemplo de AGENTS §4. *(Pendiente confirmación D1b del usuario.)*
+2. **`Result` propio en Domain** para fallos de regla (422), frente a excepciones o FluentResults: sin dependencia nueva y coincide con el ejemplo de AGENTS §4. *(Pendiente confirmación D1b del usuario.)* **Nota de verificación 10.1:** en spec 001 el proyecto `Fixedfy.Domain` no contiene código (P1: sin entidades de negocio) y el tipo `Result` no se crea; se difiere a la primera spec con reglas de dominio (002/003) para no inventar superficie sin caso de uso. El `422` de la convención está cubierto hoy por `ProblemDetailsMiddlewareTests`.
 3. **Validación**: `ValidationBehavior` MediatR propio en Application + `AddValidatorsFromAssembly`; los handlers no validan forma. Descartado `FluentValidation.MediatR` (descontinuado).
 4. **Tenant**: `ITenantContext` se resuelve en Api (JWT `tenant_id` + validación de `X-Tenant-Slug`) y `Infrastructure` lo inyecta en `HasQueryFilter` por convención al modelar entidades con `OrganizationId`; en 001 solo hay test de contrato con entidad sintética.
 5. **EF dual**: un solo `DbContext`, proveedor por `Database__Provider` + `IDesignTimeDbContextFactory`; SQLite solo dev/test. Dual-BD se prueba en CI con Testcontainers (P5); SQL Server en local queda fuera (riesgo RAM, D4).
@@ -25,7 +25,7 @@ Repositorio sin código (greenfield): solo gobernanza y specs. La fuente de verd
 7. **Observabilidad**: Serilog JSON al stdout + middleware de correlación propio (`X-Trace-Id`); enriquecedores `tenantId/userId` desde `ITenantContext`/claims; test de sink de memoria anti-PII.
 8. **Frontends**: Vite+React 18 (layout ES/EN, providers, error boundary) y Expo Router skeleton; api-client generado con `openapi-typescript`+`openapi-fetch` desde `/swagger/v1/swagger.json`, con check de sincronía en CI (regenera y compara hash).
 9. **CI**: GitHub Actions (pendiente confirmación D7), jobs en orden AGENTS §10; licencias vía `dotnet-project-licenses` + `npm license-checker`; i18n-check compara **sets de keys** es/en (no solo existencia).
-10. **Cabeceras de seguridad**: middleware en `Fixedfy.Api` para API (HSTS/X-Content-Type) y CSP del estático web documentada en `deploy/` *(pendiente D6)*.
+10. **Cabeceras de seguridad**: middleware en `Fixedfy.Api` para API (HSTS/X-Content-Type) y CSP del estático web documentada en `deploy/` *(D6 resuelta en 9.4)*.
 
 ## Risks / Trade-offs
 
@@ -59,7 +59,7 @@ Mapeo de los requisitos de specs a la baseline (`.opencode/security/OWASP-SECURI
 ## Open Questions
 
 - ~~D6 exacta: ¿la CSP del bundle web se sirve desde `Fixedfy.Api` o solo desde el contenedor de estáticos en `deploy/`?~~ **RESUELTA (tarea 9.4, doc en deploy/README.md + README §11)**: cada servidor emite la CSP del contenido que sirve — la API la suya; la del bundle estático la emitirá el servidor de estáticos en spec 015 (en 001 la web solo corre bajo vite dev).
-- D7: organización/remote GitHub para `ci.yml` y rama protegida.
+- ~~D7: organización/remote GitHub para `ci.yml` y rama protegida.~~ **RESUELTA (30-nov, con confirmación del usuario)**: remoto `github.com/AJG-Zgz/Fixedfy` (público para habilitar protección con el plan Free), `main` protegida con los 7 contexts de CI obligatorios (`strict`), PR #1 (`fix(tenant): ... CR-P1`) mergeado con 7/7 jobs verdes. La protección exige PR verde para todo cambio futuro desde `28d2931`.
 - D8 (hallazgo T4.4, no bloquea 001): MediatR 12 **no pasa `INotification` por los behaviors** del pipeline — cuando lleguen los domain events (spec 002/003) decidir publisher custom vs. wrapper con validación/correlación. Además: `AddFixedfyMessaging` escanea ensamblados explícitos (Application+Api) — ampliar la lista o convención cuando haya más; y `ValidateOnBuild`/`ValidateScopes` en el host es candidato para las puertas de CI 9.x.
 - D9 (hallazgo T9.4, no bloquea 001): `AllowedHosts:"*"` sigue abierto — decidir allowlist de Host con spec 002 (junto a rate-limit/replay). Y la CSP de la UI Swagger usa `'unsafe-eval'` solo en Development (Swashbuckle 6.6 incrusta scripts); eliminarlo exigiría servir la UI con assets externos — decisión consciente aplazada.
 - Ninguna altera specs ni la descomposición de tasks: se resuelven dentro de sus tareas correspondientes (git, deploy y spec 002/003).
