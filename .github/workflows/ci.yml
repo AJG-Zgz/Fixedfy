@@ -154,8 +154,8 @@ jobs:
           DOTNET_ROLL_FORWARD: LatestMajor
         run: |
           dotnet tool install --global dotnet-project-licenses
-          dotnet-project-licenses -i backend/Fixedfy.sln -u --json -o /tmp/dotnet-licenses.json
-          # Allowlist AGENTS §9: solo OSI. Fail si aparece algo propietaria/UNLICENSED/AGPL.
+          # El tool imprime JSON por stdout (--json); no soporta -o para archivo.
+          dotnet-project-licenses -i backend/Fixedfy.sln -u --json > /tmp/dotnet-licenses.json
           node scripts/license-gate.mjs dotnet /tmp/dotnet-licenses.json
       - name: Advisories reales (SEC-S06 — no solo pines NU1903)
         run: |
