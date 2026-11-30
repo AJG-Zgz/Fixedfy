@@ -1,0 +1,62 @@
+[
+  {
+    "package": "big-integer",
+    "license": "Unlicense",
+    "reason": "Transitiva del arbol Expo (produccion). Dominio publico declarado; sin copyleft. Nombrada y aprobada por el orquestador 30-nov (auditoria 10.2) porque AGENTS par. 9 lista solo OSI y Unlicense no es certificacion OSI; es permissiva y no introduce obligaciones."
+  },
+  {
+    "package": "stream-buffers",
+    "license": "Unlicense",
+    "reason": "Transitiva del arbol Expo (produccion). Igual que big-integer: public-domain, sin copyleft."
+  },
+  {
+    "package": "caniuse-lite",
+    "license": "CC-BY-4.0",
+    "reason": "Datos de compatibilidad de navegadores (no ejecucion). CC-BY exige atribucion; se satisface con este registro y THIRD-PARTY-NOTICES. No OSI-certificada pero sin copyleft."
+  },
+  {
+    "package": "glob",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia npm-internal de isaacs (glob/minipass/lf...). BlueOak es permissiva con condicion de atribucion minima (retener el aviso del LICENSE). No OSI-certificada; inevitable en el runtime de Expo (dependencias de @expo/* y @react-native/*)."
+  },
+  {
+    "package": "jackspeak",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  },
+  {
+    "package": "lru-cache",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  },
+  {
+    "package": "minimatch",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  },
+  {
+    "package": "minipass",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  },
+  {
+    "package": "package-json-from-dist",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  },
+  {
+    "package": "path-scurry",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  },
+  {
+    "package": "sax",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  },
+  {
+    "package": "graceful-fs",
+    "license": "BlueOak-1.0.0",
+    "reason": "Familia BlueOak (vease glob). Permissiva, sin copyleft."
+  }
+]

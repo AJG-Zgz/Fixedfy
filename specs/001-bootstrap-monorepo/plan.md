@@ -113,6 +113,8 @@ Versiones objetivo según README/spec aprobada. El primer PR debe resolver versi
 
 Las dependencias y licencias efectivamente instaladas se documentan en `THIRD-PARTY-NOTICES.md` cuando aplique y deben pasar la política de `AGENTS.md` y su job de CI.
 
+**Mecanismo de excepciones (30-nov, auditoría 10.2):** `scripts/licenses-exceptions.json` es el registro nominal (paquete+licencia+motivo) de permisivas no-OSI inevitables (familia BlueOak, Unlicense, CC-BY-4.0 en el árbol de Expo). El gate solo exime lo listado; una licencia nueva no listada rompe CI. Revisar en cada upgrade de SDK/EF.
+
 ## 10. Estrategia de tests
 
 - **Unit (Domain/Application)**: reloj UTC sustituible; `NoOpQuotaGuard` siempre permite; selección/registro de proveedor por configuración; redacción de logs; mapeo común de errores a RFC7807; `ValidationBehavior` (Commands y Queries): un `IValidator` con fallos aborta el handler (`Handler_Nunca_Ejecuta`) y produce `ValidationFailed` mapeado a `400` ProblemDetails. Cobertura de los proyectos Domain/Application ≥80% sobre código ejecutable de esta spec.

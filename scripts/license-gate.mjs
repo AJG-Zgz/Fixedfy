@@ -63,19 +63,26 @@ const URL_TO_SPDX = new Map([
 
 function isAllowed(spdx) {
   if (!spdx) return false;
-  // Expresiones compuestas "(MIT OR Apache-2.0)" / "AND": permitidas si TODOS los términos lo están.
-  const terms = spdx
-    .replace(/[()]/g, ' ')
-    .split(/\s+(?:OR|AND)\s+/i)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  return terms.length > 0 && terms.every((term) => ALLOWED_SPDX.has(term));
+  const raw = spdx.replace(/[()]/g, ' ').trim();
+  // AND = el licenciatario queda sujeto a TODOS los términos ⇒ todos permitidos.
+  if (/\s+AND\s+/i.test(raw)) {
+    return raw.split(/\s+AND\s+/i).map((t) => t.trim()).filter(Boolean)
+      .every((term) => ALLOWED_SPDX.has(term));
+  }
+  // OR = el licenciatario PUEDE ELEGIR ⇒ basta con un término permitido (p. ej.
+  // "(BSD-3-Clause OR GPL-2.0)" se usa bajo BSD; no obliga a aceptar GPL).
+  const options = raw.split(/\s+OR\s+/i).map((t) => t.trim()).filter(Boolean);
+  return options.length > 0 && options.some((term) => ALLOWED_SPDX.has(term));
 }
 
 function normalizeSpdx(raw) {
   if (!raw) return null;
-  const value = String(raw).trim();
+  let value = String(raw).trim();
   if (!value || value === 'UNKNOWN') return null;
+  // Convención NuGet para licencias de archivo propio: "LICENSE_MIT.txt" / "LICENSE_BSD_3_CLAUSE.md"
+  // → SPDX cuando el nombre coincide con uno conocido (normaliza guiones bajos).
+  const m = value.match(/^LICENSE[._-](.+)\.(txt|md)$/i);
+  if (m) value = m[1].replace(/_/g, '-').toUpperCase();
   // "MIT AND ISC" → compuesto; cada término se valida en isAllowed.
   return value.replace(/^SPDX:/i, '');
 }
@@ -110,19 +117,59 @@ if (mode === 'npm') {
     entries.push([pkg, normalizeSpdx(info.licenses ?? info.license)]);
   }
 } else {
-  // dotnet-project-licenses --json: array de objetos; prioriza SPDX sobre URL.
+  // dotnet-project-licenses --json: array con LicenseType (SPDX canónico de NuGet) y LicenseUrl.
   const rows = Array.isArray(data) ? data : (data.references ?? data.packages ?? []);
   for (const row of rows) {
     const name = row.PackageName ?? row.name ?? row.id ?? '??';
-    const version = row.Version ?? row.version ?? '';
-    const spdx = row.licenseExpression ?? row.LicenseExpression ?? row.licenses ?? row.SPDX ?? null;
-    const url = row.licenseUrl ?? row.LicenseUrl ?? '';
-    const resolved = normalizeSpdx(spdx) ?? URL_TO_SPDX.get(String(url).replace(/\/+$/, '')) ?? null;
+    const version = row.PackageVersion ?? row.Version ?? row.version ?? '';
+    const spdx = row.LicenseType ?? row.licenseType ?? row.licenseExpression ?? row.licenses ?? row.SPDX ?? null;
+    const url = String(row.LicenseUrl ?? row.licenseUrl ?? '');
+    // Fallback: licenses.nuget.org/<SPDX> es el identificador oficial embebido en la URL.
+    const fromUrl = url.startsWith('https://licenses.nuget.org/')
+      ? decodeURIComponent(url.slice('https://licenses.nuget.org/'.length))
+      : URL_TO_SPDX.get(url.replace(/\/+$/, ''));
+    const resolved = normalizeSpdx(spdx) ?? fromUrl;
     entries.push([`${name}@${version}`, resolved === null && spdx == null && url ? `url:${url}` : resolved]);
   }
 }
 
+if (entries.length === 0) {
+  console.error(`[license-gate] ${mode}: 0 paquetes parseados — entrada vacua o formato no reconocido (anti-falso-verde).`);
+  process.exit(1);
+}
+
+// Primeros paquetes del monorepo: "UNLICENSED"/private es el marker de NO-redistribución,
+// no una dependencia de terceros. Se excluyen del gate (AGENTS §9 regula dependencias).
+const FIRST_PARTY = new Set(['fixedfy-frontend-web', 'fixedfy-mobile', 'fixedfy-api', 'fixedfy-domain', 'fixedfy-application', 'fixedfy-infrastructure']);
+
+// Excepciones nominales auditadas (decisión orquestador 30-nov, auditoría 10.2): solo paquetes
+// Y licencias listados explícitamente se eximen; cualquier otra licencia no-OSI rompe el job.
+// El fichero es el registro de revisión por release (AGENTS §9 "excepción EXPLÍCITA").
+function loadExceptions() {
+  try {
+    const raw = readFileSync(new URL('./licenses-exceptions.json', import.meta.url), 'utf8');
+    const list = parseTolerant(raw);
+    const map = new Map();
+    for (const e of list) map.set(`${e.package}::${e.license}`.toLowerCase(), e);
+    return { list, map };
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    return { list: [], map: new Map() };
+  }
+}
+
+const exceptions = loadExceptions();
+const exempted = [];
+
 for (const [name, spdx] of entries) {
+  const pkgName = name.split('@').slice(0, -1).join('@') || name;
+  if (FIRST_PARTY.has(pkgName) || name.startsWith('fixedfy-') || /@fixedfy\//.test(name)) continue;
+  const licenseForMatch = typeof spdx === 'string' && !spdx.startsWith('url:') ? spdx : null;
+  const ex = licenseForMatch && exceptions.map.get(`${pkgName}::${licenseForMatch}`.toLowerCase());
+  if (ex) {
+    exempted.push(`${name} (${licenseForMatch})`);
+    continue;
+  }
   if (typeof spdx === 'string' && spdx.startsWith('url:')) {
     violations.push(`${name}: sin SPDX — URL desconocida para el mapeo (${spdx.slice(4)}). Clasificar.`);
   } else if (!isAllowed(spdx)) {
@@ -133,7 +180,9 @@ for (const [name, spdx] of entries) {
 if (violations.length) {
   console.error(`[license-gate] ${mode}: ${violations.length} violación(es):`);
   for (const v of violations) console.error(`  - ${v}`);
+  if (exempted.length) console.error(`  (${exempted.length} exenta(s) por licenses-exceptions.json)`);
   process.exit(1);
 }
 
-console.log(`[license-gate] ${mode}: OK — ${entries.length} paquetes dentro de la allowlist AGENTS §9.`);
+console.log(`[license-gate] ${mode}: OK — ${entries.length} paquetes; ${exempted.length} exenta(s) nominal(es) (AGENTS §9 / excepciones 30-nov).`);
+if (exempted.length) console.log(exempted.map((e) => `  * ${e}`).join('\n'));

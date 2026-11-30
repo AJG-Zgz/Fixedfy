@@ -35,3 +35,15 @@ Se actualiza en cada PR que añada dependencias; CI license-check es la puerta r
 
 > Los paquetes NuGet/npm instalados de forma transitiva los verifica CI (dotnet-project-licenses, 
 pm license-checker); este fichero cubre attribution donde la licencia lo exija.
+
+## Excepciones nominales de transitivas (auditoría 10.2 — 30-nov-2026; registro: `scripts/licenses-exceptions.json`)
+
+AGENTS §9 admite solo licencias OSI. Estas familias **permissivas sin copyleft** aparecen como transitivas
+inevitables del runtime Expo/react-native y quedaron aprobadas nominalmente (paquete+licencia concretos;
+cualquier licencia nueva no listada sigue rompiendo el gate CI), con su obligación de atribución satisfecha aquí:
+
+| Paquete | Licencia | Atribución / tratamiento |
+|---|---|---|
+| caniuse-lite | CC-BY-4.0 | Contiene datos de "caniuse-lite" © Alexis Deveria y contribuidores (https://github.com/browserslist/caniuse-lite), bajo CC-BY-4.0. |
+| glob, graceful-fs, jackspeak, lru-cache, minimatch, minipass, package-json-from-dist, path-scurry, sax | BlueOak-1.0.0 | Condición única: retener el aviso LICENSE de cada paquete en redistribución (se conserva vía el propio paquete npm). |
+| big-integer, stream-buffers | Unlicense | Dedicación a dominio público declarada por sus autores. |

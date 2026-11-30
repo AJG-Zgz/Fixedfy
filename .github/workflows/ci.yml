@@ -154,8 +154,8 @@ jobs:
           DOTNET_ROLL_FORWARD: LatestMajor
         run: |
           dotnet tool install --global dotnet-project-licenses
-          # El tool imprime JSON por stdout (--json); no soporta -o para archivo.
-          dotnet-project-licenses -i backend/Fixedfy.sln -u --json > /tmp/dotnet-licenses.json
+          # v2.7.1 (verificado localmente): --json escribe licencia JSON; --outfile fija la ruta.
+          dotnet-project-licenses -i backend/Fixedfy.sln --json --outfile /tmp/dotnet-licenses.json --unique -l Error
           node scripts/license-gate.mjs dotnet /tmp/dotnet-licenses.json
       - name: Advisories reales (SEC-S06 — no solo pines NU1903)
         run: |
