@@ -14,6 +14,13 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+    <!--
+      MIT: BuildServiceProvider() vive en Microsoft.Extensions.DependencyInjection (el paquete
+      COMPLETO, no Abstractions). MediatR/FluentValidation solo traen Abstractions; en
+      Infrastructure.Tests llega transitivo por EF Core, pero Application no referencia EF. Solo
+      test: el producto obtiene el contenedor del host ASP.NET Core. (Desviación declarada 4.3.)
+    -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
   </ItemGroup>
 
   <ItemGroup>

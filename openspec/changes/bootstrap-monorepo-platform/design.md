@@ -60,4 +60,5 @@ Mapeo de los requisitos de specs a la baseline (`.opencode/security/OWASP-SECURI
 
 - D6 exacta: ¿la CSP del bundle web se sirve desde `Fixedfy.Api` o solo desde el contenedor de estáticos en `deploy/`? (no bloquea backend).
 - D7: organización/remote GitHub para `ci.yml` y rama protegida.
-- Ninguna altera specs ni la descomposición de tasks: se resuelven dentro de sus tareas correspondientes (git y deploy).
+- D8 (hallazgo T4.4, no bloquea 001): MediatR 12 **no pasa `INotification` por los behaviors** del pipeline — cuando lleguen los domain events (spec 002/003) decidir publisher custom vs. wrapper con validación/correlación. Además: `AddFixedfyMessaging` escanea ensamblados explícitos (Application+Api) — ampliar la lista o convención cuando haya más; y `ValidateOnBuild`/`ValidateScopes` en el host es candidato para las puertas de CI 9.x.
+- Ninguna altera specs ni la descomposición de tasks: se resuelven dentro de sus tareas correspondientes (git, deploy y spec 002/003).

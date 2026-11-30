@@ -1,0 +1,47 @@
+using Fixedfy.Application.Messaging;
+using FluentValidation; // ServiceCollectionExtensions.AddValidatorsFromAssemblies vive en este namespace
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fixedfy.Api.Setup;
+
+/// <summary>
+/// Composition root del pipeline CQRS (tarea 4.4; plan §D1): MediatR + handlers + validators +
+/// <see cref="ValidationBehavior{TRequest,TResponse}"/> global, cableados aquí y no en Application
+/// porque SOLO Api conoce todos los ensamblados con casos de uso (spec 002+ sumarán los suyos
+/// propios; el seam de pruebas vive en este ensamblado). Application define los contratos; el
+/// registro vive donde nace el host (AGENTS §2).
+/// </summary>
+public static class MessagingSetup
+{
+    /// <summary>
+    /// Registra mediación y validación para los ensamblados de Application (casos de uso reales,
+    /// aún ninguno en spec 001) y del propio Api (handlers/validators del seam, inactivos sin la
+    /// bandera de pruebas). Idempotente en el sentido de que se llama una única vez por host —
+    /// registrar dos veces duplicaría handlers; el test de composición lo cubre sobre el host real.
+    /// </summary>
+    public static IServiceCollection AddFixedfyMessaging(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        // Ensamblados analizados: Application (puertos/marcadores → futuro) + Api (seam gated).
+        var assemblies = new[] { typeof(ICommand<>).Assembly, typeof(MessagingSetup).Assembly };
+
+        // AddValidatorsFromAssembly(s) (FluentValidation.DependencyInjectionExtensions, plan §9):
+        // includeInternalTypes=true porque la convención del repo marca internal la superficie de
+        // Api no contratada (validators del seam incluidos); sin la bandera, el escáner de FV solo
+        // ve públicos y el pipeline quedaría silenciosamente sin validadores (refutado por el test
+        // de composición: validators=0 → 400 imposible).
+        services.AddValidatorsFromAssemblies(assemblies, includeInternalTypes: true);
+
+        services.AddMediatR(cfg =>
+        {
+            cfg.RegisterServicesFromAssemblies(assemblies);
+
+            // Global y abierto: rige para TODO request futuro, Commands y Queries por igual
+            // (AGENTS §13; sin él, un handler nuevo se quedaría sin validación silenciosamente).
+            cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+        });
+
+        return services;
+    }
+}

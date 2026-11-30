@@ -12,6 +12,9 @@
     <!-- Apache-2.0: validación de entrada (plan §9). El ValidationBehavior es propio; el paquete
          de extensiones aporta AddValidatorsFromAssembly al composition root. -->
     <PackageReference Include="FluentValidation" Version="11.11.0" />
+    <!-- MIT: ILogger en ValidationBehavior (logging del pipeline SIN PII, plan §8/§10). Solo
+         Abstractions: el registro concreto lo aporta el host (ASP.NET Core/Serilog). -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
   </ItemGroup>
 

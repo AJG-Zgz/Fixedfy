@@ -1,9 +1,11 @@
+using Fixedfy.Api;
 using Fixedfy.Api.Endpoints;
 using Fixedfy.Api.Middleware;
 using Fixedfy.Api.Tenancy;
 using Fixedfy.Api.Setup;
 using Fixedfy.Application.Ports;
 using Fixedfy.Infrastructure;
+using MediatR;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +27,10 @@ builder.Services.AddFixedfyTenancy();
 // autoritativa del gate Sqlite-Production (delta data-platform); config/env vars son fallback.
 builder.Services.AddFixedfyInfrastructure(builder.Configuration, builder.Environment.EnvironmentName);
 builder.Services.AddFixedfyHealthChecks();
+
+// 4.4: pipeline CQRS global (MediatR + ValidationBehavior + AddValidatorsFromAssembly) registrado
+// en el composition root: Application define contratos; solo Api conoce los ensamblados cableados.
+builder.Services.AddFixedfyMessaging();
 
 var app = builder.Build();
 
@@ -101,6 +107,14 @@ if (!app.Environment.IsProduction() &&
 
         return Results.Ok(new { Allowed = true });
     });
+
+    // Tarea 4.4: probe del pipeline CQRS global. El comando se envía por ISender; el
+    // ValidationBehavior propio corre ANTES del handler: forma inválida ⇒ 400 RFC7807
+    // { code:"ValidationFailed", errors:{campo-kebab:[mensajes]} } sin ejecutar el handler;
+    // válido ⇒ 200 con el eco del marcador. (Seam gated: el producto no expone endpoints
+    // artificiales de validación — plan §4.)
+    testOnly.MapPost("/validation", async (SeamValidationCommand command, ISender sender, CancellationToken cancellationToken) =>
+        Results.Ok(new { Executed = true, Result = await sender.Send(command, cancellationToken) }));
 }
 
 app.Run();

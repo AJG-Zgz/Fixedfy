@@ -35,8 +35,10 @@ public static class ProblemDetailsSetup
         ArgumentNullException.ThrowIfNull(services);
 
         // Mapeos tipados ANTES del manejo por defecto: ExceptionHandlerMiddleware recorre los
-        // IExceptionHandler en orden de registro (cuota ⇒ 403 con code; lo demás ⇒ 500 genérico).
+        // IExceptionHandler en orden de registro (cuota ⇒ 403 {code}; validación ⇒ 400 {code,
+        // errors}; lo demás ⇒ 500 genérico localizado).
         services.AddExceptionHandler<QuotaExceededExceptionHandler>();
+        services.AddExceptionHandler<ValidationFailedExceptionHandler>();
         services.AddProblemDetails(options => options.CustomizeProblemDetails = Customize);
         return services;
     }
