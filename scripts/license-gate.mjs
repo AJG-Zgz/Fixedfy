@@ -86,7 +86,21 @@ if (!['npm', 'dotnet'].includes(mode) || !file) {
   process.exit(2);
 }
 
-const data = JSON.parse(readFileSync(file, 'utf8'));
+// El stdout de dotnet-project-licenses trae prefijo de progreso ("Project Reference(s)
+// Analysis...") incluso con --json: se descarta todo lo anterior al primer '[' o '{'.
+function parseTolerant(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const m = raw.match(/^[[{]/m);
+    if (m) {
+      return JSON.parse(raw.slice(m.index));
+    }
+    throw new Error('license-gate: el archivo no contiene JSON (ni tolerante).');
+  }
+}
+
+const data = parseTolerant(readFileSync(file, 'utf8'));
 const violations = [];
 const entries = [];
 
