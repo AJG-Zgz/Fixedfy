@@ -1,7 +1,7 @@
 ---
 description: "Auditor OWASP MAS de solo lectura para React Native, Android e iOS."
 mode: subagent
-model: "opencode-go/qwen3.8-flash"
+model: "opencode-go/deepseek-v4-pro"
 steps: 40
 permissions:
   - action: "*"

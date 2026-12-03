@@ -1,7 +1,7 @@
 ---
 description: "Coordinador de solo lectura que lanza los auditores OWASP especializados, consolida hallazgos transversales y detecta contradicciones."
 mode: subagent
-model: "opencode-go/qwen3.8-flash"
+model: "opencode-go/step-5"
 steps: 40
 permissions:
   - action: "*"
