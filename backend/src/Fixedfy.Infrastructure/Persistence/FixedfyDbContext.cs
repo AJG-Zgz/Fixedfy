@@ -1,4 +1,6 @@
 using Fixedfy.Application.Ports;
+using Fixedfy.Domain.Identity;
+using Fixedfy.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fixedfy.Infrastructure.Persistence;
@@ -34,6 +36,15 @@ public class FixedfyDbContext(
     /// <see cref="ITenantContext"/> (derivado del JWT en la tarea 3.5).
     /// </summary>
     public Guid? CurrentTenantId => tenantContext.TenantId;
+
+    /// <summary>Usuarios de autenticación (spec 002).</summary>
+    public DbSet<User> Users => Set<User>();
+
+    /// <summary>Refresh tokens rotativos: solo hashes SHA-256 (spec 002).</summary>
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    /// <summary>Auditoría de eventos de autenticación (spec 002).</summary>
+    public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)

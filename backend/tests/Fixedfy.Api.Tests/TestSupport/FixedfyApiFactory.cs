@@ -86,6 +86,7 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
             ["Storage:Local:Path"] = StorageRoot,
             ["Database:Provider"] = "Postgres",
             ["ConnectionStrings:Database"] = UnreachableDatabaseConnectionString,
+            ["Database:Seed"] = "false",
             ["Serilog:MinimumLevel:Default"] = "Error",
             ["Serilog:MinimumLevel:Override:Microsoft.AspNetCore"] = "Error",
         };

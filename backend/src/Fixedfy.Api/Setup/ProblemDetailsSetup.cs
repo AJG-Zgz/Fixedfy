@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Fixedfy.Api.Middleware;
 using Fixedfy.Api.Resources;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Fixedfy.Api.Setup;
 
@@ -17,8 +18,9 @@ namespace Fixedfy.Api.Setup;
 /// <item><c>UseStatusCodePages</c>: respuestas de error vacías (400/401/403/404/409/422) →
 /// problem+json con <c>type</c> y <c>title</c> estándar.</item>
 /// </list>
-/// <see cref="Customize"/> sustituye título y descripción de los códigos convencionales de Fixedfy
-/// por los textos genéricos ES/EN de <see cref="ProblemDetailsTexts"/> (spec 001 §7), añade
+/// <see cref="Customize"/> completa título y descripción de los códigos convencionales de Fixedfy
+/// con los textos genéricos ES/EN de <see cref="ProblemDetailsTexts"/> (spec 001 §7) SOLO cuando
+/// llegan vacíos —un <c>detail</c> explícito, como el de autenticación de spec 002, sobrevive—, añade
 /// <c>trace-id</c> y elimina cualquier detalle técnico de un 5xx. Requiere que
 /// <see cref="LocalizationSetup.UseFixedfyRequestLocalization"/> se haya aplicado antes en el
 /// pipeline: sin feature de cultura se usa la del hilo, y el resultado sigue siendo un problema
@@ -66,6 +68,9 @@ public static class ProblemDetailsSetup
         // 2) Códigos convencionales de spec 001 §4 (+500): título y descripción genéricos del .resx
         //    en la cultura de la petición. Va después del paso 1 a propósito: el 500 solo puede
         //    mostrar la frase genérica, nunca lo que se acaba de borrar.
+        //    Solo se RELLENA lo que venga vacío: un detail explícito (p. ej. el de autenticación de
+        //    spec 002, tarea 3.3) es más preciso que el genérico y debe sobrevivir; los códigos que
+        //    llegan sin textos (validación, 401/403 convencionales, 500) siguen viendo el genérico.
         //    Si el recurso no existe para esa cultura/código se conserva lo que trajera la respuesta
         //    (título estándar RFC 9110); nunca se deja vacío ni se filtra la clave interna.
         if (ProblemDetailsTexts.TryGetLocalized(
@@ -74,8 +79,24 @@ public static class ProblemDetailsSetup
                 out var localizedTitle,
                 out var localizedDetail))
         {
-            problem.Title = localizedTitle ?? problem.Title;
-            problem.Detail = localizedDetail ?? problem.Detail;
+            // El título de un status code page lo prerrellena ASP.NET con la frase estándar
+            // ("Not Found") y el del 500 con su frase de plataforma: ninguno es un título
+            // deliberado, así que se sustituyen por el localizado. Un título propio (distinto de
+            // ambos) se respeta. En 5xx se fuerza además porque el paso 1 ya suprimió el detalle.
+            if (status >= StatusCodes.Status500InternalServerError
+                || string.IsNullOrWhiteSpace(problem.Title)
+                || string.Equals(
+                    problem.Title,
+                    ReasonPhrases.GetReasonPhrase(status),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                problem.Title = localizedTitle;
+            }
+
+            if (string.IsNullOrWhiteSpace(problem.Detail))
+            {
+                problem.Detail = localizedDetail;
+            }
         }
 
         var traceId = ResolveTraceId(httpContext);

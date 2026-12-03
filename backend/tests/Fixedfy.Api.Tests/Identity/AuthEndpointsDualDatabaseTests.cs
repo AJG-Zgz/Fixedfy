@@ -1,0 +1,717 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Fixedfy.Api.Endpoints;
+using Fixedfy.Api.Tests.TestSupport;
+using Fixedfy.Application.Identity.Ports;
+using Fixedfy.Application.Identity.Security;
+using Fixedfy.Domain.Identity;
+using Fixedfy.Domain.Identity.ValueObjects;
+using Fixedfy.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Fixedfy.Api.Tests.Identity;
+
+/// <summary>
+/// Tarea 4.1/4.2: el MISMO contrato de autenticación de <see cref="AuthEndpointsTests"/> ejercitado
+/// contra PostgreSQL y SQL Server REALES (service containers de CI), sin Testcontainers.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Cada caso parte de la cadena de conexión exportada por el entorno
+/// (<c>FIXEDFY_TEST_POSTGRES_CONNECTIONSTRING</c> / <c>FIXEDFY_TEST_SQLSERVER_CONNECTIONSTRING</c>),
+/// sustituye SOLO el nombre de base de datos por <c>fixedfy_auth_&lt;guid N&gt;</c>, aplica
+/// <c>MigrateAsync()</c> al inicio y <c>EnsureDeletedAsync()</c> en la limpieza (efectivamente el
+/// <c>finally</c> del test): EF gestiona el DROP de ambos motores y cada ejecución queda aislada.
+/// </para>
+/// <para>
+/// Los tests están marcados <c>[Trait("Requires","docker")]</c>: en local (sin Docker) no se
+/// ejecutan con <c>--filter "Requires!=docker"</c>, solo compilan; en CI se habilitan con los
+/// service containers del job <c>backend-integration-dual-db</c>. Sin Testcontainers: su
+/// dependencia transitiva SSH.NET 2023.0.0 está marcada NU1903 (High).
+/// </para>
+/// <para>
+/// Los parámetros de Argon2 se reducen por configuración (<c>Argon2:MemoryKb=8192</c>,
+/// <c>Iterations=2</c>, <c>Parallelism=1</c>) para que el hash del seed sea rápido; el rate limit
+/// se eleva a 100 salvo en el caso que lo mide. La clave de firma PEM es única por ejecución en
+/// %TEMP%, igual que la suite SQLite, de modo que emisión y validación comparten material.
+/// </para>
+/// </remarks>
+public sealed class AuthEndpointsDualDatabaseTests
+{
+    private const string LoginPath = "/api/v1/auth/login";
+    private const string RefreshPath = "/api/v1/auth/refresh";
+    private const string LogoutPath = "/api/v1/auth/logout";
+
+    private const string Password = "Admin123!";
+    private const string AdminEmail = "admin@fixedfy.test";
+    private const string WrongPasswordEmail = "wrong-password@fixedfy.test";
+    private const string LockoutEmail = "lockout@fixedfy.test";
+    private const string NoTenantEmail = "no-tenant@fixedfy.test";
+    private const string TenantAEmail = "tenant-a@fixedfy.test";
+    private const string TenantBEmail = "tenant-b@fixedfy.test";
+
+    private const string PostgresConnectionVariable = "FIXEDFY_TEST_POSTGRES_CONNECTIONSTRING";
+    private const string SqlServerConnectionVariable = "FIXEDFY_TEST_SQLSERVER_CONNECTIONSTRING";
+
+    private const string TenantSlugHeader = "X-Tenant-Slug";
+
+    private static readonly Guid TenantA = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid TenantB = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    private static readonly WebApplicationFactoryClientOptions CookieLessClient = new()
+    {
+        HandleCookies = false,
+        AllowAutoRedirect = false,
+    };
+
+    /// <summary>
+    /// Login correcto (contrato 200 + cookie endurecida) y credenciales inválidas (contraseña
+    /// incorrecta y email inexistente comparten 401 <c>InvalidCredentials</c> y el mismo
+    /// <c>detail</c>), más lockout a los 5 fallos consecutivos.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Login_ValidCredentials_InvalidCredentialsAndLockout_HoldOnRealEngine(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedUserAsync(database, AdminEmail, TenantA);
+        await SeedUserAsync(database, WrongPasswordEmail, TenantA);
+        await SeedUserAsync(database, LockoutEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        // --- Login correcto: token en el cuerpo, refresh SOLO en cookie endurecida ---
+        using var success = await client.SendAsync(LoginRequest(AdminEmail, Password));
+        var successBody = await success.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, success.StatusCode);
+        Assert.Equal("application/json", success.Content.Headers.ContentType?.MediaType);
+
+        using (var document = JsonDocument.Parse(successBody))
+        {
+            var root = document.RootElement;
+            Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("access-token").GetString()));
+            Assert.Equal(900, root.GetProperty("expires-in").GetInt32());
+
+            // El refresh token NUNCA viaja en el cuerpo (solo cookie httpOnly).
+            Assert.False(root.TryGetProperty("refresh-token", out _));
+            Assert.False(root.TryGetProperty("refreshToken", out _));
+        }
+
+        AssertRefreshCookieIsHardened(Assert.Single(SetCookieHeaders(success)));
+
+        // --- Contraseña incorrecta y email inexistente: mismo 401, mismo detail ---
+        using var wrongPassword = await client.SendAsync(LoginRequest(WrongPasswordEmail, "Wrong123!"));
+        using var unknownEmail = await client.SendAsync(LoginRequest("missing@fixedfy.test", Password));
+        var firstProblem = await ReadProblemAsync(wrongPassword);
+        var secondProblem = await ReadProblemAsync(unknownEmail);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, unknownEmail.StatusCode);
+        Assert.Equal("InvalidCredentials", firstProblem.Code);
+        Assert.Equal(firstProblem.Code, secondProblem.Code);
+        Assert.False(string.IsNullOrWhiteSpace(firstProblem.Detail));
+        Assert.Equal(firstProblem.Detail, secondProblem.Detail);
+
+        // --- Lockout: 5 fallos consecutivos ⇒ 403 AccountLocked + retry-after-seconds ---
+        HttpResponseMessage? lastAttempt = null;
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            lastAttempt?.Dispose();
+            lastAttempt = await client.SendAsync(LoginRequest(LockoutEmail, "Wrong123!"));
+
+            if (attempt < 5)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, lastAttempt.StatusCode);
+            }
+        }
+
+        using var locked = lastAttempt!;
+        var lockedProblem = await ReadProblemAsync(locked);
+
+        Assert.Equal(HttpStatusCode.Forbidden, locked.StatusCode);
+        Assert.Equal("AccountLocked", lockedProblem.Code);
+        Assert.NotNull(lockedProblem.RetryAfterSeconds);
+        Assert.True(lockedProblem.RetryAfterSeconds > 0);
+    }
+
+    /// <summary>
+    /// Rate limit de login con <c>Auth:RateLimitLoginMax=1</c>: el segundo intento devuelve 429
+    /// <c>RateLimitExceeded</c> con cabecera <c>Retry-After</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Login_RateLimitExceeded_Returns429WithRetryAfter(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(
+            provider,
+            connectionVariable,
+            new Dictionary<string, string?>
+            {
+                ["Auth:RateLimitLoginMax"] = "1",
+            });
+        await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        using var first = await client.SendAsync(LoginRequest(AdminEmail, Password));
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        using var second = await client.SendAsync(LoginRequest(AdminEmail, Password));
+        var problem = await ReadProblemAsync(second);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal("RateLimitExceeded", problem.Code);
+        Assert.True(second.Headers.TryGetValues("Retry-After", out var retryAfterValues));
+        var retryAfter = Assert.Single(retryAfterValues!);
+        Assert.True(int.Parse(retryAfter, System.Globalization.CultureInfo.InvariantCulture) > 0);
+    }
+
+    /// <summary>
+    /// Refresh rotativo: el token válido rota la cookie, el reuso del anterior devuelve 401
+    /// <c>TokenReused</c> con revocación en cascada, y un token expirado devuelve 401
+    /// <c>RefreshExpired</c> borrando la cookie.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Refresh_RotationReuseAndExpiration_HoldOnRealEngine(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        var userId = await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        var (_, firstCookie) = await LoginAsync(client, AdminEmail, Password);
+
+        using var rotated = await SendWithCookieAsync(client, RefreshPath, firstCookie);
+        var rotatedCookie = GetRefreshCookie(rotated);
+
+        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace(rotatedCookie));
+        Assert.NotEqual(firstCookie, rotatedCookie);
+
+        // Reuso del token ya rotado: 401 TokenReused y cascada sobre TODOS los tokens del usuario.
+        using var reused = await SendWithCookieAsync(client, RefreshPath, firstCookie);
+        var reusedProblem = await ReadProblemAsync(reused);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, reused.StatusCode);
+        Assert.Equal("TokenReused", reusedProblem.Code);
+        Assert.Equal(string.Empty, GetRefreshCookie(reused));
+
+        var tokens = await ReadRefreshTokensAsync(database, userId);
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.NotNull(token.RevokedAt));
+
+        // Token expirado sembrado directamente: 401 RefreshExpired y cookie borrada.
+        var expiredSecret = RefreshTokenSecret.Create();
+        await SeedRefreshTokenAsync(database, userId, expiredSecret, DateTimeOffset.UtcNow.AddMinutes(-5));
+
+        using var expired = await SendWithCookieAsync(client, RefreshPath, expiredSecret);
+        var expiredProblem = await ReadProblemAsync(expired);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
+        Assert.Equal("RefreshExpired", expiredProblem.Code);
+        Assert.Equal(string.Empty, GetRefreshCookie(expired));
+    }
+
+    /// <summary>
+    /// Logout individual (204, revoca SOLO el token presentado) y logout global
+    /// (<c>?all=true</c>, 204 y revoca todos los tokens del usuario).
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Logout_IndividualAndAllDevices_RevokeOnlyExpectedTokens(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        var userId = await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        var (firstAccessToken, firstCookie) = await LoginAsync(client, AdminEmail, Password);
+        var (secondAccessToken, secondCookie) = await LoginAsync(client, AdminEmail, Password);
+
+        using var individual = await SendWithCookieAsync(client, LogoutPath, firstCookie, firstAccessToken);
+        Assert.Equal(HttpStatusCode.NoContent, individual.StatusCode);
+        Assert.Equal(string.Empty, GetRefreshCookie(individual));
+
+        var afterIndividual = await ReadRefreshTokensAsync(database, userId);
+        var firstHash = RefreshTokenSecret.Hash(firstCookie);
+        var secondHash = RefreshTokenSecret.Hash(secondCookie);
+
+        Assert.Equal(
+            "UserLoggedOut",
+            afterIndividual.Single(token => token.TokenHash == firstHash).RevokedReason);
+        Assert.Null(afterIndividual.Single(token => token.TokenHash == secondHash).RevokedAt);
+
+        using var all = await SendWithCookieAsync(
+            client,
+            LogoutPath + "?all=true",
+            secondCookie,
+            secondAccessToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        Assert.Equal(string.Empty, GetRefreshCookie(all));
+
+        var afterAll = await ReadRefreshTokensAsync(database, userId);
+        Assert.NotEmpty(afterAll);
+        Assert.All(afterAll, token => Assert.NotNull(token.RevokedAt));
+    }
+
+    /// <summary>
+    /// Un usuario sin pertenencia (<c>TenantId = null</c>) no obtiene tokens: login 403
+    /// <c>NoActiveMembership</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Login_UserWithoutTenant_Returns403NoActiveMembership(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedUserAsync(database, NoTenantEmail, tenantId: null);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        using var response = await client.SendAsync(LoginRequest(NoTenantEmail, Password));
+        var problem = await ReadProblemAsync(response);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("NoActiveMembership", problem.Code);
+        Assert.Empty(SetCookieHeaders(response));
+    }
+
+    /// <summary>
+    /// Tarea 4.2: aislamiento multi-tenant. El claim <c>tenant_id</c> del access token y el
+    /// <c>TenantId</c> del refresh token pertenecen SIEMPRE a la identidad autenticada; una cabecera
+    /// <c>X-Tenant-Slug</c> de otra organización es rechazada por el guard (403) sin rotar la cookie,
+    /// y un campo extra <c>tenant-id</c>/<c>tenantId</c> en el cuerpo de login se ignora.
+    /// </summary>
+    /// <remarks>
+    /// DESVIACIÓN documentada (002): <see cref="User"/> expone <c>TenantId</c> (no
+    /// <c>OrganizationId</c>), así que <see cref="TenantModelConvention"/> NO filtra <c>Users</c> y
+    /// la búsqueda de login ocurre sin contexto de organización (design §3). Por eso este test NO
+    /// afirma que un query filter oculte al usuario de A; en su lugar verifica que
+    /// <see cref="EfUserRepository.FindByEmailAsync"/> no normaliza la entrada —lo hace el handler
+    /// de login antes de consultar— y que las credenciales de B jamás producen un token con el
+    /// tenant de A.
+    /// </remarks>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task TenantIsolation_TokensAndLoginBody_NeverEscapeAuthenticatedTenant(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        var userA = await SeedUserAsync(database, TenantAEmail, TenantA);
+        await SeedUserAsync(database, TenantBEmail, TenantB);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        // Cada login emite el tenant de SU usuario (payload JWT decodificado sin validar firma).
+        var (accessTokenA, cookieA) = await LoginAsync(client, TenantAEmail, Password);
+        var (accessTokenB, _) = await LoginAsync(client, TenantBEmail, Password);
+
+        Assert.Equal(TenantA, ReadTenantClaim(accessTokenA));
+        Assert.Equal(TenantB, ReadTenantClaim(accessTokenB));
+
+        // El refresh token de A persiste el tenant de A.
+        var tokensA = await ReadRefreshTokensAsync(database, userA);
+        Assert.Equal(TenantA, Assert.Single(tokensA).TenantId);
+
+        // Cabecera de B con cookie de A: el guard cortocircuita con 403 ANTES del endpoint y NO
+        // rota la cookie (el refresh token de A sigue sin revocar).
+        using var blocked = await SendWithCookieAsync(client, RefreshPath, cookieA, tenantSlug: "tenant-b");
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        Assert.Null(GetRefreshCookie(blocked));
+        Assert.Null(Assert.Single(await ReadRefreshTokensAsync(database, userA)).RevokedAt);
+
+        // Sin la cabecera, la MISMA cookie sigue siendo usable y el token renovado conserva el tenant A.
+        using var refreshed = await SendWithCookieAsync(client, RefreshPath, cookieA);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        Assert.Equal(TenantA, ReadTenantClaim(await ReadAccessTokenAsync(refreshed)));
+
+        // Un campo extra del cliente en el cuerpo (kebab o camel) se ignora: manda el tenant del usuario.
+        using var extraKebab = await client.SendAsync(
+            LoginRequest(TenantAEmail, Password, "tenant-id", TenantB.ToString("D")));
+        Assert.Equal(HttpStatusCode.OK, extraKebab.StatusCode);
+        Assert.Equal(TenantA, ReadTenantClaim(await ReadAccessTokenAsync(extraKebab)));
+
+        using var extraCamel = await client.SendAsync(
+            LoginRequest(TenantAEmail, Password, "tenantId", TenantB.ToString("D")));
+        Assert.Equal(HttpStatusCode.OK, extraCamel.StatusCode);
+        Assert.Equal(TenantA, ReadTenantClaim(await ReadAccessTokenAsync(extraCamel)));
+
+        // Búsqueda por email: exacta y ya normalizada; B resuelve a B y nunca a A.
+        using var scope = database.Factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+
+        var foundA = await users.FindByEmailAsync(TenantAEmail);
+        Assert.NotNull(foundA);
+        Assert.Equal(TenantA, foundA!.TenantId);
+
+        var foundB = await users.FindByEmailAsync(TenantBEmail);
+        Assert.NotNull(foundB);
+        Assert.Equal(TenantB, foundB!.TenantId);
+
+        // El repositorio NO normaliza (lo hace el handler antes de consultar): una variante con
+        // espacio inicial no encuentra a A. NO se compara aquí una variante en mayúsculas porque
+        // la colación por defecto de SQL Server es case-insensitive (y no es objeto de este test).
+        Assert.Null(await users.FindByEmailAsync(" " + TenantAEmail));
+
+        // Credenciales inválidas de B no emiten ningún token (ni con tenant A ni con B).
+        using var invalidB = await client.SendAsync(LoginRequest(TenantBEmail, "Wrong123!"));
+        Assert.Equal(HttpStatusCode.Unauthorized, invalidB.StatusCode);
+        Assert.Empty(SetCookieHeaders(invalidB));
+    }
+
+    // ---------- Infraestructura de base de datos por ejecución ----------
+
+    /// <summary>
+    /// Base de datos aislada por ejecución: cadena del entorno con el nombre de base de datos
+    /// sustituido, migración aplicada al crear y <c>EnsureDeletedAsync</c> al liberar.
+    /// </summary>
+    private sealed class DualDatabase : IAsyncDisposable
+    {
+        private DualDatabase(FixedfyApiFactory factory, string databaseName)
+        {
+            Factory = factory;
+            DatabaseName = databaseName;
+        }
+
+        public FixedfyApiFactory Factory { get; }
+
+        public string DatabaseName { get; }
+
+        public static async Task<DualDatabase> CreateAsync(
+            string provider,
+            string connectionVariable,
+            IReadOnlyDictionary<string, string?>? overrides = null)
+        {
+            var configuredConnectionString = Environment.GetEnvironmentVariable(connectionVariable);
+            if (string.IsNullOrWhiteSpace(configuredConnectionString))
+            {
+                throw new InvalidOperationException(
+                    $"Prueba pendiente: requiere un {provider} alcanzable y {connectionVariable} definida " +
+                    "(service containers de CI). Excluir con --filter \"Requires!=docker\".");
+            }
+
+            var databaseName = "fixedfy_auth_" + Guid.NewGuid().ToString("N");
+            var connectionString = WithDatabaseName(provider, configuredConnectionString, databaseName);
+            var factory = new FixedfyApiFactory(TestSettings(provider, connectionString, overrides));
+
+            try
+            {
+                await using var scope = factory.Services.CreateAsyncScope();
+                var dbContext = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+                await dbContext.Database.MigrateAsync();
+            }
+            catch
+            {
+                // Limpieza best-effort si la migración falló: el error original es el relevante.
+                await DeleteDatabaseQuietlyAsync(factory);
+                factory.Dispose();
+                throw;
+            }
+
+            return new DualDatabase(factory, databaseName);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await using var scope = Factory.Services.CreateAsyncScope();
+                var dbContext = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+                await dbContext.Database.EnsureDeletedAsync();
+            }
+            finally
+            {
+                Factory.Dispose();
+            }
+        }
+
+        private static async Task DeleteDatabaseQuietlyAsync(FixedfyApiFactory factory)
+        {
+            try
+            {
+                await using var scope = factory.Services.CreateAsyncScope();
+                var dbContext = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+                await dbContext.Database.EnsureDeletedAsync();
+            }
+            catch (Exception)
+            {
+                // Best effort: el service container es efímero y el fallo original manda.
+            }
+        }
+    }
+
+    private static Dictionary<string, string?> TestSettings(
+        string provider,
+        string connectionString,
+        IReadOnlyDictionary<string, string?>? overrides)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "fixedfy-auth-dual-db-tests");
+        Directory.CreateDirectory(directory);
+
+        var settings = new Dictionary<string, string?>
+        {
+            ["Database:Provider"] = provider,
+            ["ConnectionStrings:Database"] = connectionString,
+            ["Database:Seed"] = "false",
+            // PEM único por ejecución: emisión y validación comparten la misma clave.
+            ["Jwt:SigningKeyPath"] = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pem"),
+            // Hash rápido y determinista en tests: mismos parámetros en seed y verificación.
+            ["Argon2:MemoryKb"] = "8192",
+            ["Argon2:Iterations"] = "2",
+            ["Argon2:Parallelism"] = "1",
+            // El rate limit solo se activa en su caso concreto (429).
+            ["Auth:RateLimitLoginMax"] = "100",
+        };
+
+        if (overrides is not null)
+        {
+            foreach (var (key, value) in overrides)
+            {
+                settings[key] = value;
+            }
+        }
+
+        return settings;
+    }
+
+    /// <summary>
+    /// Sustituye SOLO el nombre de base de datos respetando la sintaxis de cada motor
+    /// (<c>Database</c> en Npgsql, <c>Initial Catalog</c> en SQL Server).
+    /// </summary>
+    private static string WithDatabaseName(string provider, string connectionString, string databaseName)
+    {
+        if (string.Equals(provider, "Postgres", StringComparison.OrdinalIgnoreCase))
+        {
+            return new NpgsqlConnectionStringBuilder(connectionString) { Database = databaseName }
+                .ConnectionString;
+        }
+
+        if (string.Equals(provider, "SqlServer", StringComparison.OrdinalIgnoreCase))
+        {
+            return new SqlConnectionStringBuilder(connectionString) { InitialCatalog = databaseName }
+                .ConnectionString;
+        }
+
+        throw new InvalidOperationException($"Proveedor de pruebas no soportado: '{provider}'.");
+    }
+
+    // ---------- Semilla ----------
+
+    private static async Task<Guid> SeedUserAsync(
+        DualDatabase database,
+        string email,
+        Guid? tenantId,
+        string password = Password)
+    {
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<FixedfyDbContext>();
+        var hasher = services.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
+        var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        var user = User.Create(
+            Email.Create(email).Value,
+            PasswordHash.CreateFromHash(hasher.Hash(password)),
+            tenantId,
+            clock).Value;
+
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        return user.Id.Value;
+    }
+
+    private static async Task SeedRefreshTokenAsync(
+        DualDatabase database,
+        Guid userId,
+        string secret,
+        DateTimeOffset expiresAt)
+    {
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<FixedfyDbContext>();
+        var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        db.RefreshTokens.Add(RefreshToken.Create(
+            UserId.From(userId),
+            TenantA,
+            RefreshTokenSecret.Hash(secret),
+            previousTokenHash: null,
+            expiresAt,
+            clock));
+
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<List<RefreshToken>> ReadRefreshTokensAsync(DualDatabase database, Guid userId)
+    {
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+
+        var tokens = await db.RefreshTokens.ToListAsync();
+        return tokens.Where(token => token.UserId.Value == userId).ToList();
+    }
+
+    // ---------- Helpers HTTP ----------
+
+    private static HttpRequestMessage LoginRequest(
+        string email,
+        string password,
+        string? extraPropertyName = null,
+        string? extraPropertyValue = null)
+    {
+        var body = new Dictionary<string, string>
+        {
+            ["email"] = email,
+            ["password"] = password,
+        };
+
+        if (extraPropertyName is not null)
+        {
+            body[extraPropertyName] = extraPropertyValue ?? string.Empty;
+        }
+
+        return new HttpRequestMessage(HttpMethod.Post, LoginPath)
+        {
+            Content = JsonContent.Create(body),
+        };
+    }
+
+    private static async Task<(string AccessToken, string RefreshCookie)> LoginAsync(
+        HttpClient client,
+        string email,
+        string password)
+    {
+        using var response = await client.SendAsync(LoginRequest(email, password));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var accessToken = await ReadAccessTokenAsync(response);
+        var cookie = GetRefreshCookie(response);
+
+        Assert.False(string.IsNullOrWhiteSpace(cookie));
+        return (accessToken, cookie!);
+    }
+
+    private static async Task<string> ReadAccessTokenAsync(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.GetProperty("access-token").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> SendWithCookieAsync(
+        HttpClient client,
+        string path,
+        string refreshCookie,
+        string? accessToken = null,
+        string? tenantSlug = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.TryAddWithoutValidation(
+            "Cookie",
+            $"{AuthEndpoints.RefreshTokenCookieName}={refreshCookie}");
+
+        if (accessToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
+        if (tenantSlug is not null)
+        {
+            request.Headers.TryAddWithoutValidation(TenantSlugHeader, tenantSlug);
+        }
+
+        return client.SendAsync(request);
+    }
+
+    private static IEnumerable<string> SetCookieHeaders(HttpResponseMessage response)
+        => response.Headers.TryGetValues("Set-Cookie", out var values) ? values : [];
+
+    /// <summary>Valor de la cookie <c>refreshToken</c> o cadena vacía si el servidor la está borrando.</summary>
+    private static string? GetRefreshCookie(HttpResponseMessage response)
+    {
+        foreach (var header in SetCookieHeaders(response))
+        {
+            var firstSegment = header.Split(';', 2)[0];
+            var prefix = AuthEndpoints.RefreshTokenCookieName + "=";
+            if (firstSegment.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return firstSegment[prefix.Length..];
+            }
+        }
+
+        return null;
+    }
+
+    private static void AssertRefreshCookieIsHardened(string setCookie)
+    {
+        Assert.Contains("refreshToken=", setCookie, StringComparison.Ordinal);
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/api/v1/auth", setCookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<AuthProblem> ReadProblemAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+
+        var code = root.TryGetProperty("code", out var codeElement) ? codeElement.GetString() : null;
+        var detail = root.TryGetProperty("detail", out var detailElement) ? detailElement.GetString() : null;
+        var retryAfter = root.TryGetProperty("retry-after-seconds", out var retryElement)
+            ? retryElement.GetInt32()
+            : (int?)null;
+
+        return new AuthProblem(code, detail, retryAfter, root.Clone());
+    }
+
+    // ---------- Helpers JWT ----------
+
+    /// <summary>Decodifica el payload base64url del JWT (sin validar la firma, que no hace falta aquí).</summary>
+    private static JsonElement ReadJwtPayload(string accessToken)
+    {
+        var segments = accessToken.Split('.');
+        Assert.Equal(3, segments.Length);
+
+        var payload = segments[1].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=');
+
+        using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
+        return document.RootElement.Clone();
+    }
+
+    private static Guid ReadTenantClaim(string accessToken)
+    {
+        var payload = ReadJwtPayload(accessToken);
+        var raw = payload.GetProperty(AuthEndpoints.TenantIdClaim).GetString();
+        return Guid.Parse(raw!);
+    }
+
+    private sealed record AuthProblem(string? Code, string? Detail, int? RetryAfterSeconds, JsonElement Root);
+}

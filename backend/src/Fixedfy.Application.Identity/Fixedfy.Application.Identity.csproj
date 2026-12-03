@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Apache-2.0: mediación CQRS (ya usada por Fixedfy.Application). -->
+    <PackageReference Include="MediatR" Version="12.4.1" />
+    <!-- Apache-2.0: validación de forma de los comandos de auth. -->
+    <PackageReference Include="FluentValidation" Version="11.11.0" />
+    <!-- MIT: IOptions para AuthOptions/JwtOptions/Argon2Options (sin ASP.NET Core). -->
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fixedfy.Domain\Fixedfy.Domain.csproj" />
+    <ProjectReference Include="..\Fixedfy.Domain.Identity\Fixedfy.Domain.Identity.csproj" />
+    <ProjectReference Include="..\Fixedfy.Application\Fixedfy.Application.csproj" />
+  </ItemGroup>
+
+</Project>

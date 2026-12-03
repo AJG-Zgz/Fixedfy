@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Fixedfy.Infrastructure.Persistence;
@@ -18,6 +19,9 @@ public static class DevSeedData
 
     /// <summary>Contraseña de desarrollo documentada en AGENTS.md §8. SOLO Development/Test.</summary>
     public const string AdminPasswordDevelopmentOnly = "Admin123!";
+
+    /// <summary>Organización estable del seed de desarrollo (spec 002: aún sin tabla Organization).</summary>
+    public static readonly Guid TenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 }
 
 /// <summary>
@@ -51,12 +55,30 @@ public sealed class DevSeedRunner
 {
     private readonly string? _environmentName;
     private readonly ILogger<DevSeedRunner> _logger;
+    private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly bool _writeToDatabase;
 
     /// <summary>Crea el runner con el entorno autoritativo del host y su logger.</summary>
     public DevSeedRunner(string? environmentName, ILogger<DevSeedRunner> logger)
+        : this(environmentName, logger, scopeFactory: null, writeToDatabase: false)
+    {
+    }
+
+    /// <summary>
+    /// Crea el runner con escritura opcional en BD (spec 002). En hosts de prueba con base de
+    /// datos inalcanzable se desactiva (<c>Database:Seed=false</c>) para no penalizar el arranque;
+    /// el gate de entorno se evalúa SIEMPRE.
+    /// </summary>
+    public DevSeedRunner(
+        string? environmentName,
+        ILogger<DevSeedRunner> logger,
+        IServiceScopeFactory? scopeFactory,
+        bool writeToDatabase)
     {
         _environmentName = environmentName;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _scopeFactory = scopeFactory;
+        _writeToDatabase = writeToDatabase;
     }
 
     /// <summary>
@@ -78,10 +100,9 @@ public sealed class DevSeedRunner
     }
 
     /// <summary>
-    /// Punto de extensión hacia spec 003: reemplazar por la escritura idempotente de la
-    /// organización <c>test-tenant</c> y el usuario <c>admin@fixedfy.test</c> a través del
-    /// <c>FixedfyDbContext</c> (jamás <c>EnsureCreated</c>; la primera migración llega con el
-    /// primer agregado persistente). En 001 solo deja constancia del paso planificado.
+    /// Materializa el usuario de desarrollo (<c>admin@fixedfy.test</c>, tenant estable) de forma
+    /// idempotente cuando la escritura está habilitada. Cualquier fallo de BD se registra sin PII
+    /// y no tumba el arranque (dev puede levantar antes que la migración).
     /// </summary>
     private void ExecuteStep()
     {
@@ -89,8 +110,50 @@ public sealed class DevSeedRunner
 
         // Sin PII real ni secretos: dominio .test ficticio y sin contraseña en el log (AGENTS §8).
         _logger.LogInformation(
-            "Seed de desarrollo reconocido (P1: sin tablas; materialización con spec 003): tenant={TenantSlug}, admin={AdminEmail}.",
+            "Seed de desarrollo reconocido: tenant={TenantSlug}, admin={AdminEmail}, write={Write}.",
             DevSeedData.TenantSlug,
-            DevSeedData.AdminEmail);
+            DevSeedData.AdminEmail,
+            _writeToDatabase);
+
+        if (!_writeToDatabase || _scopeFactory is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+            var passwordHasher = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
+            var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+            var existing = dbContext.Users.FirstOrDefault(user => (string)user.Email == DevSeedData.AdminEmail);
+            if (existing is not null)
+            {
+                return;
+            }
+
+            var email = Fixedfy.Domain.Identity.ValueObjects.Email.Create(DevSeedData.AdminEmail).Value;
+            var passwordHash = Fixedfy.Domain.Identity.ValueObjects.PasswordHash.CreateFromHash(
+                passwordHasher.Hash(DevSeedData.AdminPasswordDevelopmentOnly));
+
+            var created = Fixedfy.Domain.Identity.User.Create(email, passwordHash, DevSeedData.TenantId, clock);
+            if (created.IsFailure)
+            {
+                _logger.LogWarning("Seed de desarrollo: usuario no creado ({Code}).", created.Error.Code);
+                return;
+            }
+
+            dbContext.Users.Add(created.Value);
+            dbContext.SaveChanges();
+            _logger.LogInformation("Seed de desarrollo aplicado: usuario admin creado.");
+        }
+        catch (Exception exception)
+        {
+            // Sin detalles de conexión ni credenciales: tipo y mensaje acotado.
+            _logger.LogWarning(
+                "Seed de desarrollo no aplicado (BD no disponible: {ExceptionType}).",
+                exception.GetType().Name);
+        }
     }
 }
