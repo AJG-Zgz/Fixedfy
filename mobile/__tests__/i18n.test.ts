@@ -66,3 +66,43 @@ describe('recursos i18n (spec 001 §7)', () => {
     expect(i18n.getFixedT('en')('health.status.healthy')).toBe('Operational');
   });
 });
+
+describe('recursos i18n auth (spec 002 T6.4)', () => {
+  const AUTH_KEYS = [
+    'auth.title',
+    'auth.subtitle',
+    'auth.email',
+    'auth.password',
+    'auth.submit',
+    'auth.submitting',
+    'auth.retryInSeconds',
+    'auth.validation.emailInvalid',
+    'auth.validation.passwordRequired',
+    'auth.errors.InvalidCredentials',
+    'auth.errors.AccountLocked',
+    'auth.errors.RateLimitExceeded',
+    'auth.errors.RateLimiterUnavailable',
+    'auth.errors.MissingRefreshToken',
+    'auth.errors.InvalidRefreshToken',
+    'auth.errors.RefreshExpired',
+    'auth.errors.TokenReused',
+    'auth.errors.NoActiveMembership',
+    'auth.errors.ValidationFailed',
+    'auth.errors.NetworkError',
+    'auth.errors.Unknown',
+  ];
+
+  it.each(AUTH_KEYS)('la key %p existe y no está vacía en ambos idiomas', (key) => {
+    expect(i18n.getFixedT('es')(key)).toBeTruthy();
+    expect(i18n.getFixedT('en')(key)).toBeTruthy();
+  });
+
+  it('traduce el error de credenciales según idioma', () => {
+    expect(i18n.getFixedT('es')('auth.errors.InvalidCredentials')).toBe(
+      'Correo o contraseña incorrectos.',
+    );
+    expect(i18n.getFixedT('en')('auth.errors.InvalidCredentials')).toBe(
+      'Incorrect email or password.',
+    );
+  });
+});

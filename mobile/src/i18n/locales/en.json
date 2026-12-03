@@ -14,5 +14,32 @@
       "healthy": "Operational",
       "degraded": "Degraded service"
     }
+  },
+  "auth": {
+    "title": "Sign in",
+    "subtitle": "Access with your Fixedfy account to manage incidents.",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "retryInSeconds": "You can try again in {{seconds}} s.",
+    "validation": {
+      "emailInvalid": "Enter a valid email address.",
+      "passwordRequired": "Enter your password."
+    },
+    "errors": {
+      "InvalidCredentials": "Incorrect email or password.",
+      "AccountLocked": "The account is temporarily locked after too many failed attempts.",
+      "RateLimitExceeded": "Too many sign-in attempts. Wait before trying again.",
+      "RateLimiterUnavailable": "The authentication service is unavailable right now.",
+      "MissingRefreshToken": "There is no active session. Please sign in again.",
+      "InvalidRefreshToken": "The session is not valid. Please sign in again.",
+      "RefreshExpired": "Your session has expired. Please sign in again.",
+      "TokenReused": "Your session was closed for security. Please sign in again.",
+      "NoActiveMembership": "Your user has no active organization. Contact your administrator.",
+      "ValidationFailed": "Check the form fields and try again.",
+      "NetworkError": "Could not reach the server. Check your connection.",
+      "Unknown": "The operation could not be completed. Please try again."
+    }
   }
 }
