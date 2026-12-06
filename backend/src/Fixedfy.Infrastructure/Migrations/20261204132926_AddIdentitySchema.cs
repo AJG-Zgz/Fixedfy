@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -30,27 +30,6 @@ namespace Fixedfy.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "RefreshTokens",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(nullable: false),
-                    UserId = table.Column<Guid>(nullable: false),
-                    TenantId = table.Column<Guid>(nullable: false),
-                    TokenHash = table.Column<string>(maxLength: 64, nullable: false),
-                    PreviousTokenHash = table.Column<string>(maxLength: 64, nullable: true),
-                    ExpiresAt = table.Column<DateTimeOffset>(nullable: false),
-                    CreatedAt = table.Column<DateTimeOffset>(nullable: false),
-                    RevokedAt = table.Column<DateTimeOffset>(nullable: true),
-                    RevokedReason = table.Column<string>(maxLength: 64, nullable: true),
-                    IpAddress = table.Column<string>(maxLength: 64, nullable: true),
-                    UserAgent = table.Column<string>(maxLength: 512, nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_RefreshTokens", x => x.Id);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "Users",
                 columns: table => new
                 {
@@ -67,6 +46,34 @@ namespace Fixedfy.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Users", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "RefreshTokens",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(nullable: false),
+                    UserId = table.Column<Guid>(nullable: false),
+                    TenantId = table.Column<Guid>(nullable: false),
+                    TokenHash = table.Column<string>(maxLength: 64, nullable: false),
+                    PreviousTokenHash = table.Column<string>(maxLength: 64, nullable: true),
+                    Version = table.Column<int>(nullable: false),
+                    ExpiresAt = table.Column<DateTimeOffset>(nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(nullable: false),
+                    RevokedAt = table.Column<DateTimeOffset>(nullable: true),
+                    RevokedReason = table.Column<string>(maxLength: 64, nullable: true),
+                    IpAddress = table.Column<string>(maxLength: 64, nullable: true),
+                    UserAgent = table.Column<string>(maxLength: 512, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_RefreshTokens", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_RefreshTokens_Users_UserId",
+                        column: x => x.UserId,
+                        principalTable: "Users",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
@@ -86,9 +93,9 @@ namespace Fixedfy.Infrastructure.Migrations
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
-                name: "UX_Users_Email_TenantId",
+                name: "UX_Users_Email",
                 table: "Users",
-                columns: new[] { "Email", "TenantId" },
+                column: "Email",
                 unique: true);
         }
 

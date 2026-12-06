@@ -14,6 +14,13 @@ public sealed class RefreshToken : Entity<RefreshTokenId>
     public Guid TenantId { get; private set; }
     public string TokenHash { get; private set; } = null!;
     public string? PreviousTokenHash { get; private set; }
+
+    /// <summary>
+    /// Revisión optimista de la fila (CO-004, triage 8.2). EF la usa como token de concurrencia:
+    /// la rotación/revocación solo persiste si la versión sigue siendo la leída, de modo que dos
+    /// peticiones que consumen el MISMO token no pueden rotarlo dos veces (revocación condicional).
+    /// </summary>
+    public int Version { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
@@ -83,5 +90,6 @@ public sealed class RefreshToken : Entity<RefreshTokenId>
 
         RevokedAt = clock.UtcNow;
         RevokedReason = reason;
+        Version++;
     }
 }

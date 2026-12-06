@@ -1,6 +1,7 @@
 ﻿using Fixedfy.Application.Identity;
 using Fixedfy.Application.Identity.Commands;
 using Fixedfy.Application.Identity.Options;
+using Fixedfy.Application.Identity.Ports;
 using Fixedfy.Application.Identity.Security;
 using Fixedfy.Application.Identity.Tests.Support;
 using Fixedfy.Domain.Identity;
@@ -97,6 +98,32 @@ public class RefreshCommandHandlerTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be(AuthErrors.InvalidRefreshToken.Code);
+    }
+
+    /// <summary>
+    /// CO-004 (tarea 8.2): si el almacén pierde la carrera de rotación (otra petición consumió
+    /// el mismo token y la escritura condicional no encontró la versión esperada), el perdedor
+    /// obtiene <c>TokenReused</c> — nunca una excepción — y NO emite tokens.
+    /// </summary>
+    [Fact]
+    public async Task Refresh_ConcurrentRotationLost_ReturnsTokenReused()
+    {
+        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var store = new InMemoryRefreshTokenStore
+        {
+            SaveChangesFailure = new RefreshTokenConcurrencyException(new InvalidOperationException("EF")),
+        };
+        var secret = RefreshTokenSecret.Create();
+        await store.AddAsync(TestUsers.CreateToken(user, secret, _tenantId, _clock));
+
+        var result = await CreateHandler(store, user).Handle(new RefreshCommand(secret), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be(AuthErrors.TokenReused.Code);
+        // El perdedor NO rota: el token antiguo queda revocado en su intento y el fallo del save
+        // (átomo en el almacén real) impide persistir la nueva cadena. En memoria el fake añade
+        // antes de guardar; la atomicidad real se verifica dual-BD en AuthEndpointsDualDatabaseTests.
+        store.Tokens.Should().Contain(t => t.TokenHash == RefreshTokenSecret.Hash(secret) && t.IsRevoked);
     }
 }
 

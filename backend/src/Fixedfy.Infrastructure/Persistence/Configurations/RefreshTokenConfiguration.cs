@@ -31,11 +31,22 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
         builder.Property(token => token.IpAddress).HasMaxLength(64);
         builder.Property(token => token.UserAgent).HasMaxLength(512);
 
+        // CO-004 (triage 8.2): revisión optimista; la rotación condicional la garantiza EF en
+        // cualquier motor (UPDATE ... WHERE Version = leída) sin dependencias de motor.
+        builder.Property(token => token.Version).IsConcurrencyToken();
+
         builder.HasIndex(token => token.TokenHash)
             .IsUnique()
             .HasDatabaseName("IX_RefreshTokens_TokenHash");
 
         builder.HasIndex(token => token.UserId)
             .HasDatabaseName("IX_RefreshTokens_UserId");
+
+        // CO-010 (triage 8.2): integridad referencial real. Restrict impide borrar un usuario con
+        // tokens vivos (el borrado RGPD de usuarios pasa por revocar/eliminar tokens primero).
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(token => token.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

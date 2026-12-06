@@ -20,11 +20,20 @@ public class LoginCommandHandlerTests
     private readonly Guid _tenantId = Guid.NewGuid();
 
     private LoginCommandHandler CreateHandler(User? user = null)
+        => CreateHandler(_hasher, _rateLimiter, user);
+
+    private LoginCommandHandler CreateHandler(IPasswordHasher hasher, User? user = null)
+        => CreateHandler(hasher, new FakeRateLimiter(), user);
+
+    private LoginCommandHandler CreateHandler(IRateLimiter rateLimiter, User? user = null)
+        => CreateHandler(_hasher, rateLimiter, user);
+
+    private LoginCommandHandler CreateHandler(IPasswordHasher hasher, IRateLimiter rateLimiter, User? user)
         => new(
             new InMemoryUserRepository(user is null ? [] : [user]),
-            _hasher,
+            hasher,
             new InMemoryRefreshTokenStore(),
-            _rateLimiter,
+            rateLimiter,
             new FakeJwtTokenGenerator(),
             new FakeMembershipResolver(_tenantId),
             Substitute.For<IPublisher>(),
@@ -98,6 +107,83 @@ public class LoginCommandHandlerTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be(AuthErrors.RateLimiterUnavailable.Code);
+    }
+
+    /// <summary>
+    /// CO-007 (tarea 8.3): un email inexistente ejecuta la MISMA verificación Argon2id que un
+    /// usuario real — derivación de un hash señuelo y verificación de la contraseña contra él —
+    /// antes del 401 idéntico, para que la latencia no delatee cuentas existentes.
+    /// </summary>
+    [Fact]
+    public async Task Login_UnknownEmail_RunsDummyVerification_BeforeIdenticalFailure()
+    {
+        var hasher = new CountingPasswordHasher();
+        var handler = CreateHandler(hasher, user: null);
+
+        var result = await handler.Handle(
+            new LoginCommand("missing@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be(AuthErrors.InvalidCredentials.Code);
+
+        // Se derivó UN hash señuelo y la contraseña se verificó contra él (nunca contra el hash
+        // de un usuario, que no existe): el coste de CPU equivale al camino de usuario real.
+        hasher.HashCalls.Should().HaveCount(1);
+        var dummyHash = hasher.HashCalls.Single();
+        hasher.VerifyCalls.Should().ContainSingle(call =>
+            call.Password == "Secret123!" && call.Hash == dummyHash);
+    }
+
+    /// <summary>
+    /// CO-001 (tarea 8.3): partición adicional solo-IP. Once intentos desde la MISMA IP con
+    /// emails distintos agotan la ventana de la IP y el undécimo recibe 429, aunque cada
+    /// partición {ip}:{email} individual estuviera por debajo del límite.
+    /// </summary>
+    [Fact]
+    public async Task Login_ElevenAttemptsSameIpDistinctEmails_Returns429OnEleventh()
+    {
+        var limiter = new CountingRateLimiter();
+        var handler = CreateHandler(limiter, user: null);
+
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            var result = await handler.Handle(
+                new LoginCommand($"user{attempt}@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+            result.Error.Code.Should().Be(AuthErrors.InvalidCredentials.Code, $"intento {attempt}");
+        }
+
+        var eleventh = await handler.Handle(
+            new LoginCommand("user11@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        eleventh.IsFailure.Should().BeTrue();
+        eleventh.Error.Code.Should().Be(AuthErrors.RateLimitExceeded.Code);
+    }
+
+    /// <summary>
+    /// Regresión CO-001: la partición original <c>{ip}:{email}</c> sigue limitando. (En 002 la
+    /// clave por email lleva la IP; el límite solo-email puro llegará con el login por tenant
+    /// de la spec 003.)
+    /// </summary>
+    [Fact]
+    public async Task Login_ElevenAttemptsSameIpAndEmail_Returns429OnEleventh()
+    {
+        var limiter = new CountingRateLimiter();
+        var handler = CreateHandler(limiter, user: null);
+
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            var result = await handler.Handle(
+                new LoginCommand("same@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+            result.Error.Code.Should().Be(AuthErrors.InvalidCredentials.Code, $"intento {attempt}");
+        }
+
+        var eleventh = await handler.Handle(
+            new LoginCommand("same@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        eleventh.IsFailure.Should().BeTrue();
+        eleventh.Error.Code.Should().Be(AuthErrors.RateLimitExceeded.Code);
     }
 
     [Fact]

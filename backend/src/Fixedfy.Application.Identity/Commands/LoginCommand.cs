@@ -59,6 +59,20 @@ public sealed class LoginCommandHandler(
         // Fail-closed: si el almacén de contadores falla, no se procesan credenciales.
         try
         {
+            // CO-001 (triage 8.3): partición ADICIONAL solo-IP. La clave original {ip}:{email}
+            // permitía pulverizar 10 intentos por cada email inventado; el límite de diseño
+            // (10 req/IP/15 min, design §5) se restaura con esta segunda ventana.
+            var ipDecision = await rateLimiter.CheckAsync(
+                $"ratelimit:login:ip:{request.IpAddress ?? "unknown"}",
+                _options.RateLimitLoginMax,
+                TimeSpan.FromMinutes(_options.RateLimitWindowMinutes),
+                cancellationToken);
+
+            if (!ipDecision.IsAllowed)
+            {
+                return Result.Failure<AuthTokens>(AuthErrors.RateLimitExceeded);
+            }
+
             var decision = await rateLimiter.CheckAsync(
                 partitionKey,
                 _options.RateLimitLoginMax,
@@ -78,6 +92,12 @@ public sealed class LoginCommandHandler(
         var user = await users.FindByEmailAsync(normalizedEmail, cancellationToken);
         if (user is null)
         {
+            // CO-007 (triage 8.3): ecualización temporal. Un email inexistente ejecuta la MISMA
+            // verificación Argon2id que un usuario real — contra un hash señuelo perezoso, no
+            // atacable como credencial — antes del 401 idéntico. Sin ella, la latencia corta
+            // delataría qué cuentas existen (enumeración de usuarios).
+            passwordHasher.Verify(request.Password, DummyHash());
+
             await publisher.Publish(
                 new LoginFailed(normalizedEmail, request.IpAddress ?? "unknown", request.UserAgent ?? "unknown", "InvalidCredentials", now),
                 cancellationToken);
@@ -158,4 +178,15 @@ public sealed class LoginCommandHandler(
 
         user.ClearDomainEvents();
     }
+
+    /// <summary>
+    /// Hash señuelo para la ecualización temporal del login con email inexistente (CO-007).
+    /// Perezoso: solo se deriva la primera vez que un email desconocido llega a esta instancia;
+    /// el secreto es aleatorio por derivación, así que la cadena resultante no es la credencial
+    /// de ninguna cuenta.
+    /// </summary>
+    private string DummyHash() => _dummyHash ??= passwordHasher.Hash(
+        "fixedfy-dummy:" + Guid.NewGuid().ToString("N"));
+
+    private string? _dummyHash;
 }

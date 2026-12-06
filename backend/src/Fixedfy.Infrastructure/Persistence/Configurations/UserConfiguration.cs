@@ -36,8 +36,11 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Ignore(user => user.DomainEvents);
 
-        builder.HasIndex(user => new { user.Email, user.TenantId })
+        // CO-006 (triage 8.2): unicidad GLOBAL del email. El índice compuesto (Email, TenantId)
+        // dejaba un hueco: con TenantId NULL (o distinto) el mismo email admitía varias filas,
+        // rompiendo la derivación de tenant en el login pre-autenticación (design §3).
+        builder.HasIndex(user => user.Email)
             .IsUnique()
-            .HasDatabaseName("UX_Users_Email_TenantId");
+            .HasDatabaseName("UX_Users_Email");
     }
 }

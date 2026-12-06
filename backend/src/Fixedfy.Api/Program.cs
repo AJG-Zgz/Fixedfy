@@ -48,6 +48,11 @@ builder.Services.AddFixedfyAuthentication(builder.Environment.EnvironmentName);
 
 var app = builder.Build();
 
+// 8.4 (CO-009, triage identity-auth): FUERA de sandbox la clave RSA de firma/validación se
+// resuelve EN EL ARRANQUE (fail-fast): sin Jwt:SigningKeyPem el host no levanta. En
+// Development/Test no se fuerza: la clave se genera en archivo en el primer uso (tarea 3.2).
+AuthenticationSetup.WarmUpSigningKeys(app.Services, app.Environment.EnvironmentName);
+
 // 1) Correlación: primero, para que X-Trace-Id esté también en las respuestas de error.
 app.UseTraceCorrelation();
 

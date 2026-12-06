@@ -11,6 +11,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using System.IdentityModel.Tokens.Jwt;
 
 namespace Fixedfy.Infrastructure.Tests.Identity;
 
@@ -78,6 +79,26 @@ public sealed class IdentityInfrastructureTests
         var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), _clock.UtcNow.AddMinutes(-30));
 
         Assert.Null(generator.ValidateAccessToken(token.Token));
+    }
+
+    /// <summary>
+    /// CO-S03 (tarea 8.4): el claim <c>iat</c> es LITERAL y proviene del reloj INYECTADO. Se emite
+    /// con una hora desfasada 37 minutos del reloj del sistema: si la librería estampara su
+    /// DateTime.UtcNow interno, el valor no coincidiría.
+    /// </summary>
+    [Fact]
+    public void GenerateAccessToken_IatLiteral_UsesInjectedClock()
+    {
+        using var generator = CreateJwtGenerator();
+        var issuedAt = _clock.UtcNow.AddMinutes(37); // distinto del reloj del sistema
+
+        var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), issuedAt);
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token.Token);
+        var iatClaim = Assert.Single(jwt.Claims, claim => claim.Type == "iat");
+        Assert.Equal(
+            issuedAt.ToUnixTimeSeconds(),
+            long.Parse(iatClaim.Value, System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>

@@ -48,13 +48,20 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator, IDisposable
         };
 
         var expires = issuedAt.UtcDateTime.AddMinutes(_authOptions.AccessTokenMinutes);
-        var token = new JwtSecurityToken(
-            issuer: _jwtOptions.Issuer,
-            audience: _jwtOptions.Audience,
-            claims: claims,
-            notBefore: null,
+
+        // CO-S03 (tarea 8.4): `iat` LITERAL desde el reloj inyectado. El constructor por
+        // parámetros de JwtSecurityToken estampa iat con DateTime.UtcNow interno (no inyectable);
+        // el payload se construye explícitamente para que iat/nbf provengan de `issuedAt`.
+        var header = new JwtHeader(_signingCredentials);
+        var payload = new JwtPayload(
+            _jwtOptions.Issuer,
+            _jwtOptions.Audience,
+            claims,
+            notBefore: issuedAt.UtcDateTime,
             expires: expires,
-            signingCredentials: _signingCredentials);
+            issuedAt: issuedAt.UtcDateTime);
+
+        var token = new JwtSecurityToken(header, payload);
 
         var handler = new JwtSecurityTokenHandler();
         return new AccessToken(handler.WriteToken(token), new DateTimeOffset(expires, TimeSpan.Zero));

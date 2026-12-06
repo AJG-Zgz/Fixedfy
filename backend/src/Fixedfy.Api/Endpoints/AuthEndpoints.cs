@@ -270,9 +270,21 @@ public static class AuthEndpoints
     private static string? ClientIp(HttpContext httpContext)
         => httpContext.Connection.RemoteIpAddress?.ToString();
 
+    /// <summary>
+    /// Truncado EN ORIGEN (CO-011, tarea 8.5): el user-agent nunca supera la longitud de la
+    /// columna (<c>RefreshTokens.UserAgent</c>, 512); una cabecera forzada más larga no debe
+    /// producir un 500 por desbordamiento en login/refresh.
+    /// </summary>
+    public const int MaxUserAgentLength = 512;
+
     private static string? ClientUserAgent(HttpContext httpContext)
     {
         var userAgent = httpContext.Request.Headers.UserAgent.ToString();
+        if (userAgent.Length > MaxUserAgentLength)
+        {
+            userAgent = userAgent[..MaxUserAgentLength];
+        }
+
         return string.IsNullOrWhiteSpace(userAgent) ? null : userAgent;
     }
 

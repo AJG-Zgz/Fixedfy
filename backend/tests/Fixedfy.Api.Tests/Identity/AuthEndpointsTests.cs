@@ -290,6 +290,50 @@ public sealed class AuthEndpointsTests
 
     // ---------- helpers ----------
 
+    /// <summary>
+    /// CO-011 (tarea 8.5): una cabecera User-Agent forzada (>512) no debe provocar un 500 por
+    /// desbordamiento de la columna <c>RefreshTokens.UserAgent</c> ni en login ni en refresh;
+    /// se persiste truncada a 512 en origen.
+    /// </summary>
+    [Fact]
+    public async Task LoginAndRefresh_OverlongUserAgent_SucceedWithTruncatedStorage()
+    {
+        using var factory = CreateFactory();
+        var userId = await SeedUserAsync(factory);
+        var client = factory.CreateClient(CookieLessClient);
+
+        using var loginRequest = LoginRequest(AdminEmail, Password);
+        loginRequest.Headers.TryAddWithoutValidation("User-Agent", new string('x', 600));
+        using var login = await client.SendAsync(loginRequest);
+
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var cookie = GetRefreshCookie(login);
+        Assert.False(string.IsNullOrWhiteSpace(cookie));
+
+        var accessToken = (await ReadAccessTokenAsync(login))!;
+
+        using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, RefreshPath);
+        refreshRequest.Headers.TryAddWithoutValidation(
+            "Cookie", $"{AuthEndpoints.RefreshTokenCookieName}={cookie}");
+        refreshRequest.Headers.TryAddWithoutValidation("User-Agent", new string('y', 600));
+        using var refreshed = await client.SendAsync(refreshRequest);
+
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+
+        var tokens = await ReadRefreshTokensAsync(factory, userId);
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.True(
+            token.UserAgent?.Length <= AuthEndpoints.MaxUserAgentLength,
+            $"UserAgent truncado: {token.UserAgent?.Length}"));
+        Assert.Equal(512, tokens[0].UserAgent!.Length);
+    }
+
+    private static async Task<string> ReadAccessTokenAsync(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.GetProperty("access-token").GetString()!;
+    }
+
     private static readonly WebApplicationFactoryClientOptions CookieLessClient = new()
     {
         HandleCookies = false,

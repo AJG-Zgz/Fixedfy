@@ -77,6 +77,29 @@ public static class AuthenticationSetup
 
         return services;
     }
+
+    /// <summary>
+    /// CO-009 (tarea 8.4): FUERA de sandbox (Production/Staging/entorno desconocido), la clave RSA
+    /// de firma y validación se resuelve EN EL ARRANQUE — fail-fast: sin <c>Jwt:SigningKeyPem</c>
+    /// el host no levanta, en lugar de fallar 500 en la primera petición autenticada. En
+    /// Development/Test no se fuerza: la clave se genera y persiste en archivo en el primer uso
+    /// (comportamiento de la tarea 3.2 intacto). Llamar tras <c>builder.Build()</c>.
+    /// </summary>
+    public static void WarmUpSigningKeys(IServiceProvider services, string? environmentName)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        if (Fixedfy.Infrastructure.Environments.SandboxEnvironments.IsSandbox(environmentName))
+        {
+            return;
+        }
+
+        // Emisión (generador) y validación (material compartido del esquema Bearer) comparten
+        // <see cref="RsaSigningKeyProvider"/>: si cualquiera no puede resolver la clave, el
+        // arranque falla aquí.
+        _ = services.GetRequiredService<JwtSigningKeyMaterial>().ResolveSigningKeys();
+        _ = services.GetRequiredService<Fixedfy.Application.Identity.Ports.IJwtTokenGenerator>();
+    }
 }
 
 /// <summary>

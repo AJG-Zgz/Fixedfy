@@ -384,6 +384,282 @@ public sealed class AuthEndpointsDualDatabaseTests
         Assert.Empty(SetCookieHeaders(invalidB));
     }
 
+    // ---------- 8.2: bloqueantes de esquema (CO-004/CO-006/CO-010) ----------
+
+    /// <summary>
+    /// CO-004: carrera de refresh sobre la MISMA cookie. La revocación condicional (token de
+    /// concurrencia <c>RefreshToken.Version</c>) garantiza UN único 200: el perdedor obtiene
+    /// 401 <c>TokenReused</c>, nunca dos cadenas ni un 500 de concurrencia.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Refresh_Race_ProducesSingleWinner(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        var (_, cookie) = await LoginAsync(client, AdminEmail, Password);
+
+        var first = SendWithCookieAsync(client, RefreshPath, cookie);
+        var second = SendWithCookieAsync(client, RefreshPath, cookie);
+        await Task.WhenAll(first, second);
+
+        using var responseA = first.Result;
+        using var responseB = second.Result;
+        var statuses = new[] { responseA.StatusCode, responseB.StatusCode };
+        var problems = new[]
+        {
+            await ReadProblemAsync(responseA),
+            await ReadProblemAsync(responseB),
+        };
+
+        // Un único 200; el otro es 401 TokenReused (gane o pierda la carrera, o reuso posterior).
+        Assert.Equal(1, statuses.Count(status => status == HttpStatusCode.OK));
+        Assert.Equal(1, statuses.Count(status => status == HttpStatusCode.Unauthorized));
+        Assert.Single(problems, problem => problem.Code == "TokenReused");
+
+        // El ganador emitió exactamente un token nuevo (la escritura condicional es atómica).
+        var tokens = await ReadRefreshTokensAsync(database, (await ReadUserIdsAsync(database)).Single());
+        Assert.Equal(2, tokens.Count);
+    }
+
+    /// <summary>
+    /// SEC-RES-001 (8.10): carrera logout individual ↔ refresh sobre el MISMO refresh token. El
+    /// logout puede perder la escritura condicional (CO-004); con la corrección el handler
+    /// re-lee el token y termina IDEMPOTENTE en 204 (nunca 500), y el refresh nunca devuelve 5xx.
+    /// Varias rondas muestrean entrelazados distintos de la carrera en cada motor real.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Logout_Race_WithRefresh_DoesNotReturn500(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        for (var round = 0; round < 5; round++)
+        {
+            var (accessToken, cookie) = await LoginAsync(client, AdminEmail, Password);
+            var originalHash = RefreshTokenSecret.Hash(cookie);
+
+            var logout = SendWithCookieAsync(client, LogoutPath, cookie, accessToken);
+            var refresh = SendWithCookieAsync(client, RefreshPath, cookie);
+            await Task.WhenAll(logout, refresh);
+
+            using var logoutResponse = logout.Result;
+            using var refreshResponse = refresh.Result;
+
+            // SEC-RES-001: NUNCA un 5xx; el logout es 204 idempotente gane o pierda la carrera.
+            Assert.Equal(HttpStatusCode.NoContent, logoutResponse.StatusCode);
+            Assert.True(
+                refreshResponse.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized,
+                $"Refresh inesperado en la ronda {round}: {(int)refreshResponse.StatusCode}");
+            Assert.True(
+                (int)refreshResponse.StatusCode < 500 && (int)logoutResponse.StatusCode < 500,
+                "La carrera logout ↔ refresh no debe producir 5xx");
+
+            var userId = Assert.Single(await ReadUserIdsAsync(database));
+            var tokens = await ReadRefreshTokensAsync(database, userId);
+            var original = Assert.Single(tokens, token => token.TokenHash == originalHash);
+
+            // El token de la ronda siempre queda revocado (por quien gane).
+            Assert.NotNull(original.RevokedAt);
+
+            if (refreshResponse.StatusCode == HttpStatusCode.OK)
+            {
+                // El refresh ganó: rotó el original (motivo "Rotated") y creó exactamente UN hijo.
+                Assert.Equal("Rotated", original.RevokedReason);
+                var child = Assert.Single(tokens, token => token.PreviousTokenHash == originalHash);
+                // GAP-T1 (8.12): el logout INDIVIDUAL no toca rotaciones ajenas: el hijo de la
+                // rotación sigue ACTIVO tras el 204 del logout.
+                Assert.Null(child.RevokedAt);
+            }
+            else
+            {
+                // El logout ganó: el refresh obtiene 401 TokenReused. Solo se afirma el token de
+                // la ronda (revocado por el logout): la rotación perdida de CO-004 devuelve
+                // TokenReused SIN cascada y el logout individual no debe tocar otras sesiones.
+                var problem = await ReadProblemAsync(refreshResponse);
+                Assert.Equal("TokenReused", problem.Code);
+                Assert.Equal("UserLoggedOut", original.RevokedReason);
+            }
+        }
+    }
+
+    /// <summary>
+    /// SEC-RES-001 (8.10): carrera logout-all ↔ refresh. El logout-all reintenta con
+    /// <c>RevokeAllForUserAsync</c> fresco; si reporta éxito (204) NO puede quedar el token nuevo
+    /// de la rotación activo, y ninguno de los dos lados devuelve 5xx.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task LogoutAll_Race_WithRefresh_DoesNotReturn500(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        for (var round = 0; round < 3; round++)
+        {
+            var (accessToken, cookie) = await LoginAsync(client, AdminEmail, Password);
+            var originalHash = RefreshTokenSecret.Hash(cookie);
+
+            var logoutAll = SendWithCookieAsync(client, LogoutPath + "?all=true", cookie, accessToken);
+            var refresh = SendWithCookieAsync(client, RefreshPath, cookie);
+            await Task.WhenAll(logoutAll, refresh);
+
+            using var logoutAllResponse = logoutAll.Result;
+            using var refreshResponse = refresh.Result;
+
+            // SEC-RES-001: NUNCA un 5xx en ninguno de los dos lados.
+            Assert.Equal(HttpStatusCode.NoContent, logoutAllResponse.StatusCode);
+            Assert.True(
+                refreshResponse.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized,
+                $"Refresh inesperado en la ronda {round}: {(int)refreshResponse.StatusCode}");
+
+            var userId = Assert.Single(await ReadUserIdsAsync(database));
+            var tokens = await ReadRefreshTokensAsync(database, userId);
+            var original = Assert.Single(tokens, token => token.TokenHash == originalHash);
+            Assert.NotNull(original.RevokedAt);
+
+            // TOCTOU-1 (8.12): tras un logout-all que reporta 204 NO queda NINGÚN refresh token
+            // activo del usuario, incluido un hijo de rotación cuyo INSERT se confirma después
+            // del último save del logout (verificación post-guardado en el handler).
+            Assert.All(tokens, token => Assert.NotNull(token.RevokedAt));
+
+            if (refreshResponse.StatusCode == HttpStatusCode.OK)
+            {
+                // El refresh ganó y creó UN hijo: el logout-all que reportó 204 NO puede
+                // dejarlo activo (reintento con re-lectura/RevokeAll fresco + verificación
+                // post-guardado de TOCTOU-1).
+                Assert.Equal("Rotated", original.RevokedReason);
+                var child = Assert.Single(tokens, token => token.PreviousTokenHash == originalHash);
+                Assert.NotNull(child.RevokedAt);
+            }
+            else
+            {
+                // El logout-all ganó: el refresh obtiene 401 TokenReused con cascada completa.
+                var problem = await ReadProblemAsync(refreshResponse);
+                Assert.Equal("TokenReused", problem.Code);
+            }
+        }
+    }
+
+    /// <summary>
+    /// CO-006: el índice único GLOBAL de email rechaza un duplicado aunque el <c>TenantId</c>
+    /// sea distinto o NULL (hueco que dejaba el índice compuesto).
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task DuplicateEmail_IsRejectedAcrossTenants(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedUserAsync(database, AdminEmail, TenantA);
+
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+        var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+        var hasher = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
+
+        db.Users.Add(User.Create(
+            Email.Create(AdminEmail).Value,
+            PasswordHash.CreateFromHash(hasher.Hash(Password)),
+            TenantB, // distinto del tenant del usuario sembrado
+            clock).Value);
+
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    /// <summary>CO-010: la FK impide persistir un refresh token cuyo usuario no existe.</summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task RefreshToken_UnknownUser_IsRejected(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+        var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        db.RefreshTokens.Add(RefreshToken.Create(
+            UserId.From(Guid.NewGuid()), // sin fila en Users
+            TenantA,
+            RefreshTokenSecret.Hash(RefreshTokenSecret.Create()),
+            previousTokenHash: null,
+            DateTimeOffset.UtcNow.AddDays(7),
+            clock));
+
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    /// <summary>
+    /// CO-011 (tarea 8.5): una cabecera User-Agent forzada (>512) no produce 500 en login ni en
+    /// refresh contra el VARCHAR(512) real de cada motor; se persiste truncada a 512 en origen.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task LoginAndRefresh_OverlongUserAgent_SucceedWithTruncatedStorage(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        var userId = await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        using var loginRequest = LoginRequest(AdminEmail, Password);
+        loginRequest.Headers.TryAddWithoutValidation("User-Agent", new string('x', 600));
+        using var login = await client.SendAsync(loginRequest);
+
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var cookie = GetRefreshCookie(login);
+        Assert.False(string.IsNullOrWhiteSpace(cookie));
+
+        using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, RefreshPath);
+        refreshRequest.Headers.TryAddWithoutValidation(
+            "Cookie", $"{AuthEndpoints.RefreshTokenCookieName}={cookie}");
+        refreshRequest.Headers.TryAddWithoutValidation("User-Agent", new string('y', 600));
+        using var refreshed = await client.SendAsync(refreshRequest);
+
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+
+        var tokens = await ReadRefreshTokensAsync(database, userId);
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.True(
+            token.UserAgent?.Length <= AuthEndpoints.MaxUserAgentLength,
+            $"UserAgent truncado: {token.UserAgent?.Length}"));
+        Assert.Equal(512, tokens[0].UserAgent!.Length);
+    }
+
+    private static async Task<List<Guid>> ReadUserIdsAsync(DualDatabase database)
+    {
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+        return await db.Users.Select(user => user.Id.Value).ToListAsync();
+    }
+
     // ---------- Infraestructura de base de datos por ejecución ----------
 
     /// <summary>

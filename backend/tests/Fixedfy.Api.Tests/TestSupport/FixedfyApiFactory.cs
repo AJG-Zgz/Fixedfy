@@ -51,6 +51,20 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
     /// <summary>Directorio temporal de almacenamiento: evita escribir dentro del repositorio.</summary>
     public string StorageRoot { get; }
 
+    /// <summary>
+    /// PEM de prueba para hosts Production: la tarea 8.4 (CO-009) exige resolver la clave en el
+    /// arranque fuera de sandbox, así que un host Production sin PEM ya no arranca. Los tests
+    /// Production existentes reciben esta clave; el test de CO-009 la anula con null y verifica
+    /// el fallo de arranque.
+    /// </summary>
+    private static readonly string ProductionTestSigningKeyPem = CreateTestSigningKeyPem();
+
+    private static string CreateTestSigningKeyPem()
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        return rsa.ExportPkcs8PrivateKeyPem();
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(_environment);
@@ -94,6 +108,14 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
         if (_enableTestFaultEndpoint)
         {
             defaults["Testing:FaultEndpoint"] = "true";
+        }
+
+        // CO-009 (tarea 8.4): fuera de sandbox (Production/Staging/desconocido) el arranque exige
+        // clave; los hosts no-sandbox de pruebas obtienen un PEM efímero por defecto (un test
+        // puede anularlo con null).
+        if (!Fixedfy.Infrastructure.Environments.SandboxEnvironments.IsSandbox(_environment))
+        {
+            defaults["Jwt:SigningKeyPem"] = ProductionTestSigningKeyPem;
         }
 
         builder.ConfigureAppConfiguration((_, configurationBuilder) =>
