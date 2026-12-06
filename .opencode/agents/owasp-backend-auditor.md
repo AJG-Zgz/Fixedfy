@@ -1,7 +1,7 @@
 ---
 description: "Auditor OWASP de solo lectura para C#/.NET, ASP.NET Core, API REST, DDD, CQRS, MediatR y multi-tenancy. Fusiona baseline Fixedfy + starter OWASP."
 mode: subagent
-model: "opencode-go/deepseek-v4-pro"
+model: "opencode-go/glm-5.3#high"
 steps: 40
 permissions:
   - action: "*"

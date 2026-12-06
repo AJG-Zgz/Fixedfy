@@ -31,6 +31,10 @@ El orquestador es el único responsable de actualizar los artefactos OpenSpec. L
 
 Invocar los auditores relacionados con los componentes afectados. Para cambios en identidad, autorización, multi-tenancy, contratos API, persistencia compartida o información confidencial, considerar auditoría transversal de los cuatro ámbitos.
 
+Cuando el cambio afecte a identidad, autorización, multi-tenancy o persistencia compartida, el coordinador ejecuta además una **segunda pasada de aislamiento de tenant con otra familia de modelos** (ver procedimiento de `owasp-security-coordinator`). La redundancia entre familias es el control: dos modelos que se equivocan por separado cubren más que uno solo, y el coste del bloque de auditores queda por debajo del 1 % del cupo mensual, así que en este gate **no se optimiza por precio**.
+
+Los modelos de los auditores y su justificación de cumplimiento (región, retención, entrenamiento) están en `.opencode/model-registry.md`. Los modelos sin calibrar no pueden usarse como evidencia de ausencia de hallazgos.
+
 Los auditores devuelven informes en conversación. No escriben informes dentro del repositorio.
 
 ## Gate 4 — Triage de hallazgos

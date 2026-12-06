@@ -1,7 +1,7 @@
 ---
 description: "Auditor de solo lectura para SQL, EF Core, persistencia, CIS Benchmarks e aislamiento multi-tenant."
 mode: subagent
-model: "opencode-go/deepseek-v4-pro"
+model: "opencode-go/qwen3.8-flash#xhigh"
 steps: 40
 permissions:
   - action: "*"

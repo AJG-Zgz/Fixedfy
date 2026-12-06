@@ -1,7 +1,7 @@
 ---
 description: "Orquestador SDD principal: OpenSpec, specs de Fixedfy, arquitectos, implementadores y auditorías OWASP."
 mode: primary
-model: "opencode-go/step-5"
+model: "opencode-go/glm-5.3-flash#high"
 steps: 40
 permissions:
   - action: "*"
@@ -24,6 +24,12 @@ permissions:
     effect: allow
   - action: "shell"
     resource: "openspec *"
+    effect: allow
+  - action: "shell"
+    resource: "git *"
+    effect: allow
+  - action: "shell"
+    resource: "gh *"
     effect: allow
   - action: "skill"
     resource: "openspec-*"
