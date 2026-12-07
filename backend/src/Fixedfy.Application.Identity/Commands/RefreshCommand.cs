@@ -88,16 +88,20 @@ public sealed class RefreshCommandHandler(
 
         current.Revoke("Rotated", clock);
 
-        // CO-004 (triage 8.2): revocación CONDICIONAL. `current.Revoke` solo persiste si nadie más
-        // ha rotado este token desde que se leyó (token de concurrencia `RefreshToken.Version`).
-        // Se persiste en un lote SOLO-UPDATE: dos carreras no pueden intercalar UPDATE+INSERT
-        // (ciclo de locks de página en SQL Server ⇒ deadlock/víctima ⇒ 500); con revocación
-        // aislada, el perdedor falla limpio en la escritura condicional.
-        if (!await TrySaveChangesAsync(cancellationToken))
-        {
-            return Result.Failure<AuthTokens>(AuthErrors.TokenReused);
-        }
-
+        // CO-004 (triage 8.2) — rotación ATÓMICA (change `identity-refresh-atomic-rotation`,
+        // aprobación humana 2026-12-07): el punto de SERIALIZACIÓN de la carrera es el UPDATE
+        // condicional sobre la fila del token (`RefreshToken.Version`), que sigue siendo la
+        // PRIMERA escritura de cada transacción; la INSERT del hijo no crea ciclo de locks.
+        // Revocación del padre e INSERT del hijo viajan en un ÚNICO commit (transacción
+        // implícita de SaveChanges), así que la visibilidad del hijo coincide con la de la
+        // revocación: la ventana R-1/TOCTOU-1 (un hijo confirmado tras el último guardado del
+        // logout-all) queda cerrada POR CONSTRUCCIÓN. El justificado del lote solo-UPDATE
+        // anterior está rebatido en la propuesta del change. Si el commit pierde (concurrencia
+        // o víctima de deadlock traducida por el almacén), el perdedor obtiene `TokenReused`
+        // y ni siquiera confirma su INSERT: exactamente un ganador por carrera. El almacén además
+        // desacopla TODAS las escrituras pendientes del change tracker al perder (UPDATE fallido
+        // e hijo), de modo que el guardado de auditoría del pipeline (mismo DbContext) no pueda
+        // confirmar el hijo del perdedor a posteriori.
         var newSecret = RefreshTokenSecret.Create();
         var next = RefreshToken.Create(
             current.UserId,
@@ -110,7 +114,10 @@ public sealed class RefreshCommandHandler(
             request.UserAgent);
 
         await refreshTokens.AddAsync(next, cancellationToken);
-        await refreshTokens.SaveChangesAsync(cancellationToken);
+        if (!await TrySaveChangesAsync(cancellationToken))
+        {
+            return Result.Failure<AuthTokens>(AuthErrors.TokenReused);
+        }
 
         var accessToken = jwtTokenGenerator.GenerateAccessToken(current.UserId, current.TenantId, now);
 
@@ -128,9 +135,11 @@ public sealed class RefreshCommandHandler(
     }
 
     /// <summary>
-    /// CO-004: guarda traduciendo la pérdida de concurrencia del almacén a <see langword="false"/>
+    /// CO-004: guarda traduciendo la pérdida de la carrera a <see langword="false"/>
     /// (el llamante devuelve <c>TokenReused</c>). Application no conoce EF; el almacén ya tradujo
-    /// <c>DbUpdateConcurrencyException</c> a <see cref="RefreshTokenConcurrencyException"/>.
+    /// <c>DbUpdateConcurrencyException</c> y la condición de víctima de deadlock (SQL Server 1205
+    /// / Postgres 40P01) a <see cref="RefreshTokenConcurrencyException"/>. La excepción del puerto
+    /// significa "carrera perdida o víctima de deadlock": nunca se propaga como 500.
     /// </summary>
     private async Task<bool> TrySaveChangesAsync(CancellationToken cancellationToken)
     {

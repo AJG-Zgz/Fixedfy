@@ -101,6 +101,32 @@ public class RefreshCommandHandlerTests
     }
 
     /// <summary>
+    /// Rotación atómica (change `identity-refresh-atomic-rotation`, tarea 1.1): una rotación
+    /// exitosa persiste la revocación del padre y la INSERT del hijo en EXACTAMENTE UN
+    /// <c>SaveChangesAsync</c> (transacción implícita de EF), con el hijo ya trackeado en ese
+    /// commit. Así la visibilidad del hijo coincide con la de la revocación y la ventana R-1
+    /// (hijo confirmado tras el último save del logout-all) queda cerrada por construcción.
+    /// </summary>
+    [Fact]
+    public async Task Refresh_SuccessfulRotation_PersistsRevocationAndChildInSingleSave()
+    {
+        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var store = new InMemoryRefreshTokenStore();
+        var oldSecret = RefreshTokenSecret.Create();
+        var oldToken = TestUsers.CreateToken(user, oldSecret, _tenantId, _clock);
+        await store.AddAsync(oldToken);
+
+        var result = await CreateHandler(store, user).Handle(new RefreshCommand(oldSecret), default);
+
+        result.IsSuccess.Should().BeTrue();
+        store.SaveChangesCalls.Should().Be(1);
+        // El hijo ya estaba trackeado en el único save (análogo al change tracker de EF).
+        store.TokenCountAtLastSave.Should().Be(2);
+        oldToken.IsRevoked.Should().BeTrue();
+        store.Tokens.Should().HaveCount(2);
+    }
+
+    /// <summary>
     /// CO-004 (tarea 8.2): si el almacén pierde la carrera de rotación (otra petición consumió
     /// el mismo token y la escritura condicional no encontró la versión esperada), el perdedor
     /// obtiene <c>TokenReused</c> — nunca una excepción — y NO emite tokens.

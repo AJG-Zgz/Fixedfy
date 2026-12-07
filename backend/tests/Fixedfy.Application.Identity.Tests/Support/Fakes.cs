@@ -79,6 +79,19 @@ public sealed class InMemoryRefreshTokenStore : IRefreshTokenStore
     /// </summary>
     public Action? PostSaveWinnerAction { get; set; }
 
+    /// <summary>
+    /// Rotación atómica (change `identity-refresh-atomic-rotation`): número de invocaciones a
+    /// <see cref="SaveChangesAsync"/>. Una rotación exitosa debe usar exactamente UNA.
+    /// </summary>
+    public int SaveChangesCalls { get; private set; }
+
+    /// <summary>
+    /// Rotación atómica: número de tokens presentes en <see cref="Tokens"/> EN el último
+    /// <see cref="SaveChangesAsync"/>. Permite verificar que el hijo ya estaba trackeado en el
+    /// único commit de la rotación (análogo a estar en el change tracker de EF).
+    /// </summary>
+    public int TokenCountAtLastSave { get; private set; }
+
     private readonly Dictionary<RefreshTokenId, (DateTimeOffset? RevokedAt, string? RevokedReason, int Version)> _committedRevokeState = new();
 
     public Task AddAsync(RefreshToken token, CancellationToken cancellationToken = default)
@@ -110,6 +123,9 @@ public sealed class InMemoryRefreshTokenStore : IRefreshTokenStore
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        SaveChangesCalls++;
+        TokenCountAtLastSave = Tokens.Count;
+
         if (SaveChangesFailure is not null)
         {
             var failure = SaveChangesFailure;

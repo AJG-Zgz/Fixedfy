@@ -2,7 +2,9 @@ using Fixedfy.Application.Identity.Ports;
 using Fixedfy.Domain.Identity;
 using Fixedfy.Domain.Identity.ValueObjects;
 using Fixedfy.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Fixedfy.Infrastructure.Persistence.Repositories;
 
@@ -52,18 +54,66 @@ public sealed class EfRefreshTokenStore(FixedfyDbContext dbContext) : IRefreshTo
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            // CO-004 (triage 8.2): la revisión del token cambió bajo nosotros; otra operación ya
-            // lo consumió. Las entradas en conflicto se DESACOPLAN del change tracker: si no, el
-            // UPDATE fallido queda pendiente y el siguiente SaveChanges del contexto compartido
-            // (p. ej. la auditoría del pipeline MediatR) lo re-ejecuta y convierte el 401
-            // esperado en un 500.
-            foreach (var failedEntry in exception.Entries)
-            {
-                failedEntry.State = EntityState.Detached;
-            }
+            // CO-004 (triage 8.2) + rotación atómica (change `identity-refresh-atomic-rotation`):
+            // la revisión del token cambió bajo nosotros; otra operación ya lo consumió. Se
+            // DESACOPLAN TODAS las entradas pendientes del change tracker —el UPDATE fallido Y la
+            // INSERT del hijo de la rotación perdedora—: si solo se desacoplara el UPDATE, el
+            // siguiente SaveChanges del contexto compartido (p. ej. la auditoría del pipeline
+            // MediatR, que guarda con este MISMO DbContext tras el handler) confirmaría el hijo
+            // del PERDEDOR como token activo y reabriría la ventana R-1. Con el commit indivisible
+            // del hijo (tarea 1.1) más este descarte, el hijo solo puede existir si su padre ganó.
+            DetachTrackedEntries();
 
             // Se traduce al puerto para que el handler decida (TokenReused).
             throw new RefreshTokenConcurrencyException(exception);
+        }
+        catch (Exception exception) when (IsDeadlockVictim(exception))
+        {
+            // Rotación atómica (change `identity-refresh-atomic-rotation`): el motor eligió ESTA
+            // transacción como víctima de deadlock (SQL Server error 1205 / Postgres SQLSTATE
+            // 40P01; ambos motores la exponen como DbException, directamente o envuelta en
+            // DbUpdateException por EF). El puerto traduce al MISMO contrato que la concurrencia
+            // optimista: desde Application, RefreshTokenConcurrencyException significa "carrera
+            // perdida o víctima de deadlock" y el handler termina limpio (refresh ⇒ TokenReused,
+            // logout-all ⇒ reintento), nunca un 500. Como la transacción se abortó, las entradas
+            // del change tracker se desacoplan: un SaveChanges posterior del contexto compartido
+            // no re-ejecuta el lote abortado.
+            DetachTrackedEntries();
+
+            throw new RefreshTokenConcurrencyException(exception);
+        }
+    }
+
+    private void DetachTrackedEntries()
+    {
+        foreach (var entry in dbContext.ChangeTracker.Entries())
+        {
+            if (entry.State != EntityState.Detached)
+            {
+                entry.State = EntityState.Detached;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reconoce la víctima de deadlock del motor ACTIVO sin SQL crudo: los códigos específicos
+    /// (1205 SQL Server, 40P01 Postgres) viven SOLO en Infrastructure (AGENTS.md §2). Los motores
+    /// pueden envolver la víctima (NpgsqlException → PostgresException; DbUpdateException →
+    /// SqlException), así que la búsqueda es recursiva por el árbol de inner exceptions. Cualquier
+    /// otro error devuelve <c>false</c> y se propaga INTACTO (no se traduce ni se enmascara).
+    /// </summary>
+    private static bool IsDeadlockVictim(Exception? exception)
+    {
+        switch (exception)
+        {
+            case SqlException sqlException:
+                return sqlException.Number == 1205;
+            case PostgresException postgresException:
+                return postgresException.SqlState == "40P01";
+            case { InnerException: not null }:
+                return IsDeadlockVictim(exception.InnerException);
+            default:
+                return false;
         }
     }
 }

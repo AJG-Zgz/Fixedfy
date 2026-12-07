@@ -143,12 +143,20 @@ public sealed class LogoutCommandHandler(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// TOCTOU-1: un save exitoso NO basta como condición de salida. El INSERT del hijo de la
-    /// rotación puede CONFIRMARSE después del último save del logout-all (la revocación ya no lo
-    /// vio: no existía al leer). Por eso la condición de salida real es "cero tokens activos",
-    /// verificada POST-guardado con <see cref="IRefreshTokenStore.GetActiveByUserAsync"/>: si la
-    /// re-lectura encuentra activos (hijo insertado tardíamente), el siguiente intento los revoca
-    /// y guarda, dentro del mismo límite de intentos.
+    /// R-1/TOCTOU-1 tras la rotación atómica (change `identity-refresh-atomic-rotation`,
+    /// aprobación humana 2026-12-07): la garantía principal deriva ahora del COMMIT INDIVISIBLE
+    /// del hijo. La rotación persiste revocación del padre e INSERT del hijo en un único
+    /// <c>SaveChanges</c>, así que ya NO existe la ventana "hijo confirmado después del último
+    /// save del logout-all": si el hijo es visible, la revocación del padre también lo es, y el
+    /// logout-all la ve al leer los activos.
+    /// </para>
+    /// <para>
+    /// El bucle de reintentos y la verificación post-guardado ("cero tokens activos") se
+    /// CONSERVAN como defensa en profundidad (víctimas de deadlock, órdenes de visibilidad del
+    /// motor, futuros caminos de escritura). La condición de salida real sigue siendo "cero
+    /// tokens activos", verificada POST-guardado con
+    /// <see cref="IRefreshTokenStore.GetActiveByUserAsync"/>: si la re-lectura encuentra activos,
+    /// el siguiente intento los revoca y guarda, dentro del mismo límite de intentos.
     /// </para>
     /// <para>
     /// Si tras agotar el límite siguen existiendo activos (o el conflicto persiste con tokens
@@ -171,7 +179,9 @@ public sealed class LogoutCommandHandler(
                 continue;
             }
 
-            // TOCTOU-1: verificación post-guardado — la garantía real es "0 tokens activos".
+            // TOCTOU-1 (defensa en profundidad): verificación post-guardado — con la rotación
+            // atómica el hijo ya no puede confirmarse tarde, pero la garantía declarada sigue
+            // siendo "0 tokens activos".
             var activeAfterSave = await refreshTokens.GetActiveByUserAsync(userId, cancellationToken);
             if (activeAfterSave.Count == 0)
             {

@@ -559,6 +559,118 @@ public sealed class AuthEndpointsDualDatabaseTests
     }
 
     /// <summary>
+    /// Tarea 1.3 (a) — R-1 PERDEDOR, determinista (sin carreras temporales, change
+    /// `identity-refresh-atomic-rotation`): una rotación que llega TARDE ya no es ganable. Un
+    /// contexto paralelo lee el token activo, lo revoca y prepara el hijo SIN guardar; después el
+    /// endpoint de logout-all corre COMPLETO hasta su 204. Cuando el perdedor intenta confirmar,
+    /// la escritura condicional (<c>RefreshToken.Version</c>) falla: el save DEBE lanzar
+    /// <see cref="RefreshTokenConcurrencyException"/> (contrato del puerto, nunca un 500) y su
+    /// INSERT del hijo no se confirma. Tras el 204: cero tokens activos y exactamente UN token
+    /// persistido — el original, revocado por el logout-all.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task LogoutAll_Race_LosingRotationConfirmedAfterCommit_SaveThrowsAndZeroActive(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        var userId = await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        var (accessToken, cookie) = await LoginAsync(client, AdminEmail, Password);
+        var originalHash = RefreshTokenSecret.Hash(cookie);
+
+        // Rotación perdedora: contexto PARALELO sobre la misma BD que revoca el token activo y
+        // deja el hijo pendiente de confirmar (aplica Revoke SIN guardar).
+        await using var raceScope = database.Factory.Services.CreateAsyncScope();
+        var raceStore = raceScope.ServiceProvider.GetRequiredService<IRefreshTokenStore>();
+        var raceClock = raceScope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        var losingToken = await raceStore.FindByHashAsync(originalHash);
+        Assert.NotNull(losingToken);
+        losingToken!.Revoke("Rotated", raceClock);
+        await raceStore.AddAsync(RefreshToken.Create(
+            losingToken.UserId,
+            losingToken.TenantId,
+            RefreshTokenSecret.Hash(RefreshTokenSecret.Create()),
+            previousTokenHash: losingToken.TokenHash,
+            expiresAt: raceClock.UtcNow.AddDays(7),
+            raceClock));
+
+        // El logout-all gana la carrera: 204 completo ANTES del save del perdedor.
+        using var logoutAll = await SendWithCookieAsync(client, LogoutPath + "?all=true", cookie, accessToken);
+        Assert.Equal(HttpStatusCode.NoContent, logoutAll.StatusCode);
+
+        // El hijo del perdedor ya no existe en estado ganable: la escritura condicional falla y
+        // el almacén traduce la víctima al contrato del puerto; el INSERT queda sin confirmar.
+        await Assert.ThrowsAsync<RefreshTokenConcurrencyException>(() => raceStore.SaveChangesAsync());
+
+        // Tras el 204: 0 tokens activos y exactamente 1 token persistido (el original, revocado
+        // por el logout-all; la revocación "Rotated" del perdedor tampoco se confirmó).
+        var tokens = await ReadRefreshTokensAsync(database, userId);
+        var persisted = Assert.Single(tokens);
+        Assert.Equal(originalHash, persisted.TokenHash);
+        Assert.NotNull(persisted.RevokedAt);
+        Assert.Equal("LogoutAllDevices", persisted.RevokedReason);
+    }
+
+    /// <summary>
+    /// Tarea 1.3 (b) — R-1 GANADOR, determinista: la rotación confirma su hijo ANTES del
+    /// logout-all (revocación del padre + INSERT del hijo en un único commit, con la rotación
+    /// atómica). El logout-all debe revocar también al hijo: tras el 204 quedan cero tokens
+    /// activos del usuario, hijo incluido.
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task LogoutAll_Race_WinningRotationChildConfirmedBeforeLogout_AllRevokesChild(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        var userId = await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        var (accessToken, cookie) = await LoginAsync(client, AdminEmail, Password);
+        var originalHash = RefreshTokenSecret.Hash(cookie);
+
+        // Rotación ganadora confirmada: contexto paralelo revoca el original y guarda el hijo
+        // en el MISMO commit (equivalente exacto del SaveChanges atómico del handler).
+        await using var raceScope = database.Factory.Services.CreateAsyncScope();
+        var raceStore = raceScope.ServiceProvider.GetRequiredService<IRefreshTokenStore>();
+        var raceClock = raceScope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        var winningToken = await raceStore.FindByHashAsync(originalHash);
+        Assert.NotNull(winningToken);
+        winningToken!.Revoke("Rotated", raceClock);
+        await raceStore.AddAsync(RefreshToken.Create(
+            winningToken.UserId,
+            winningToken.TenantId,
+            RefreshTokenSecret.Hash(RefreshTokenSecret.Create()),
+            previousTokenHash: winningToken.TokenHash,
+            expiresAt: raceClock.UtcNow.AddDays(7),
+            raceClock));
+        await raceStore.SaveChangesAsync();
+
+        // El logout-all llega después: re-lee los activos (el hijo) y los revoca.
+        using var logoutAll = await SendWithCookieAsync(client, LogoutPath + "?all=true", cookie, accessToken);
+        Assert.Equal(HttpStatusCode.NoContent, logoutAll.StatusCode);
+
+        var tokens = await ReadRefreshTokensAsync(database, userId);
+        Assert.Equal(2, tokens.Count);
+        Assert.All(tokens, token => Assert.NotNull(token.RevokedAt));
+
+        // El hijo de la rotación está persistido Y revocado: cero sesiones activas.
+        var child = Assert.Single(tokens, token => token.PreviousTokenHash == originalHash);
+        Assert.Equal("LogoutAllDevices", child.RevokedReason);
+        Assert.NotNull(child.RevokedAt);
+    }
+
+    /// <summary>
     /// CO-006: el índice único GLOBAL de email rechaza un duplicado aunque el <c>TenantId</c>
     /// sea distinto o NULL (hueco que dejaba el índice compuesto).
     /// </summary>
