@@ -79,6 +79,7 @@ jobs:
       - run: dotnet test Fixedfy.sln -c Release --filter "Requires=docker"
         env:
           FIXEDFY_TEST_POSTGRES_CONNECTIONSTRING: Host=localhost;Port=5432;Database=fixedfy;Username=fixedfy;Password=fixedfy-ci
+          FIXEDFY_TEST_SQLSERVER_CONNECTIONSTRING: Server=localhost,1433;Database=fixedfy;User Id=sa;Password=Fixedfy-CI!Only1;TrustServerCertificate=True;Encrypt=False
       - name: Smoke SQL Server disponible (pre-parada de spec 003)
         run: docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Fixedfy-CI!Only1' -Q "SELECT 1"
 
@@ -132,7 +133,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Sets de claves idénticos (web y móvil, ausentes Y sobrantes)
+      - name: Sets de claves idénticos (web, móvil y .resx backend; ausentes Y sobrantes)
         run: node scripts/i18n-check.mjs
       - name: Prueba negativa (una key inventada DEBE romper el gate)
         run: node scripts/i18n-check.mjs --negative-test

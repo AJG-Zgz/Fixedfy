@@ -1,0 +1,184 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ApiFetch } from '../api-client';
+import { createSessionFetch } from '../features/auth/api/auth-middleware';
+import type { AuthSessionBridge } from '../features/auth/auth-session';
+
+/**
+ * Middleware de sesión (tarea 5.2): Bearer en memoria, un ÚNICO refresh ante
+ * 401 de ruta protegida y reintento; sin bucles en login/refresh/logout.
+ */
+function request(path: string, init?: RequestInit): Request {
+  return new Request(`http://api.test${path}`, init);
+}
+
+function createBridge(overrides: Partial<AuthSessionBridge> = {}): AuthSessionBridge {
+  return {
+    getAccessToken: () => 'access-viejo',
+    refresh: () => Promise.resolve('access-nuevo'),
+    onSessionExpired: () => undefined,
+    ...overrides,
+  };
+}
+
+describe('auth-middleware (tarea 5.2)', () => {
+  it('adjunta Authorization: Bearer del token en memoria', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(new Response(null, { status: 200 })),
+    );
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge(),
+    });
+
+    await fetchImpl(request('/api/v1/tickets'));
+
+    const sent = baseFetch.mock.calls[0]?.[0];
+    expect(sent?.headers.get('authorization')).toBe('Bearer access-viejo');
+  });
+
+  it('ante 401 de ruta protegida refresca UNA vez y reintenta con el token nuevo', async () => {
+    let call = 0;
+    const baseFetch = vi.fn<ApiFetch>(() => {
+      call += 1;
+      return Promise.resolve(new Response(null, { status: call === 1 ? 401 : 200 }));
+    });
+    const refresh = vi.fn(() => Promise.resolve('access-rotado'));
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ refresh }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/tickets'));
+
+    expect(response.status).toBe(200);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(baseFetch).toHaveBeenCalledTimes(2);
+    const retried = baseFetch.mock.calls[1]?.[0];
+    expect(retried?.headers.get('authorization')).toBe('Bearer access-rotado');
+  });
+
+  it('peticiones concurrentes con 401 comparten un solo refresh (single-flight)', async () => {
+    let call = 0;
+    const baseFetch = vi.fn<ApiFetch>(() => {
+      call += 1;
+      return Promise.resolve(new Response(null, { status: call <= 2 ? 401 : 200 }));
+    });
+    const refresh = vi.fn(async () => {
+      await Promise.resolve();
+      return 'access-rotado';
+    });
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ refresh }),
+    });
+
+    const responses = await Promise.all([
+      fetchImpl(request('/api/v1/tickets')),
+      fetchImpl(request('/api/v1/users')),
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(baseFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('reintenta una sola vez: un 401 en el reintento no dispara otro refresh', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(new Response(null, { status: 401 })),
+    );
+    const refresh = vi.fn(() => Promise.resolve('access-rotado'));
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ refresh }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/tickets'));
+
+    expect(response.status).toBe(401);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(baseFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('si el refresh falla limpia/notifica la sesión y devuelve el 401 original', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(new Response(null, { status: 401 })),
+    );
+    const refresh = vi.fn(() => Promise.resolve(null));
+    const onSessionExpired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ refresh, onSessionExpired }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/tickets'));
+
+    expect(response.status).toBe(401);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    expect(baseFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    '/api/v1/auth/login',
+    '/api/v1/auth/refresh',
+    '/api/v1/auth/logout',
+    '/api/v1/auth/login/',
+  ])(
+    'no refresca ni reintenta en %s (anti-bucle)',
+    async (path) => {
+      const baseFetch = vi.fn<ApiFetch>(() =>
+        Promise.resolve(new Response(null, { status: 401 })),
+      );
+      const refresh = vi.fn(() => Promise.resolve('access-rotado'));
+      const onSessionExpired = vi.fn();
+      const fetchImpl = createSessionFetch({
+        baseFetch,
+        getSession: () => createBridge({ refresh, onSessionExpired }),
+      });
+
+      const response = await fetchImpl(request(path, { method: 'POST' }));
+
+      expect(response.status).toBe(401);
+      expect(refresh).not.toHaveBeenCalled();
+      expect(onSessionExpired).not.toHaveBeenCalled();
+      expect(baseFetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('conserva el cuerpo al reintentar un POST protegido', async () => {
+    let call = 0;
+    const bodies: string[] = [];
+    const baseFetch = vi.fn<ApiFetch>(async (sent) => {
+      call += 1;
+      bodies.push(await sent.text());
+      return new Response(null, { status: call === 1 ? 401 : 201 });
+    });
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge(),
+    });
+
+    const response = await fetchImpl(
+      request('/api/v1/tickets', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'fuga' }),
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(bodies[1]).toBe('{"title":"fuga"}');
+  });
+
+  it('sin sesión registrada no intenta refrescar', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(new Response(null, { status: 401 })),
+    );
+    const fetchImpl = createSessionFetch({ baseFetch, getSession: () => null });
+
+    const response = await fetchImpl(request('/api/v1/tickets'));
+
+    expect(response.status).toBe(401);
+    expect(baseFetch).toHaveBeenCalledTimes(1);
+  });
+});

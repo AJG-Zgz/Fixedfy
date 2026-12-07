@@ -15,6 +15,9 @@ Se actualiza en cada PR que añada dependencias; CI license-check es la puerta r
 | xUnit | Apache-2.0 |
 | FluentAssertions (fijar 7.x; v8+ requiere aprobación OSS) | Apache-2.0 |
 | Testcontainers (+ .Postgres, .MsSql) | MIT |
+| Konscious.Security.Cryptography.Argon2 | MIT |
+| System.IdentityModel.Tokens.Jwt (+ Microsoft.IdentityModel.*) | MIT |
+| Microsoft.AspNetCore.Authentication.JwtBearer | MIT |
 
 ## Web / Móvil (previstas)
 

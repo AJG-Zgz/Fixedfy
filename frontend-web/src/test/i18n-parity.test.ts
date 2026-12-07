@@ -1,19 +1,36 @@
 import { describe, expect, it } from 'vitest';
+import { AUTH_ERROR_CODES } from '../features/auth/api/auth-errors';
 import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 
 /**
  * T7.3 — paridad de keys ES/EN. Espejo local del job CI 9.2 (design.md dec. 9:
- * compara SETS de keys, ausentes Y sobrantes) y del set exacto de specs/001 §7.
+ * compara SETS de keys, ausentes Y sobrantes) y del set exacto de specs/001 §7
+ * ampliado con el namespace `auth` de identity-auth (tareas 5.1–5.5).
  */
-const EXPECTED_KEYS = [
+const BASE_KEYS = [
   'app.title',
   'common.error.generic',
   'common.loading',
   'common.retry',
   'health.status.degraded',
   'health.status.healthy',
-].sort();
+];
+
+const AUTH_KEYS = [
+  'auth.title',
+  'auth.subtitle',
+  'auth.email',
+  'auth.password',
+  'auth.submit',
+  'auth.submitting',
+  'auth.retryInSeconds',
+  'auth.validation.emailInvalid',
+  'auth.validation.passwordRequired',
+  ...AUTH_ERROR_CODES.map((code) => `auth.errors.${code}`),
+];
+
+const EXPECTED_KEYS = [...BASE_KEYS, ...AUTH_KEYS].sort();
 
 type JsonTree = Record<string, unknown>;
 
@@ -50,12 +67,19 @@ describe('paridad de keys i18n (T7.3, espejo del job CI 9.2)', () => {
   const esKeys = flattenKeys(es).sort();
   const enKeys = flattenKeys(en).sort();
 
-  it('es.json contiene exactamente las 6 keys de specs/001 §7', () => {
+  it('es.json contiene exactamente las keys base + auth de identity-auth', () => {
     expect(esKeys).toEqual(EXPECTED_KEYS);
   });
 
-  it('en.json contiene exactamente las 6 keys de specs/001 §7', () => {
+  it('en.json contiene exactamente las keys base + auth de identity-auth', () => {
     expect(enKeys).toEqual(EXPECTED_KEYS);
+  });
+
+  it('todo código de error auth tiene traducción ES y EN', () => {
+    for (const code of AUTH_ERROR_CODES) {
+      expect(es.auth.errors).toHaveProperty(code);
+      expect(en.auth.errors).toHaveProperty(code);
+    }
   });
 
   it('los sets es/en coinciden (ni keys ausentes ni sobrantes)', () => {

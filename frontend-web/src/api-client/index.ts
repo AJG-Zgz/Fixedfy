@@ -133,15 +133,26 @@ export type ApiFetch = (input: Request) => Promise<Response>;
 
 export type ApiClient = ReturnType<typeof createClient<paths>>;
 
+/** Opciones transversales del cliente (p. ej. cookies de sesión httpOnly). */
+export interface ApiClientOptions {
+  /** `include` hace viajar la cookie `refreshToken` en login/refresh/logout. */
+  readonly credentials?: RequestCredentials;
+}
+
 /**
  * Crea el cliente tipado. `baseUrl` positional (default: {@link resolveApiBaseUrl}
  * sobre `import.meta.env`, validado per BE-10; un `baseUrl` explícito se usa tal
  * cual, confiando en quien lo pasa); `fetchImpl` existe solo para pruebas de
- * contrato sin red.
+ * contrato sin red; `options` añade ajustes de transporte (credenciales).
  */
 export function createApiClient(
   baseUrl: string = resolveApiBaseUrl(),
   fetchImpl?: ApiFetch,
+  options: ApiClientOptions = {},
 ): ApiClient {
-  return createClient<paths>(fetchImpl === undefined ? { baseUrl } : { baseUrl, fetch: fetchImpl });
+  return createClient<paths>({
+    baseUrl,
+    ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
+    ...(options.credentials === undefined ? {} : { credentials: options.credentials }),
+  });
 }

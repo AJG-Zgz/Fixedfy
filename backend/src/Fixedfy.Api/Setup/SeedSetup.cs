@@ -1,4 +1,5 @@
 using Fixedfy.Infrastructure.Persistence;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
 namespace Fixedfy.Api.Setup;
@@ -45,9 +46,26 @@ public static class SeedSetup
         if (DevSeedGate.IsSeedEnvironment(environmentName))
         {
             services.AddHostedService(sp => new DevSeedHostedService(
-                new DevSeedRunner(environmentName, sp.GetRequiredService<ILogger<DevSeedRunner>>())));
+                new DevSeedRunner(
+                    environmentName,
+                    sp.GetRequiredService<ILogger<DevSeedRunner>>(),
+                    sp.GetRequiredService<IServiceScopeFactory>(),
+                    writeToDatabase: ShouldSeedDatabase(sp))));
         }
 
         return services;
+    }
+
+    /// <summary>
+    /// Lectura diferida de <c>Database:Seed</c>: por defecto escribe (dev real); los hosts con BD
+    /// inalcanzable lo desactivan explícitamente (<c>Database:Seed=false</c>).
+    /// </summary>
+    private static bool ShouldSeedDatabase(IServiceProvider services)
+    {
+        var configuration = services.GetRequiredService<IConfiguration>();
+        return !string.Equals(
+            configuration["Database:Seed"]?.Trim(),
+            "false",
+            StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -1,3 +1,5 @@
+using Fixedfy.Application.Identity.Behaviors;
+using Fixedfy.Application.Identity.Commands;
 using Fixedfy.Application.Messaging;
 using FluentValidation; // ServiceCollectionExtensions.AddValidatorsFromAssemblies vive en este namespace
 using Microsoft.Extensions.DependencyInjection;
@@ -23,8 +25,14 @@ public static class MessagingSetup
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // Ensamblados analizados: Application (puertos/marcadores → futuro) + Api (seam gated).
-        var assemblies = new[] { typeof(ICommand<>).Assembly, typeof(MessagingSetup).Assembly };
+        // Ensamblados analizados: Application (puertos/marcadores), Application.Identity
+        // (comandos/handlers/validadores de auth, spec 002) + Api (seam gated).
+        var assemblies = new[]
+        {
+            typeof(ICommand<>).Assembly,
+            typeof(LoginCommand).Assembly,
+            typeof(MessagingSetup).Assembly,
+        };
 
         // AddValidatorsFromAssembly(s) (FluentValidation.DependencyInjectionExtensions, plan §9):
         // includeInternalTypes=true porque la convención del repo marca internal la superficie de
@@ -40,6 +48,10 @@ public static class MessagingSetup
             // Global y abierto: rige para TODO request futuro, Commands y Queries por igual
             // (AGENTS §13; sin él, un handler nuevo se quedaría sin validación silenciosamente).
             cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+
+            // Auditoría de auth (spec 002, tarea 1.6): solo actúa sobre LoginCommand/RefreshCommand/
+            // LogoutCommand; el resto de requests lo atraviesa sin registrar nada.
+            cfg.AddOpenBehavior(typeof(AuditingBehavior<,>));
         });
 
         return services;

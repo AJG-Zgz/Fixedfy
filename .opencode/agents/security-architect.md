@@ -1,7 +1,7 @@
 ---
 description: "Arquitecto de seguridad de solo lectura: threat modeling, requisitos de seguridad y mapeo a ASVS/MAS profiles."
 mode: subagent
-model: "opencode-go/qwen3.8-flash"
+model: "opencode-go/glm-5.3-flash#high"
 steps: 20
 permissions:
   - action: "*"

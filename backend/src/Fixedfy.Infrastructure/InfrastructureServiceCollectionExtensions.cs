@@ -1,10 +1,15 @@
 using System.Globalization;
+using Fixedfy.Application.Identity.Options;
+using Fixedfy.Application.Identity.Ports;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
+using Fixedfy.Domain.Identity;
 using Fixedfy.Infrastructure.Billing;
 using Fixedfy.Infrastructure.Clock;
 using Fixedfy.Infrastructure.Environments;
+using Fixedfy.Infrastructure.Identity;
 using Fixedfy.Infrastructure.Persistence;
+using Fixedfy.Infrastructure.Persistence.Repositories;
 using Fixedfy.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -58,6 +63,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddFixedfyDatabase(configuration, environmentName);
         services.AddFixedfyFileStorage(configuration);
         services.AddFixedfyBilling(configuration, environmentName);
+        services.AddFixedfyIdentity(configuration, environmentName);
         return services;
     }
 
@@ -68,7 +74,9 @@ public static class InfrastructureServiceCollectionExtensions
     /// </summary>
     private static IServiceCollection AddFixedfyClock(this IServiceCollection services)
     {
-        services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+        var clock = new SystemDateTimeProvider();
+        services.AddSingleton<Fixedfy.Application.Ports.IDateTimeProvider>(clock);
+        services.AddSingleton<Fixedfy.Domain.Abstractions.IDateTimeProvider>(clock);
         return services;
     }
 
@@ -255,6 +263,38 @@ public static class InfrastructureServiceCollectionExtensions
                     throw new InvalidOperationException($"Proveedor de billing no soportado: '{provider}'.");
             }
         });
+
+        return services;
+    }
+
+    /// <summary>
+    /// Composición de Identity (spec 002, tarea 2.6): Argon2id, JWT RS256, rate limiter
+    /// distribuido, repositorios EF y auditoría. Los puertos viven en
+    /// <c>Fixedfy.Application.Identity</c>; aquí solo se cablean implementaciones.
+    /// </summary>
+    private static IServiceCollection AddFixedfyIdentity(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string? environmentName)
+    {
+        services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
+        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<Argon2Options>(configuration.GetSection(Argon2Options.SectionName));
+
+        // Redis en producción; MemoryDistributedCache es el sustituto de dev/test (design §5).
+        services.AddDistributedMemoryCache();
+
+        services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+        services.AddSingleton<IJwtTokenGenerator>(sp => new JwtTokenGenerator(
+            sp.GetRequiredService<IOptions<JwtOptions>>(),
+            sp.GetRequiredService<IOptions<AuthOptions>>(),
+            environmentName));
+        services.AddSingleton<IRateLimiter, MemoryRateLimiter>();
+
+        services.AddScoped<IUserRepository, EfUserRepository>();
+        services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
+        services.AddScoped<IMembershipResolver, DefaultMembershipResolver>();
+        services.AddScoped<IAuditLogger, EfAuditLogger>();
 
         return services;
     }

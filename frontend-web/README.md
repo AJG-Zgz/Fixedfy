@@ -32,15 +32,17 @@ frontend-web/
     i18n/                        # index.ts (ES por defecto) + locales/es.json + locales/en.json
     stores/ui-store.ts           # Zustand (idioma de UI sincronizado con i18next)
     lib/query-client.ts          # fábrica QueryClient
-    features/                    # carpeta para bounded contexts futuros (sin negocio en 001)
-    test/                        # setup + suites (shell, cambio de idioma, boundary, paridad i18n, api-client)
+    features/auth/               # identity-auth: api, auth-store (token en memoria), middleware 401,
+                                 # LoginForm/LoginPage y bootstrap silencioso de sesión
+    test/                        # setup + suites (shell, idioma, boundary, paridad i18n, api-client, auth)
 ```
 
 ## Reglas aplicadas
 
 - **Sin `fetch`/axios suelto**: todo acceso HTTP pasa por `src/api-client` (tipado desde OpenAPI).
 - **Sin `any`**: `tsconfig` estricto (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`) + ESLint type-aware.
-- **i18n ES/EN obligatorio**: exactamente las 6 keys de `specs/001` §7; el selector cambia de idioma sin recarga; el test de paridad es espejo del job CI 9.2 (compara sets de keys, ausentes y sobrantes).
+- **i18n ES/EN obligatorio**: keys base de `specs/001` §7 + namespace `auth` de identity-auth; el selector cambia de idioma sin recarga; el test de paridad es espejo del job CI 9.2 (compara sets de keys, ausentes y sobrantes).
+- **Sesión web (identity-auth)**: el access token vive SOLO en memoria (Zustand); el refresh token es una cookie httpOnly `SameSite=Strict`. Ante un 401 de ruta protegida el middleware hace un único refresh (single-flight) y reintenta, sin bucles en login/refresh/logout.
 - **Cobertura ≥70%** configurada en `vite.config.ts` (excluye `main.tsx` y `api-client/schema.ts` generado).
 
 ## URL base de la API (BE-10 — OWASP 10.2, ASVS V9 / MASVS-NETWORK)
@@ -56,4 +58,5 @@ frontend-web/
 - `src/api-client/schema.ts` está **generado desde el fixture** porque el backend está en construcción. Cuando el swagger real esté disponible, regenerar con `npm run generate:api-client` (o `FIXEDFY_SWAGGER_URL`) y commitear; el pipeline es determinista (doble generación = mismo hash).
 - **WEB-S09 (determinismo/hash):** `npm run check:api-client` (`scripts/check-api-client.mjs`) ya afirma `sha256(generar(fixture)) == sha256(src/api-client/schema.ts)` y falla con exit 1 si hay deriva; es la comprobación pedida, así que **no se duplica** en un test de Vitest (el generador y `schema.ts` no se tocan). Queda como gate de CI (9.x).
 - CI debe añadir: `npm run check:api-client -- --spec http://localhost:7001/swagger/v1/swagger.json` frente a la API del job, o `generate + git diff --exit-code`.
-- Versiones fijadas: React 18.3.x (requerido), Vite 8, Vitest 5, ESLint 10, TypeScript 5.9 (TS 7 aún sin soporte en `typescript-eslint` 8.74), react-router 6.30.x, `@tanstack/react-query` 5.108.x, zustand 5.1.x, i18next 27.x + react-i18next 18.x, openapi-typescript 7.13.x + openapi-fetch 0.17.x. Todas MIT/Apache-2.0 (pendiente `npm license-checker` en CI, tarea 9.3).
+- Versiones fijadas: React 18.3.x (requerido), Vite 8, Vitest 5, ESLint 10, TypeScript 5.9 (TS 7 aún sin soporte en `typescript-eslint` 8.74), react-router 6.30.x, `@tanstack/react-query` 5.108.x, zustand 5.1.x, i18next 27.x + react-i18next 18.x, openapi-typescript 7.13.x + openapi-fetch 0.17.x, react-hook-form 7.92.x, zod 4.6.x + `@hookform/resolvers` 7.0.x (auth). Todas MIT/Apache-2.0 (pendiente `npm license-checker` en CI, tarea 9.3).
+- **Nota dev TLS/cookies:** el backend marca la cookie `refreshToken` como `Secure`; los navegadores modernos la aceptan en `http://localhost` (contexto seguro), pero si usas otro host en HTTP no llegará. El frontend debe servirse en el mismo sitio que la API o con CORS `credentials` explícito.

@@ -1,7 +1,7 @@
 ---
 description: "Implementador especializado en modelo relacional, SQL, Entity Framework Core, migraciones e integridad multi-tenant."
 mode: subagent
-model: "opencode-go/qwen3.8-flash"
+model: "opencode-go/glm-5.3-flash"
 steps: 80
 permissions:
   - action: "*"

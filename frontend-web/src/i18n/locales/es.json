@@ -14,5 +14,32 @@
       "healthy": "Operativo",
       "degraded": "Servicio degradado"
     }
+  },
+  "auth": {
+    "title": "Iniciar sesión",
+    "subtitle": "Accede con tu cuenta de Fixedfy para gestionar incidencias.",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "submit": "Entrar",
+    "submitting": "Iniciando sesión…",
+    "retryInSeconds": "Podrás reintentar en {{seconds}} s.",
+    "validation": {
+      "emailInvalid": "Introduce un correo electrónico válido.",
+      "passwordRequired": "Introduce tu contraseña."
+    },
+    "errors": {
+      "InvalidCredentials": "Correo o contraseña incorrectos.",
+      "AccountLocked": "La cuenta está bloqueada temporalmente por demasiados intentos fallidos.",
+      "RateLimitExceeded": "Demasiados intentos de acceso. Espera antes de volver a intentarlo.",
+      "RateLimiterUnavailable": "El servicio de autenticación no está disponible en este momento.",
+      "MissingRefreshToken": "No hay una sesión activa. Inicia sesión de nuevo.",
+      "InvalidRefreshToken": "La sesión no es válida. Inicia sesión de nuevo.",
+      "RefreshExpired": "Tu sesión ha caducado. Inicia sesión de nuevo.",
+      "TokenReused": "Tu sesión se ha cerrado por seguridad. Inicia sesión de nuevo.",
+      "NoActiveMembership": "Tu usuario no tiene ninguna organización activa. Contacta con el administrador.",
+      "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+      "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
+    }
   }
 }

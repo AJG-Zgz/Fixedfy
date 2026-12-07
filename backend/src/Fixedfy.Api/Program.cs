@@ -41,7 +41,17 @@ builder.Services.AddFixedfyMessaging();
 // registrada: cero ACA, cross-origin denegado (defecto seguro; el producto no inventa orígenes).
 builder.Services.AddFixedfyCors(builder.Configuration);
 
+// 3.2 (spec 002): autenticación JWT Bearer RS256. Usa el entorno autoritativo del host para decidir
+// PEM (Production) vs clave generada en archivo (Development/Test) y comparte la carga de clave con
+// JwtTokenGenerator (sin duplicar generación). Debe registrarse antes de Build().
+builder.Services.AddFixedfyAuthentication(builder.Environment.EnvironmentName);
+
 var app = builder.Build();
+
+// 8.4 (CO-009, triage identity-auth): FUERA de sandbox la clave RSA de firma/validación se
+// resuelve EN EL ARRANQUE (fail-fast): sin Jwt:SigningKeyPem el host no levanta. En
+// Development/Test no se fuerza: la clave se genera en archivo en el primer uso (tarea 3.2).
+AuthenticationSetup.WarmUpSigningKeys(app.Services, app.Environment.EnvironmentName);
 
 // 1) Correlación: primero, para que X-Trace-Id esté también en las respuestas de error.
 app.UseTraceCorrelation();
@@ -76,9 +86,16 @@ app.UseFixedfyForwardedHeaders();
 app.UseSecurityHeaders();
 app.UseFixedfyCors();
 
+// 3.2 (spec 002): autenticación ANTES del guard de tenant (que lee los claims del token) y
+// autorización antes de los endpoints protegidos. Sin token válido la petición sigue anónima y cada
+// endpoint decide con RequireAuthorization.
+app.UseAuthentication();
+
 // 3.5: guard X-Tenant-Slug vs claim tenant_slug del token (403 ante inconsistencia). Después del
 //    pipeline de errores para que ese 403 salga como ProblemDetails localizado; antes de endpoints.
 app.UseTenantHeaderConsistency();
+
+app.UseAuthorization();
 
 // 5) Documentación SOLO en Development: en Production /swagger y su documento no se mapean → 404.
 if (app.Environment.IsDevelopment())
@@ -92,6 +109,9 @@ if (app.Environment.IsDevelopment())
 
 app.MapServiceInfoEndpoint();
 app.MapFixedfyHealthEndpoints();
+
+// 3.1 (spec 002): superficie de autenticación sobre /api/v1/auth.
+app.MapAuthEndpoints();
 
 // Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
 // denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../components/AppLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { AuthProvider } from '../features/auth/AuthProvider';
+import { LoginPage } from '../features/auth/pages/LoginPage';
 import { createQueryClient } from '../lib/query-client';
 import { HomePage } from '../pages/HomePage';
 
@@ -31,12 +33,15 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ErrorBoundary>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route index element={<HomePage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route element={<AppLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </AuthProvider>
       </ErrorBoundary>
     </QueryClientProvider>
   );

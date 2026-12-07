@@ -190,23 +190,70 @@ ConnectionStrings__Database=Host=localhost;Port=5432;Database=fixedfy;Username=f
 Storage__Provider=Local            # Local | S3 | AzureBlob
 Billing__Enabled=false
 Billing__Provider=Mock             # Mock | Manual | Stripe(roadmap)
-# --- spec 002+ (aún sin consumidor en 001; se listan como contrato futuro) ---
-# Jwt__Issuer=fixedfy-dev
-# Jwt__Audience=fixedfy-clients
-# Jwt__SigningKey=change-me-32-chars-min
-# Smtp__Host=localhost             # mailhog en el stack Docker (localhost:1025)
+# --- auth (spec 002) — valores por defecto seguros; solo cambia lo necesario ---
+# Jwt__Issuer=Fixedfy             # debe coincidir entre emisor y validador
+# Jwt__Audience=FixedfyApi
+# Jwt__SigningKeyPath=%TEMP%\fixedfy-jwk.json   # dev/test: PEM generado si no existe
+# Jwt__SigningKeyPem=...          # Production: PEM PKCS#8 (Key Vault/env); obligatorio
+# Auth__AccessTokenMinutes=15
+# Auth__RefreshTokenDays=7
+# Auth__LockoutMaxAttempts=5
+# Auth__LockoutWindowMinutes=15
+# Auth__RateLimitLoginMax=10
+# Auth__RateLimitWindowMinutes=15
+# Argon2__MemoryKb=65536          # OWASP: 64 MiB, 3 iteraciones, paralelismo 4
+# Database__Seed=true             # usuario dev; SOLO Development/Test
+# Smtp__Host=localhost            # mailhog en el stack Docker (localhost:1025)
 # Smtp__Port=1025
 # ExpoPush__Enabled=false
 ```
 
-Migraciones agnósticas — **001 no define tablas (decisión P1)**; el flujo llega con spec 003. Desde
-`backend/` (ahí vive `.config/dotnet-tools.json` con `dotnet-ef` 8.0.11 fijado; desde la raíz del repo
-caería en una herramienta global):
+### 7.1 Autenticación en dev (spec 002)
+
+Con `Database__Seed=true` (por defecto en Development) el arranque crea el tenant `test-tenant` y la
+cuenta ficticia **`admin@fixedfy.test` / `Admin123!`**. No son credenciales de producción: el seed
+solo se compone en Development/Test y en Production la API exige `Jwt__SigningKeyPem`.
+
+```bash
+# Login: devuelve access-token/expires-in y establece la cookie httpOnly refreshToken.
+# (Ejemplos sobre el TLS de desarrollo; el base http de Docker es http://localhost:7000.)
+curl -k -i -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"email":"admin@fixedfy.test","password":"Admin123!"}' \
+  https://localhost:7001/api/v1/auth/login
+
+# Uso del access token en un endpoint protegido.
+curl -k -i -H "Authorization: Bearer $ACCESS_TOKEN" https://localhost:7001/__test-only/tenant-required
+
+# Refresh: consume y ROTA la cookie; reutilizar la anterior responde 401 TokenReused.
+curl -k -i -b cookies.txt -c cookies.txt -X POST https://localhost:7001/api/v1/auth/refresh
+
+# Logout: sin query revoca la sesión actual; ?all=true revoca todas.
+curl -k -i -b cookies.txt -X POST -H "Authorization: Bearer $ACCESS_TOKEN" \
+  'https://localhost:7001/api/v1/auth/logout?all=true'
+```
+
+Notas de contrato:
+
+- JSON en kebab-case (`access-token`, `expires-in`); errores RFC 7807 con `code` estable
+  (`InvalidCredentials`, `AccountLocked` + `retry-after-seconds`, `RateLimitExceeded` + `Retry-After`,
+  `RefreshExpired`, `TokenReused`, `MissingRefreshToken`, `NoActiveMembership`, `ValidationFailed`).
+- El refresh token **nunca** aparece en el cuerpo; solo en la cookie `refreshToken`
+  (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`). El cliente guarda el access token en
+  memoria, jamás en `localStorage`.
+- Tras 5 fallos consecutivos la cuenta se bloquea 15 min; el login se limita a 10 intentos por
+  IP+email cada 15 min. `dotnet test --filter "Requires!=docker"` cubre estos flujos con SQLite; la
+  verificación dual-BD real (Postgres + SQL Server) corre en el job de CI
+  `backend-integration-dual-db`.
+
+Migraciones agnósticas. Spec 001 no definía tablas (decisión P1); **spec 002 añade la migración
+`AddIdentitySchema`** (`Users`, `RefreshTokens`, `AuditLogs`), aplicable tanto a Postgres como a SQL
+Server. Desde `backend/` (ahí vive `.config/dotnet-tools.json` con `dotnet-ef` 8.0.11 fijado; desde la
+raíz del repo caería en una herramienta global):
 
 ```bash
 cd backend
-dotnet ef migrations add Init --project src/Fixedfy.Infrastructure --startup-project src/Fixedfy.Api   # spec 003+
-dotnet ef database update --project src/Fixedfy.Infrastructure --startup-project src/Fixedfy.Api       # solo dev local
+dotnet ef migrations add <Nombre> --project src/Fixedfy.Infrastructure --startup-project src/Fixedfy.Api
+dotnet ef database update --project src/Fixedfy.Infrastructure --startup-project src/Fixedfy.Api   # solo dev local
 ```
 
 Para SQL Server basta cambiar `Database__Provider=SqlServer` y la connection string. Prohibido SQL crudo específico de un motor en `Domain/Application`; solo en `Infrastructure` tras interfaz.
