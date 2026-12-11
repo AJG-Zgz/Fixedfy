@@ -383,13 +383,25 @@ public sealed class AuthEndpointsTests
         var hasher = services.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
+        // Ola 2 (H4/D4): el usuario no lleva tenant; la membership de abajo es la única fuente.
         var user = User.Create(
             Email.Create(email).Value,
             PasswordHash.CreateFromHash(hasher.Hash(password)),
-            TenantA,
             clock).Value;
 
         db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // Spec 003 (D4): el login resuelve el tenant EXCLUSIVAMENTE desde la Membership activa.
+        // La semilla de pruebas crea la membership Active del usuario en la organización del seed
+        // (el backfill de la migración AddTenancySchema ya deja la organización con id estable).
+        var organization = await db.Organizations
+            .Include(organization => organization.Memberships)
+            .SingleAsync(organization => organization.Id == OrganizationId.From(TenantA));
+
+        var addResult = organization.AddMembership(
+            user.Id, Role.TenantAdmin, MembershipStatus.Active, passwordChangeRequired: false, clock);
+        Assert.True(addResult.IsSuccess, addResult.Error.Description);
         await db.SaveChangesAsync();
 
         return user.Id.Value;
