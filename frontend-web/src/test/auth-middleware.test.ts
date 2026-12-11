@@ -4,8 +4,10 @@ import { createSessionFetch } from '../features/auth/api/auth-middleware';
 import type { AuthSessionBridge } from '../features/auth/auth-session';
 
 /**
- * Middleware de sesión (tarea 5.2): Bearer en memoria, un ÚNICO refresh ante
- * 401 de ruta protegida y reintento; sin bucles en login/refresh/logout.
+ * Middleware de sesión (tarea 5.2 + gate H6/US-6 de spec 003): Bearer en
+ * memoria, un ÚNICO refresh ante 401 de ruta protegida y reintento; sin bucles
+ * en login/refresh/logout; detección transversal del `403
+ * PasswordChangeRequired` que activa el gate.
  */
 function request(path: string, init?: RequestInit): Request {
   return new Request(`http://api.test${path}`, init);
@@ -16,8 +18,16 @@ function createBridge(overrides: Partial<AuthSessionBridge> = {}): AuthSessionBr
     getAccessToken: () => 'access-viejo',
     refresh: () => Promise.resolve('access-nuevo'),
     onSessionExpired: () => undefined,
+    onPasswordChangeRequired: () => undefined,
     ...overrides,
   };
+}
+
+function problemResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/problem+json' },
+  });
 }
 
 describe('auth-middleware (tarea 5.2)', () => {
@@ -180,5 +190,103 @@ describe('auth-middleware (tarea 5.2)', () => {
 
     expect(response.status).toBe(401);
     expect(baseFetch).toHaveBeenCalledTimes(1);
+  });
+
+  // --- spec 003 (T7): detección transversal del gate PasswordChangeRequired ---
+
+  it('un 403 PasswordChangeRequired de ruta protegida notifica el gate y no refresca', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(403, { code: 'PasswordChangeRequired' })),
+    );
+    const refresh = vi.fn(() => Promise.resolve('access-nuevo'));
+    const onPasswordChangeRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ refresh, onPasswordChangeRequired }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/users'));
+
+    expect(response.status).toBe(403);
+    expect(onPasswordChangeRequired).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    // El cuerpo queda intacto para el consumidor (openapi-fetch lo lee después).
+    await expect(response.json()).resolves.toMatchObject({ code: 'PasswordChangeRequired' });
+  });
+
+  it('un 403 con otro código (Forbidden) no activa el gate', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(403, { code: 'Forbidden' })),
+    );
+    const onPasswordChangeRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onPasswordChangeRequired }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/users'));
+
+    expect(response.status).toBe(403);
+    expect(onPasswordChangeRequired).not.toHaveBeenCalled();
+  });
+
+  it('un 403 sin JSON (proxy/WAF) no rompe ni activa el gate', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(new Response('Forbidden', { status: 403 })),
+    );
+    const onPasswordChangeRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onPasswordChangeRequired }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/users'));
+
+    expect(response.status).toBe(403);
+    expect(onPasswordChangeRequired).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '/api/v1/auth/login',
+    '/api/v1/auth/refresh',
+    '/api/v1/auth/logout',
+    '/api/v1/me/change-password',
+  ])('el gate NO se notifica desde la ruta exenta %s', async (path) => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(403, { code: 'PasswordChangeRequired' })),
+    );
+    const onPasswordChangeRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onPasswordChangeRequired }),
+    });
+
+    const response = await fetchImpl(request(path, { method: 'POST' }));
+
+    expect(response.status).toBe(403);
+    expect(onPasswordChangeRequired).not.toHaveBeenCalled();
+  });
+
+  it('detecta el gate también en la respuesta del reintento post-refresh', async () => {
+    let call = 0;
+    const baseFetch = vi.fn<ApiFetch>(() => {
+      call += 1;
+      return Promise.resolve(
+        call === 1
+          ? new Response(null, { status: 401 })
+          : problemResponse(403, { code: 'PasswordChangeRequired' }),
+      );
+    });
+    const onPasswordChangeRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onPasswordChangeRequired }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/users'));
+
+    expect(response.status).toBe(403);
+    expect(baseFetch).toHaveBeenCalledTimes(2);
+    expect(onPasswordChangeRequired).toHaveBeenCalledTimes(1);
   });
 });

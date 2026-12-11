@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -12,21 +13,28 @@ vi.mock('../features/auth/api/auth-api', () => ({
     login: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
+    changeOwnPassword: vi.fn(),
   },
 }));
 
 const refreshMock = vi.mocked(authApi.refresh);
 
+/** Cliente exportado para que los tests inspeccionen/validen la purga del caché. */
+let queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
 function renderProvider() {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={['/']}>
-      <AuthProvider>
-        <Routes>
-          <Route path="/" element={<div data-testid="home">home</div>} />
-          <Route path="/login" element={<div data-testid="login">login</div>} />
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/" element={<div data-testid="home">home</div>} />
+            <Route path="/login" element={<div data-testid="login">login</div>} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -38,11 +46,19 @@ function renderProvider() {
 describe('AuthProvider (tarea 5.2)', () => {
   beforeEach(() => {
     refreshMock.mockReset();
-    useAuthStore.setState({ accessToken: null, status: 'anonymous' });
+    useAuthStore.setState({
+      accessToken: null,
+      status: 'anonymous',
+      passwordChangeRequired: false,
+    });
   });
 
   it('un refresh inicial correcto restaura la sesión', async () => {
-    refreshMock.mockResolvedValue({ accessToken: 'jwt', expiresIn: 900 });
+    refreshMock.mockResolvedValue({
+      accessToken: 'jwt',
+      expiresIn: 900,
+      passwordChangeRequired: false,
+    });
 
     renderProvider();
 

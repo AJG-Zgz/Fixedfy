@@ -12,6 +12,7 @@ vi.mock('../features/auth/api/auth-api', () => ({
     login: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
+    changeOwnPassword: vi.fn(),
   },
 }));
 
@@ -43,7 +44,11 @@ describe('LoginPage (tarea 5.4)', () => {
     loginMock.mockReset();
     refreshMock.mockReset();
     refreshMock.mockRejectedValue(new AuthApiError({ code: 'MissingRefreshToken', status: 401 }));
-    useAuthStore.setState({ accessToken: null, status: 'anonymous' });
+    useAuthStore.setState({
+      accessToken: null,
+      status: 'anonymous',
+      passwordChangeRequired: false,
+    });
   });
 
   it('renderiza el formulario accesible con labels y selector ES/EN', () => {
@@ -67,7 +72,11 @@ describe('LoginPage (tarea 5.4)', () => {
   });
 
   it('tras un login correcto navega a /', async () => {
-    loginMock.mockResolvedValue({ accessToken: 'jwt', expiresIn: 900 });
+    loginMock.mockResolvedValue({
+      accessToken: 'jwt',
+      expiresIn: 900,
+      passwordChangeRequired: false,
+    });
     renderLoginPage();
 
     fillForm('admin@fixedfy.test', 'Admin123!');
