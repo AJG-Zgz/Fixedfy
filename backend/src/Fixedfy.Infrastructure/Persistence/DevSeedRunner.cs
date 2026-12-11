@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -20,8 +21,11 @@ public static class DevSeedData
     /// <summary>Contraseña de desarrollo documentada en AGENTS.md §8. SOLO Development/Test.</summary>
     public const string AdminPasswordDevelopmentOnly = "Admin123!";
 
-    /// <summary>Organización estable del seed de desarrollo (spec 002: aún sin tabla Organization).</summary>
+    /// <summary>Organización estable del seed de desarrollo (migración AddTenancySchema: H4/H5).</summary>
     public static readonly Guid TenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    /// <summary>Nombre visible de la organización del seed (slug: <see cref="TenantSlug"/>).</summary>
+    public const string OrganizationName = "Test Tenant";
 }
 
 /// <summary>
@@ -39,17 +43,31 @@ public static class DevSeedGate
 }
 
 /// <summary>
-/// Runner del paso de seed de desarrollo (tarea 4.5). EN SPEC 001 NO ESCRIBE EN BD: la decisión P1
-/// no tiene tablas donde materializar; el paso ejecutado es el MARCO controlado y verificable —
-/// la materialización real de <see cref="DevSeedData"/> (organización/usuarios/roles) es el punto
-/// de extensión de spec 003. El alojamiento como <c>IHostedService</c> vive en Api (adaptador
-/// <c>DevSeedHostedService</c>): Infrastructure no referencia Hosting.Abstractions y no debe
-/// hacerlo (evita una dependencia nueva, regla de la fase).
+/// Runner del paso de seed de desarrollo (tareas 4.5 y 003/DB-01). Materializa de forma
+/// IDEMPOTENTE el tenant de desarrollo completo: organización <c>test-tenant</c> (id estable,
+/// insertado por la migración <c>AddTenancySchema</c>), usuario <c>admin@fixedfy.test</c> y su
+/// membership <c>TenantAdmin</c>/<c>Active</c>, en UN solo <c>SaveChanges</c>. El alojamiento como
+/// <c>IHostedService</c> vive en Api (adaptador <c>DevSeedHostedService</c>): Infrastructure no
+/// referencia Hosting.Abstractions (sin dependencia nueva).
 /// </summary>
 /// <remarks>
+/// <para>
 /// Doble defensa: la composición solo ofrece el adaptador en Development/Test (gate en Api) y el
 /// propio <see cref="Run"/> re-evalúa el gate: aun instanciado a la fuerza con Production, el paso
 /// no ejecuta. Nunca se loguea la contraseña (AGENTS §8/§10).
+/// </para>
+/// <para>
+/// Contexto de tenant del seed: el filtro global de <see cref="Membership"/> está enraizado en
+/// <c>FixedfyDbContext.CurrentTenantId</c> y EF TAMBIÉN lo aplica a las navegaciones cargadas
+/// (Include/carga explícita), de modo que con el contexto de arranque sin tenant la comprobación
+/// de idempotencia vería cero memberships y volvería a insertar (violación de
+/// <c>UX_Memberships_UserId</c>). Por eso el seed construye su <see cref="FixedfyDbContext"/> con
+/// un <see cref="ITenantContext"/> que resuelve SIEMPRE su propio tenant (<see cref="DevSeedData.TenantId"/>,
+/// constante del seed, nunca un valor del cliente): la comprobación usa el filtro como está
+/// diseñado —sin <c>IgnoreQueryFilters</c> y sin SQL crudo— y la unicidad final la arbitran los
+/// índices únicos (<c>UX_Organizations_Slug</c>, <c>UX_Users_Email</c>, <c>UX_Memberships_UserId</c>)
+/// ante carreras de arranque.
+/// </para>
 /// </remarks>
 public sealed class DevSeedRunner
 {
@@ -123,30 +141,104 @@ public sealed class DevSeedRunner
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+            var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<FixedfyDbContext>>();
             var passwordHasher = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
             var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
-            var existing = dbContext.Users.FirstOrDefault(user => (string)user.Email == DevSeedData.AdminEmail);
-            if (existing is not null)
+            // Contexto con el tenant del propio seed: el filtro global de Membership (enraizado en
+            // CurrentTenantId y aplicado también a navegaciones) ve las memberships del tenant seed.
+            using var dbContext = new FixedfyDbContext(options, new DevSeedTenantContext());
+
+            // Idempotencia: leer ANTES de escribir.
+            var organization = dbContext.Organizations
+                .FirstOrDefault(organization => (string)organization.Slug == DevSeedData.TenantSlug);
+
+            var user = dbContext.Users.FirstOrDefault(user => (string)user.Email == DevSeedData.AdminEmail);
+
+            var userAdded = false;
+            if (user is null)
             {
-                return;
+                var email = Fixedfy.Domain.Identity.ValueObjects.Email.Create(DevSeedData.AdminEmail).Value;
+                var passwordHash = Fixedfy.Domain.Identity.ValueObjects.PasswordHash.CreateFromHash(
+                    passwordHasher.Hash(DevSeedData.AdminPasswordDevelopmentOnly));
+
+                // Spec 003, ola 2 (H4): `User.Create` ya no lleva tenantId — el tenant vive SOLO en
+                // la membership (la migración AddTenancySchema insertó la organización del seed con
+                // id estable DevSeedData.TenantId; aquí solo se enlaza el usuario a ella).
+                var created = Fixedfy.Domain.Identity.User.Create(email, passwordHash, clock);
+                if (created.IsFailure)
+                {
+                    _logger.LogWarning("Seed de desarrollo: usuario no creado ({Code}).", created.Error.Code);
+                    return;
+                }
+
+                user = created.Value;
+                userAdded = true;
             }
 
-            var email = Fixedfy.Domain.Identity.ValueObjects.Email.Create(DevSeedData.AdminEmail).Value;
-            var passwordHash = Fixedfy.Domain.Identity.ValueObjects.PasswordHash.CreateFromHash(
-                passwordHasher.Hash(DevSeedData.AdminPasswordDevelopmentOnly));
+            // Membership necesaria si el usuario es nuevo o si (consultado CON el filtro sobre el
+            // tenant del seed) no tiene ninguna membership. Con F-01 solo puede tener UNA en todo
+            // el sistema: si perteneciera a otra organización, AddMembership falla con
+            // UserAlreadyMember y el seed lo registra (no se puede ni se debe "mover").
+            var membershipNeeded = userAdded ||
+                !dbContext.Memberships.Any(membership => membership.UserId == user!.Id);
 
-            var created = Fixedfy.Domain.Identity.User.Create(email, passwordHash, DevSeedData.TenantId, clock);
-            if (created.IsFailure)
+            var organizationAdded = false;
+            if (organization is null)
             {
-                _logger.LogWarning("Seed de desarrollo: usuario no creado ({Code}).", created.Error.Code);
-                return;
+                // El id ESTABLE (1111…-1111…) lo inserta la migración AddTenancySchema
+                // (InsertData, H5). Este camino solo se recorre cuando la BD no pasó por la
+                // migración (bases de prueba con EnsureCreated): el id lo genera el dominio.
+                var provisioned = Fixedfy.Domain.Identity.Organization.Provision(
+                    DevSeedData.OrganizationName,
+                    DevSeedData.TenantSlug,
+                    membershipNeeded ? user.Id : null,
+                    clock);
+                if (provisioned.IsFailure)
+                {
+                    _logger.LogWarning("Seed de desarrollo: organización no creada ({Code}).", provisioned.Error.Code);
+                    return;
+                }
+
+                organization = provisioned.Value;
+                organizationAdded = true;
+            }
+            else if (membershipNeeded)
+            {
+                // El usuario existía pero no pertenece a la organización (p. ej. BD previa a
+                // spec 003): la membership la crea la RAÍZ del agregado (hijas solo vía raíz).
+                var added = organization.AddMembership(
+                    user.Id,
+                    Fixedfy.Domain.Identity.ValueObjects.Role.TenantAdmin,
+                    Fixedfy.Domain.Identity.ValueObjects.MembershipStatus.Active,
+                    passwordChangeRequired: false,
+                    clock);
+                if (added.IsFailure)
+                {
+                    _logger.LogWarning("Seed de desarrollo: membership no creada ({Code}).", added.Error.Code);
+                    return;
+                }
             }
 
-            dbContext.Users.Add(created.Value);
+            if (userAdded)
+            {
+                dbContext.Users.Add(user);
+            }
+
+            if (organizationAdded)
+            {
+                // La raíz arrastra a sus hijas (colección backing trackeada por EF).
+                dbContext.Organizations.Add(organization);
+            }
+
+            // Boundary transaccional único (mismo criterio que el provisioning de spec 003, H3):
+            // usuario + organización + membership se confirman en UN solo commit.
             dbContext.SaveChanges();
-            _logger.LogInformation("Seed de desarrollo aplicado: usuario admin creado.");
+
+            _logger.LogInformation(
+                "Seed de desarrollo aplicado: tenant={TenantSlug}, admin={AdminEmail}.",
+                DevSeedData.TenantSlug,
+                DevSeedData.AdminEmail);
         }
         catch (Exception exception)
         {
@@ -155,5 +247,17 @@ public sealed class DevSeedRunner
                 "Seed de desarrollo no aplicado (BD no disponible: {ExceptionType}).",
                 exception.GetType().Name);
         }
+    }
+
+    /// <summary>
+    /// <see cref="ITenantContext"/> del seed: resuelve SIEMPRE el tenant de desarrollo
+    /// (<see cref="DevSeedData.TenantId"/>, constante pública del seed, jamás un valor del
+    /// cliente). Permite que la comprobación de idempotencia de las <c>Membership</c> pase por el
+    /// filtro global diseñado (que también gobierna la carga de navegaciones) sin
+    /// <c>IgnoreQueryFilters</c>: el seed es bootstrap de plataforma, no código de feature.
+    /// </summary>
+    private sealed class DevSeedTenantContext : Fixedfy.Application.Ports.ITenantContext
+    {
+        public Guid? TenantId => DevSeedData.TenantId;
     }
 }

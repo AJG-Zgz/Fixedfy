@@ -27,7 +27,9 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(512)
             .IsRequired();
 
-        builder.Property(user => user.TenantId);
+        // Spec 003, ola 2 (H4): la columna `Users.TenantId` ha sido RETIRADA (migración
+        // `RemoveUserTenantId`). El tenant activo vive en `Membership` (D4); el filtro global de
+        // la convención nunca aplicó a Users (no declara OrganizationId).
         builder.Property(user => user.IsActive).IsRequired();
         builder.Property(user => user.AccessFailedCount).IsRequired();
         builder.Property(user => user.LockoutEnd);

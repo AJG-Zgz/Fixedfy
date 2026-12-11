@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Fixedfy.Infrastructure.Persistence;
 
@@ -13,7 +14,11 @@ namespace Fixedfy.Infrastructure.Persistence;
 /// <item>query filter global por el tenant del contexto activo y</item>
 /// <item>índice mono-columna sobre <c>OrganizationId</c>.</item>
 /// </list>
-/// Las entidades sin esa propiedad (p. ej. de tenancy o compartidas) quedan intactas.
+/// La propiedad puede ser <see cref="Guid"/>/<see cref="Guid?"/> directa o un value object con
+/// conversión a <c>Guid</c> (spec 003: <c>Membership.OrganizationId</c> es el VO
+/// <see cref="Fixedfy.Domain.Identity.ValueObjects.OrganizationId"/>; el tipo proveedor manda).
+/// Las entidades sin esa propiedad (p. ej. <c>Organization</c>, la propia entidad tenant, o
+/// compartidas) quedan intactas.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -83,7 +88,7 @@ public static class TenantModelConvention
             }
 
             var organizationId = entityType.FindProperty(OrganizationIdPropertyName);
-            if (organizationId is null || !IsTenantKeyType(organizationId.ClrType))
+            if (organizationId is null || !IsTenantProperty(organizationId))
             {
                 continue;
             }
@@ -98,12 +103,24 @@ public static class TenantModelConvention
             // tiene prioridad: la convención no pisa un filtro existente.
             if (entityType.GetQueryFilter() is null)
             {
-                builder.HasQueryFilter(BuildTenantFilter(entityType.ClrType, context));
+                builder.HasQueryFilter(BuildTenantFilter(entityType.ClrType, organizationId, context));
             }
         }
     }
 
     private static bool IsTenantKeyType(Type type) => type == typeof(Guid) || type == typeof(Guid?);
+
+    /// <summary>
+    /// ¿Es la propiedad una clave de tenant comparable con <see cref="FixedfyDbContext.CurrentTenantId"/>?
+    /// Vale el <see cref="Guid"/>/<see cref="Guid?"/> directo o un value object cuya conversión
+    /// declarada (spec 003: <c>Membership.OrganizationId</c>) produce <see cref="Guid"/> como tipo
+    /// proveedor. La comparación del filtro se emite en espacio de proveedor vía
+    /// <see cref="Expression.Convert"/> (mismo patrón probado que las comparaciones de VOs en
+    /// repositorios, p. ej. <c>(string)user.Email</c> en el seed de 002).
+    /// </summary>
+    private static bool IsTenantProperty(IReadOnlyProperty property)
+        => IsTenantKeyType(property.ClrType) ||
+           property.GetValueConverter()?.ProviderClrType == typeof(Guid);
 
     /// <summary>
     /// Construye el predicado de aislamiento para una entidad con <c>OrganizationId</c>.
@@ -131,7 +148,7 @@ public static class TenantModelConvention
     /// null</c>. Anotado como input para specs/003.
     /// </para>
     /// </remarks>
-    private static LambdaExpression BuildTenantFilter(Type clrType, FixedfyDbContext context)
+    private static LambdaExpression BuildTenantFilter(Type clrType, IReadOnlyProperty property, FixedfyDbContext context)
     {
         var parameter = Expression.Parameter(clrType, "e");
 
@@ -139,12 +156,21 @@ public static class TenantModelConvention
         var contextRoot = Expression.Constant(context, context.GetType());
         var currentTenantId = Expression.Property(contextRoot, CurrentTenantIdProperty);
 
-        if (organizationId.Type == typeof(Guid))
+        // El branch se decide por NULLABILIDAD de la columna (contrato CR-P1): las no nullable
+        // usan la igualdad nullificada; las nullable llevan la guarda IS NOT NULL.
+        if (!property.IsNullable)
         {
             // Comparación nullificada: con CurrentTenantId == null, `x = NULL` no iguala a ningún
             // valor ⇒ cero filas (documentado; jamás "todas").
+            // Para propiedades con VO convertido (Membership.OrganizationId): primer Convert al
+            // tipo proveedor (operador implícito del VO) y después el lift a nullable, de modo que
+            // EF emite la comparación en espacio de proveedor contra el valor del contexto.
+            Expression providerValue = organizationId.Type == typeof(Guid)
+                ? organizationId
+                : Expression.Convert(organizationId, typeof(Guid));
+
             return Expression.Lambda(
-                Expression.Equal(Expression.Convert(organizationId, typeof(Guid?)), currentTenantId),
+                Expression.Equal(Expression.Convert(providerValue, typeof(Guid?)), currentTenantId),
                 parameter);
         }
 
