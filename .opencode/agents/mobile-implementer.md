@@ -1,7 +1,7 @@
 ---
 description: "Implementador especializado en React Native, TypeScript, Android, iOS y seguridad móvil."
 mode: subagent
-model: "opencode-go/minimax-m3.1-flash"
+model: "opencode-go/qwen3.8-flash"
 steps: 80
 permissions:
   - action: "*"
