@@ -1,6 +1,6 @@
 # Registro de modelos y costes de agentes (Fixedfy)
 
-- **Actualizado:** 2026-12-11 (migración de `minimax-m3.1-flash` y `hy4-flash` fuera de uso; `owasp-mobile-auditor` reasignado a `glm-5.3-flash#high` para recuperar el cruce de §4; previamente 2026-12-04: migración a modelos flash compatibles con UE y zero-retention)
+- **Actualizado:** 2026-12-11 (migración de `minimax-m3.1-flash` y `hy4-flash` fuera de uso; `owasp-mobile-auditor` reasignado a `glm-5.3-flash#high`; **`owasp-web-auditor` reasignado de `qwen3.8-flash#xhigh` a `glm-5.3-flash#high` para recuperar el cruce de §4**, aplicando la mitigación que el propio documento preveía; previamente 2026-12-04: migración a modelos flash compatibles con UE y zero-retention)
 - **Fuente de precios y variantes:** catálogo del proveedor `opencode-go` consultado en runtime.
 - **Fuente de región y política de entrenamiento:** `opencode.ai/v2/docs/console/go` (§Privacy y
   §Enable restricted models), consultada el 2026-12-04.
@@ -66,18 +66,18 @@ práctica: su límite es $15.
 | `owasp-backend-auditor` | subagent | **`glm-5.3`** | `#high` | 40 | 0.0150 | 0.600 | 0.30 % |
 | ↳ 2ª pasada de tenant (override del mismo agente) | | `qwen3.8-flash` | `#xhigh` | 25 | 0.0014 | 0.034 | 0.11 % |
 | `owasp-database-auditor` | subagent | `qwen3.8-flash` | `#xhigh` | 40 | 0.0014 | 0.055 | 0.18 % |
-| `owasp-web-auditor` | subagent | `qwen3.8-flash` | `#xhigh` | 35 | 0.0014 | 0.049 | 0.16 % |
+| `owasp-web-auditor` | subagent | `glm-5.3-flash` | `#high` | 35 | 0.0017 | 0.060 | 0.10 % |
 | `owasp-mobile-auditor` | subagent | `glm-5.3-flash` | `#high` | 40 | 0.0017 | 0.068 | 0.11 % |
-| | | | | | **Total pasada completa** | **≈ 1.34 USD · 2.0 % del plan Go** | |
+| | | | | | **Total pasada completa** | **≈ 1.35 USD · 1.92 % del plan Go** | |
 
 Comparado con la configuración anterior (`step-5` + 4× `deepseek-v4-pro` + `deepseek-v4.1-flash`):
 
 | | USD/pasada | % plan Go/pasada | Pasadas/mes | Ejecutable en UE |
 |---|---:|---:|---:|---|
 | Antes | 1.23 | 6.72 % | ~14 | ❌ fallaba el bloque completo |
-| Ahora | **1.34** | **2.0 %** | **~50** | ✅ |
+| Ahora | **1.35** | **1.92 %** | **~52** | ✅ |
 
-**Lectura honesta: en dólares sube un 8 %.** El objetivo nunca fue abaratar la auditoría, sino (a) que
+**Lectura honesta: en dólares sube un 9 %.** El objetivo nunca fue abaratar la auditoría, sino (a) que
 **funcione** en Europa y (b) gastar **3× menos cupo** cambiando precio nominal por capacidad real y
 redundancia. La métrica que limita un suscriptor de Go es el cupo compartido, no el USD.
 
@@ -86,13 +86,14 @@ nueva + 700 de salida; salida ×2.5 en `#high`/`#xhigh`, ×4 en `#max`. "USD má
 las ejecuciones reales terminan antes. El `#high`/`#max` **no cambia el precio unitario**, solo los
 tokens de salida (el razonamiento se factura como salida).
 
-Consumo de plan por modelo: `glm-5.3-flash` 0.77 % · `qwen3.8-flash` 0.93 % · `glm-5.3` 0.30 %.
+Consumo de plan por modelo: `glm-5.3-flash` 0.87 % · `qwen3.8-flash` 0.77 % · `glm-5.3` 0.30 %.
 (Desde 2026-12-11 `minimax-m3.1-flash` y `hy4-flash` quedan fuera de uso.)
 
-**Cuello de botella a vigilar:** tras la migración, `qwen3.8-flash` concentra 5 de los 13 asientos con
-límite $30 (~0.93 %/pasada, ~107 pasadas/mes antes de agotarlo); el antiguo cuello minimax ($20)
-desaparece. Si se satura, mover `owasp-web-auditor` a `glm-5.3-flash#high` (baja Qwen, sube GLM y
-recupera el cruce de familias de §4) — mitigación ya aplicada a móvil el 2026-12-11.
+**Cuello de botella a vigilar:** tras la migración y el cruce de Web, `qwen3.8-flash` concentra 4 de los
+13 asientos con límite $30 (~0.77 %/pasada, ~129 pasadas/mes antes de agotarlo); el antiguo cuello
+minimax ($20) desaparece. La mitigación documentada (mover `owasp-web-auditor` a `glm-5.3-flash#high`)
+**ya está aplicada** en Web y móvil desde 2026-12-11; si Qwen volviera a saturarse, el siguiente
+asiento candidato es `owasp-database-auditor` (no usar `#high` en Qwen: no es variante válida).
 
 ```
 coste = (in_tok/1e6 · P_in) + (cache_read/1e6 · P_cr) + (cache_write/1e6 · P_cw) + (out_tok/1e6 · P_out)
@@ -102,8 +103,8 @@ coste = (in_tok/1e6 · P_in) + (cache_read/1e6 · P_cr) + (cache_write/1e6 · P_
 
 ### Regla de los auditores: no optimizar por precio
 
-El bloque de 4 auditores consume **0.75 %–0.86 % del plan mensual** (sin y con la 2ª pasada de tenant),
-es decir ~116–133 pasadas completas al mes. **No hay restricción de cupo que justifique ahorrar en
+El bloque de 4 auditores consume **0.69 %–0.80 % del plan mensual** (sin y con la 2ª pasada de tenant),
+es decir ~125–144 pasadas completas al mes. **No hay restricción de cupo que justifique ahorrar en
 auditoría.**
 Un falso negativo en aislamiento de tenant cuesta órdenes de magnitud más que el 0.4 % de cupo
 ahorrado, y su coste real (revisión humana, triage del coordinador, un informe que no defiende un
@@ -131,14 +132,17 @@ modelo simulan un consenso que es un único punto de fallo. De ahí el cruce act
 |---|---|---|---|
 | Backend | `glm-5.3-flash` | **`glm-5.3#high`** + 2ª pasada `qwen3.8-flash#xhigh` | Familia GLM distinta (completo vs flash) y Qwen independiente |
 | Base de datos | `glm-5.3-flash` | `qwen3.8-flash#xhigh` | ✅ |
-| Web | `qwen3.8-flash` | `qwen3.8-flash#xhigh` | ❌ misma familia (desde 2026-12-11) |
+| Web | `qwen3.8-flash` | **`glm-5.3-flash#high`** | ✅ (cruce recuperado 2026-12-11; comparte familia con los implementadores backend/database, no con el de su pila) |
 | Móvil | `qwen3.8-flash` | `glm-5.3-flash#high` | ✅ (cruce recuperado 2026-12-11) |
 
-**Aviso (2026-12-11):** al retirar `minimax-m3.1-flash` y `hy4-flash` en favor de `qwen3.8-flash`, Web
-perdió la redundancia entre familias: `web-implementer` y `owasp-web-auditor` comparten ángulo muerto,
-y el coordinador debe tratar su coincidencia como **un solo punto de observación**, no como consenso.
-Móvil recuperó el cruce el mismo día moviendo `owasp-mobile-auditor` a `glm-5.3-flash#high`; esa misma
-mitigación queda disponible para `owasp-web-auditor` (no usar `#high` en Qwen: no es variante válida).
+**Aviso (2026-12-11, actualizado el mismo día):** al retirar `minimax-m3.1-flash` y `hy4-flash` en favor
+de `qwen3.8-flash`, Web perdió la redundancia entre familias (`web-implementer` y `owasp-web-auditor`
+compartían ángulo muerto). Se revirtió el mismo día moviendo `owasp-web-auditor` a
+`glm-5.3-flash#high`: **el cruce queda recuperado**, pero el coste es que ese auditor comparte familia
+con `backend-implementer`/`database-implementer`/`security-architect` (todos GLM-flash). El coordinador
+debe tratar su coincidencia con `web-implementer` como observación independiente, y **no** como
+independiente de los hallazgos de las pilas backend/database. Móvil ya había recuperado el cruce con la
+misma asignación.
 
 **Contrapartida honesta:** modelos heterogéneos hacen que las severidades de los informes sean menos
 comparables; el coordinador consolida por evidencia y referencia de estándar (ASVS/MAS/CIS), no por
@@ -147,9 +151,10 @@ acuerdo numérico entre auditores.
 ### Estado de calibración
 
 - **Probadas en este repo:** `glm-5.3-flash` (arquitectos, implementadores; desde 2026-12-11 también
-  en rol auditor con `owasp-mobile-auditor`, pendiente de revalidar en ese rol), `qwen3.8-flash`
-  (`web-implementer`, más los asientos asignados el 2026-12-11: `mobile-implementer` y
-  `owasp-web-auditor`, **pendientes de revalidar en esos roles**).
+  en rol auditor con `owasp-mobile-auditor` y `owasp-web-auditor`, **pendiente de revalidar en ese
+  rol**), `qwen3.8-flash` (`web-implementer`, más el asiento asignado el 2026-12-11:
+  `mobile-implementer`, **pendiente de revalidar en ese rol**; `owasp-database-auditor` ya actuó como
+  especialista de BD en el ciclo 003 y produjo hallazgos propios verificables).
 - **Sin calibrar:** `glm-5.3` completo (único puesto: `owasp-backend-auditor`). Plan: asignarle un
   cambio pequeño con hallazgos conocidos de antemano y medir tasa de detección antes de fiarte de un
   informe vacío. **Un cero de un modelo no calibrado no es un PASS.**
