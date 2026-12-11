@@ -47,13 +47,17 @@ jobs:
       # así que este check detecta deriva de ESQUEMA (columnas/índices/FKs) pero NO la pérdida de
       # query filters — el aislamiento por tenant se verifica por tests (AuditLogIsolationTests,
       # TenancyModelMappingTests, TenantFilter*), no aquí.
-      - name: Gate de deriva de esquema (migraciones vs modelo)
+      - name: Instalar dotnet-ef (herramienta de CI)
         # dotnet-ef es una HERRAMIENTA DE CI (no dependencia del producto): 8.0.11 alineado con
         # EF Core 8.0.11 del proyecto. Sin manifest en el repo (backend/.config/dotnet-tools.json
         # no existe) y el runner no garantiza dotnet-ef preinstalado: instalación global aquí.
         run: |
           dotnet tool install --global dotnet-ef --version 8.0.11
-          dotnet ef migrations has-pending-model-changes --project Fixedfy.Infrastructure --context FixedfyDbContext --no-build
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: Gate de deriva de esquema (migraciones vs modelo)
+        # Paso separado: GITHUB_PATH solo afecta a pasos posteriores (el PATH del step de
+        # instalación aún no incluye ~/.dotnet/tools).
+        run: dotnet ef migrations has-pending-model-changes --project Fixedfy.Infrastructure --context FixedfyDbContext --no-build
       - name: Unit/integración sin contenedores
         run: dotnet test Fixedfy.sln -c Release --no-build --filter "Requires!=docker"
 
