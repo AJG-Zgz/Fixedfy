@@ -56,7 +56,7 @@ jobs:
         # ("Run dotnet tool restore..."), así que no se depende del PATH del runner.
         run: |
           dotnet tool install --tool-path "$RUNNER_TEMP/ef-tools" --version 8.0.11 dotnet-ef
-          "$RUNNER_TEMP/ef-tools/dotnet-ef" migrations has-pending-model-changes --project Fixedfy.Infrastructure --context FixedfyDbContext --no-build
+          "$RUNNER_TEMP/ef-tools/dotnet-ef" migrations has-pending-model-changes --project src/Fixedfy.Infrastructure --context FixedfyDbContext --no-build
       - name: Unit/integración sin contenedores
         run: dotnet test Fixedfy.sln -c Release --no-build --filter "Requires!=docker"
 
