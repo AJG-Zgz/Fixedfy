@@ -56,7 +56,7 @@ Cobertura por tests mapeada 1:1 con los 26 escenarios de los tres deltas (unit +
 
 **WARNING (considerar):**
 1. W1 — `422 LastActiveAdmin` inalcanzable por HTTP (IMP-03, aceptada y documentada en `security-triage.md`). Recomendación: ninguna acción en 003; revisar al definir caminos futuros (009) que la hagan alcanzable.
-2. W2 — La batería dual-BD (47/47) se ejecutó con contenedores reales en esta máquina (2026-12-11); la **confirmación en CI** sigue pendiente para todo el cambio. Recomendación: no archivar (T10) sin CI en verde.
+2. W2 — **CERRADA 2026-12-11 (PR #5, run `48794987352`)**: la batería dual-BD quedó confirmada en CI — job `backend integración (Postgres + SQL Server)` en verde con `Failed: 0, Passed: 47` (Infrastructure 10 + Api 37) sobre Postgres 16 + SQL Server 2022, idéntico a la ejecución local con contenedores. El job `backend (format · build · unit)` incluye ahora el gate de deriva de migraciones (`has-pending-model-changes`, «No changes…»). 7/7 jobs del pipeline en verde.
 3. W3 — El `schema.ts` web se regeneró vía fixture determinista (`fixtures/swagger.sample.json`); el swagger real incluye `/api/v1/organizations`, fuera del fixture intencionadamente. Recomendación: reconciliar drift contra `/swagger/v1/swagger.json` real en el flujo CI (registro aceptado en T7).
 
 **SUGGESTION:**

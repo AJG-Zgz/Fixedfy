@@ -88,13 +88,13 @@ Verificación independiente (coordinador, solo lectura) de los 8 ítems, con evi
 - **N-1 (INFO)** — `EfRefreshTokenStore.cs:30` instancia `new SystemDateTimeProvider()` en vez de recibir `IDateTimeProvider` por inyección. **Decisión: DEFERRED** — código preexistente de 002 fuera del delta de 003; higiene §4 para la siguiente pasada (004). Justificación: evitar regresión post-verificación por un cambio cosmético fuera de alcance. Responsable: orquestador/spec 004.
 - **N-2 (SUGERENCIA)** — `gcTime` corto en `query-client.ts` como refuerzo adicional; sin ventana explotable hoy (purga en ambos finales + keys por sessionId). Registrado en PENDING_DYNAMIC_TEST #5.
 
-**Observación operativa (CORREGIDA 2026-12-11)**: la re-auditoría afirmó que no existía pipeline CI — **incorrecto**: sí existe `.github/workflows/ci.yml` (el directorio está oculto y no fue inspeccionado), con job `backend-integration-dual-db` (Postgres 16 + SQL Server 2022, `dotnet test --filter "Requires=docker"`). En consecuencia: (a) el paso `dotnet ef migrations has-pending-model-changes` se materializa en el workflow (recomendación del database-auditor); (b) la confirmación de la batería dual-BD queda pendiente **del run del PR** — no se declara PASS hasta verlo verde; (c) lección de método: las auditorías de solo lectura deben inspeccionar rutas ocultas (`.github/**`).
+**Observación operativa (CORREGIDA 2026-12-11)**: la re-auditoría afirmó que no existía pipeline CI — **incorrecto**: sí existe `.github/workflows/ci.yml` (el directorio está oculto y no fue inspeccionado), con job `backend-integration-dual-db` (Postgres 16 + SQL Server 2022, `dotnet test --filter "Requires=docker"`). En consecuencia: (a) el paso `dotnet ef migrations has-pending-model-changes` se materializa en el workflow (recomendación del database-auditor); (b) la confirmación de la batería dual-BD **quedó cerrada el mismo día**: run `48794987352` del PR #5 en verde con 47/47 tests dual-BD (pipeline completo 7/7) — ver ítem 4 de `PENDING_DYNAMIC_TEST`; (c) lección de método: las auditorías de solo lectura deben inspeccionar rutas ocultas (`.github/**`).
 
 ## PENDING_DYNAMIC_TEST (nunca PASS)
 1. Efectividad real de rate-limits (concurrencia real, proxy, multi-instancia/Redis — F-03, incluye BK-01).
 2. DAST sobre `/api/v1/organizations`, `/api/v1/users*` y el gate (incl. manipulación de estado cliente).
 3. Prueba de desactivado→reactivado con refresh previo (tras AUD-02 fix, debe seguir 403).
-4. **CI dual-BD**: confirmación pendiente (47/47 ejecutado localmente 2026-12-11) — condición de archivo.
+4. ~~**CI dual-BD**: confirmación pendiente~~ → **CERRADA 2026-12-11**: PR #5, run `48794987352`, job `backend integración (Postgres + SQL Server)` en verde con `Failed: 0, Passed: 47` (Infrastructure 10 + Api 37) en Postgres 16 + SQL Server 2022; pipeline completo 7/7. Sigue abierto el resto (DAST, multi-instancia/Redis).
 5. Timing side-channels del login (CO-007), CSRF cookie, cabeceras CSP/HSTS de proxy, `gcTime` real del caché web.
 
 ### NOT_VERIFIABLE (nunca PASS)
