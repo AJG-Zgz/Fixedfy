@@ -47,7 +47,7 @@ public sealed class IdentitySchemaConstraintsTests
         var user = CreateUser();
         db.Users.Add(user);
         db.RefreshTokens.Add(RefreshToken.Create(
-            user.Id, user.TenantId!.Value, new string('a', 64), null, _clock.UtcNow.AddDays(7), _clock));
+            user.Id, Guid.NewGuid(), new string('a', 64), null, _clock.UtcNow.AddDays(7), _clock));
         await db.SaveChangesAsync();
 
         db.Users.Remove(user);
@@ -56,21 +56,19 @@ public sealed class IdentitySchemaConstraintsTests
     }
 
     /// <summary>
-    /// CO-006: el email es único GLOBAL — no puede repetirse aunque el <c>TenantId</c> sea
-    /// distinto o NULL (hueco que dejaba el índice compuesto).
+    /// CO-006: el email es único GLOBAL. Ola 2 (H4/D4): sin columna de tenant, la unicidad es
+    /// puramente global (el índice compuesto que dejaba huecos con TenantId NULL ya no existe).
     /// </summary>
-    [Theory]
-    [InlineData(false)] // TenantId distinto
-    [InlineData(true)]  // TenantId NULL
-    public async Task User_DuplicateEmailAcrossTenants_Rejected(bool nullTenant)
+    [Fact]
+    public async Task User_DuplicateEmail_IsRejectedGlobally()
     {
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
         await using var db = CreateContext(connection);
 
         var email = Email.Create("dup@fixedfy.test").Value;
-        db.Users.Add(CreateUser(email, Guid.NewGuid()));
-        db.Users.Add(CreateUser(email, nullTenant ? null : Guid.NewGuid()));
+        db.Users.Add(CreateUser(email));
+        db.Users.Add(CreateUser(email));
 
         await Assert.ThrowsAnyAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
@@ -92,7 +90,7 @@ public sealed class IdentitySchemaConstraintsTests
         {
             setup.Users.Add(user);
             setup.RefreshTokens.Add(RefreshToken.Create(
-                user.Id, user.TenantId!.Value, new string('a', 64), null, _clock.UtcNow.AddDays(7), _clock));
+                user.Id, Guid.NewGuid(), new string('a', 64), null, _clock.UtcNow.AddDays(7), _clock));
             await setup.SaveChangesAsync();
         }
 
@@ -113,12 +111,11 @@ public sealed class IdentitySchemaConstraintsTests
 
     // ---------- helpers ----------
 
-    private User CreateUser() => CreateUser(Email.Create("admin@fixedfy.test").Value, Guid.NewGuid());
+    private User CreateUser() => CreateUser(Email.Create("admin@fixedfy.test").Value);
 
-    private User CreateUser(Email email, Guid? tenantId) => User.Create(
+    private User CreateUser(Email email) => User.Create(
         email,
         PasswordHash.CreateFromHash("hash"),
-        tenantId,
         _clock).Value;
 
     private static FixedfyDbContext CreateContext(SqliteConnection connection)

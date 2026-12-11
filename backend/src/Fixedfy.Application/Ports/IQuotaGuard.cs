@@ -38,4 +38,13 @@ public interface IQuotaGuard
     /// <param name="tenantId">Organización del contexto autenticado.</param>
     /// <param name="bytes">Tamaño del adjunto en bytes.</param>
     bool AllowAddAttachment(Guid tenantId, long bytes);
+
+    /// <summary>
+    /// <see langword="true"/> si el tenant puede incorporar un usuario más (invitación, spec 003
+    /// §6: hook sin deuda de contrato; <c>Plan.MaxUsers</c> efectivo llega con 014). Con
+    /// <c>Billing:Enabled=false</c> siempre permite (NoOp). Semántica idéntica a
+    /// <see cref="AllowCreateTicket"/>: solo comprueba, no consume.
+    /// </summary>
+    /// <param name="tenantId">Organización del contexto autenticado (nunca un valor del cliente).</param>
+    bool AllowInviteUser(Guid tenantId);
 }

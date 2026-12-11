@@ -34,6 +34,7 @@ public sealed class RefreshCommandHandler(
     IRefreshTokenStore refreshTokens,
     IJwtTokenGenerator jwtTokenGenerator,
     IUserRepository users,
+    IMembershipResolver membershipResolver,
     IDateTimeProvider clock,
     IPublisher publisher,
     IOptions<AuthOptions> options) : IRequestHandler<RefreshCommand, Result<AuthTokens>>
@@ -86,6 +87,20 @@ public sealed class RefreshCommandHandler(
             return Result.Failure<AuthTokens>(AuthErrors.InvalidRefreshToken);
         }
 
+        // Spec 003 (design §3.4): el refresh REVALIDA la membership en cada uso (ruta de plataforma
+        // H1): una membership desactivada/eliminada corta la renovación con 403 NoActiveMembership,
+        // incluso con el token aún válido (US-4/US-5: la desactivación surte efecto inmediato).
+        // NUNCA hay fallback a User.TenantId (F-02). El tenant de la nueva cadena (token hijo,
+        // access token y evento) sale de la membership resuelta (H7); el tenant del token padre se
+        // conserva solo como dato del token en el evento TokenReused.
+        var membership = await membershipResolver.ResolveAsync(current.UserId, cancellationToken);
+        if (membership is null || membership.OrganizationId == Guid.Empty)
+        {
+            return Result.Failure<AuthTokens>(AuthErrors.NoActiveMembership);
+        }
+
+        var tenantId = membership.OrganizationId;
+
         current.Revoke("Rotated", clock);
 
         // CO-004 (triage 8.2) — rotación ATÓMICA (change `identity-refresh-atomic-rotation`,
@@ -105,7 +120,7 @@ public sealed class RefreshCommandHandler(
         var newSecret = RefreshTokenSecret.Create();
         var next = RefreshToken.Create(
             current.UserId,
-            current.TenantId,
+            tenantId,
             RefreshTokenSecret.Hash(newSecret),
             previousTokenHash: current.TokenHash,
             expiresAt: now.AddDays(_options.RefreshTokenDays),
@@ -119,19 +134,22 @@ public sealed class RefreshCommandHandler(
             return Result.Failure<AuthTokens>(AuthErrors.TokenReused);
         }
 
-        var accessToken = jwtTokenGenerator.GenerateAccessToken(current.UserId, current.TenantId, now);
+        // H8: slug resuelto de la membership revalidada en BD en la emisión (sin lookup por petición).
+        var accessToken = jwtTokenGenerator.GenerateAccessToken(
+            current.UserId, tenantId, membership.OrganizationSlug, now);
 
         await publisher.Publish(
-            new TokenRefreshed(current.UserId, current.TenantId, request.IpAddress ?? "unknown", now),
+            new TokenRefreshed(current.UserId, tenantId, request.IpAddress ?? "unknown", now),
             cancellationToken);
 
         return Result.Success(new AuthTokens(
             current.UserId,
-            current.TenantId,
+            tenantId,
             accessToken.Token,
             accessToken.ExpiresAt,
             newSecret,
-            next.ExpiresAt));
+            next.ExpiresAt,
+            membership.PasswordChangeRequired));
     }
 
     /// <summary>

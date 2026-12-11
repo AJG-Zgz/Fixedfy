@@ -21,6 +21,22 @@ public sealed class AuthTextsResourceParityTests
         "ValidationError",
         "InvalidRefreshToken",
         "RateLimiterUnavailable",
+        // Spec 003: códigos de tenancy (mapping TenancyProblemWriter + gate H6).
+        "PasswordChangeRequired",
+        "InvalidSlug",
+        "SlugTaken",
+        "WeakPassword",
+        "EmailNotAvailable",
+        "Forbidden",
+        "SelfManagement",
+        "LastActiveAdmin",
+        "UserNotFound",
+        "OrganizationNotFound",
+        "InvalidTransition",
+        "PasswordChangeNotRequired",
+        "ProvisionRateLimited",
+        "InvalidRole",
+        "InvalidName",
     ];
 
     private static readonly string[] ResourceFiles =

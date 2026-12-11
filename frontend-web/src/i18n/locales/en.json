@@ -2,6 +2,10 @@
   "app": {
     "title": "Fixedfy"
   },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home"
+  },
   "common": {
     "error": {
       "generic": "Something went wrong. Please try again."
@@ -14,6 +18,15 @@
       "healthy": "Operational",
       "degraded": "Degraded service"
     }
+  },
+  "passwordPolicy": {
+    "hint": "At least 8 characters with an uppercase, lowercase, digit and symbol.",
+    "tooShort": "The password must be at least 8 characters.",
+    "tooLong": "The password cannot exceed 128 characters.",
+    "uppercase": "Missing at least one uppercase letter.",
+    "lowercase": "Missing at least one lowercase letter.",
+    "digit": "Missing at least one digit.",
+    "symbol": "Missing at least one symbol."
   },
   "auth": {
     "title": "Sign in",
@@ -38,6 +51,98 @@
       "TokenReused": "Your session was closed for security. Please sign in again.",
       "NoActiveMembership": "Your user has no active organization. Contact your administrator.",
       "ValidationFailed": "Check the form fields and try again.",
+      "NetworkError": "Could not reach the server. Check your connection.",
+      "Unknown": "The operation could not be completed. Please try again."
+    }
+  },
+  "changePassword": {
+    "title": "Password change required",
+    "subtitle": "For security you must set your own password before continuing.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "submit": "Save password",
+    "submitting": "Saving password…",
+    "retryInSeconds": "You can retry the change in {{seconds}} s.",
+    "validation": {
+      "currentRequired": "Enter your current password.",
+      "newRequired": "Enter the new password."
+    },
+    "errors": {
+      "InvalidCredentials": "The current password is incorrect.",
+      "WeakPassword": "The new password does not meet the security policy.",
+      "ValidationFailed": "Check the form fields and try again.",
+      "NoActiveMembership": "You have no active organization. Contact your administrator.",
+      "PasswordChangeNotRequired": "There is no pending password change.",
+      "RateLimitExceeded": "Too many attempts. Wait before retrying the password change.",
+      "NetworkError": "Could not reach the server. Check your connection.",
+      "Unknown": "The password could not be changed. Please try again."
+    }
+  },
+  "users": {
+    "title": "Users",
+    "subtitle": "Manage the people, roles and statuses in your organization.",
+    "email": "Email address",
+    "initialPassword": "Initial password",
+    "invite": "Invite user",
+    "inviting": "Inviting…",
+    "inviteTitle": "Invite a user",
+    "inviteSuccess": "User invited successfully.",
+    "rolePlaceholder": "Select a role",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "deactivateConfirm": "Are you sure you want to deactivate this user? Access is revoked immediately.",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "applyRole": "Apply role",
+    "empty": "There are no users in your organization yet.",
+    "unknownDate": "Unknown date",
+    "notApplicable": "Pending",
+    "accessDenied": "You are not allowed to view the organization users.",
+    "paginationSummary": "Page {{page}} of {{pageCount}} · {{total}} user(s) in total",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageSize": "Page size",
+    "retryInSeconds": "You can try again in {{seconds}} s.",
+    "manageActivated": "User activated.",
+    "manageDeactivated": "User deactivated.",
+    "manageRoleChanged": "Role updated.",
+    "role": {
+      "label": "Role",
+      "TenantAdmin": "Administrator",
+      "Agent": "Agent",
+      "Reporter": "Reporter",
+      "unknown": "Unknown role"
+    },
+    "status": {
+      "invited": "Invited",
+      "active": "Active",
+      "deactivated": "Deactivated",
+      "unknown": "Unknown status"
+    },
+    "columns": {
+      "email": "Email address",
+      "role": "Role",
+      "status": "Status",
+      "createdAt": "Created",
+      "activatedAt": "Activated",
+      "actions": "Actions"
+    },
+    "validation": {
+      "emailInvalid": "Enter a valid email address.",
+      "roleRequired": "Select a valid role.",
+      "passwordRequired": "Enter an initial password."
+    },
+    "errors": {
+      "Forbidden": "You are not allowed to perform this action.",
+      "EmailNotAvailable": "That email address is not available.",
+      "SelfManagement": "You cannot manage your own user.",
+      "LastActiveAdmin": "You cannot leave the organization without an active administrator.",
+      "UserNotFound": "The user no longer exists or was updated.",
+      "InvalidTransition": "That status change is not valid.",
+      "InvalidRole": "The selected role is not valid.",
+      "WeakPassword": "The initial password does not meet the security policy.",
+      "ValidationFailed": "Check the form fields and try again.",
+      "NoActiveMembership": "Your user no longer has an active organization.",
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The operation could not be completed. Please try again."
     }

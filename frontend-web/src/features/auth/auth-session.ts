@@ -9,6 +9,8 @@ export interface AuthSessionBridge {
   getAccessToken(): string | null;
   refresh(): Promise<string | null>;
   onSessionExpired(): void;
+  /** El middleware detectó un `403 PasswordChangeRequired` (gate H6/US-6). */
+  onPasswordChangeRequired(): void;
 }
 
 let currentBridge: AuthSessionBridge | null = null;

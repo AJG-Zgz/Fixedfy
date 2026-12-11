@@ -2,6 +2,10 @@
   "app": {
     "title": "Fixedfy"
   },
+  "nav": {
+    "label": "Navegación principal",
+    "home": "Inicio"
+  },
   "common": {
     "error": {
       "generic": "Algo salió inesperado. Inténtalo de nuevo."
@@ -14,6 +18,15 @@
       "healthy": "Operativo",
       "degraded": "Servicio degradado"
     }
+  },
+  "passwordPolicy": {
+    "hint": "Mínimo 8 caracteres con mayúscula, minúscula, dígito y símbolo.",
+    "tooShort": "La contraseña debe tener al menos 8 caracteres.",
+    "tooLong": "La contraseña no puede superar los 128 caracteres.",
+    "uppercase": "Falta al menos una letra mayúscula.",
+    "lowercase": "Falta al menos una letra minúscula.",
+    "digit": "Falta al menos un dígito.",
+    "symbol": "Falta al menos un símbolo."
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -38,6 +51,98 @@
       "TokenReused": "Tu sesión se ha cerrado por seguridad. Inicia sesión de nuevo.",
       "NoActiveMembership": "Tu usuario no tiene ninguna organización activa. Contacta con el administrador.",
       "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+      "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
+    }
+  },
+  "changePassword": {
+    "title": "Cambio de contraseña obligatorio",
+    "subtitle": "Por seguridad debes establecer tu propia contraseña antes de continuar.",
+    "currentPassword": "Contraseña actual",
+    "newPassword": "Contraseña nueva",
+    "submit": "Guardar contraseña",
+    "submitting": "Guardando contraseña…",
+    "retryInSeconds": "Podrás reintentar el cambio en {{seconds}} s.",
+    "validation": {
+      "currentRequired": "Introduce tu contraseña actual.",
+      "newRequired": "Introduce la nueva contraseña."
+    },
+    "errors": {
+      "InvalidCredentials": "La contraseña actual no es correcta.",
+      "WeakPassword": "La nueva contraseña no cumple la política de seguridad.",
+      "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "NoActiveMembership": "No tienes ninguna organización activa. Contacta con el administrador.",
+      "PasswordChangeNotRequired": "No hay ningún cambio de contraseña pendiente.",
+      "RateLimitExceeded": "Demasiados intentos. Espera antes de reintentar el cambio de contraseña.",
+      "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+      "Unknown": "No se pudo cambiar la contraseña. Inténtalo de nuevo."
+    }
+  },
+  "users": {
+    "title": "Usuarios",
+    "subtitle": "Gestiona las personas, roles y estados de tu organización.",
+    "email": "Correo electrónico",
+    "initialPassword": "Contraseña inicial",
+    "invite": "Invitar usuario",
+    "inviting": "Invitando…",
+    "inviteTitle": "Invitar a un usuario",
+    "inviteSuccess": "Usuario invitado correctamente.",
+    "rolePlaceholder": "Selecciona un rol",
+    "activate": "Activar",
+    "deactivate": "Desactivar",
+    "deactivateConfirm": "¿Seguro que quieres desactivar a este usuario? Perderá el acceso de inmediato.",
+    "confirm": "Confirmar",
+    "cancel": "Cancelar",
+    "applyRole": "Aplicar rol",
+    "empty": "Todavía no hay usuarios en tu organización.",
+    "unknownDate": "Fecha desconocida",
+    "notApplicable": "Pendiente",
+    "accessDenied": "No tienes permiso para ver los usuarios de la organización.",
+    "paginationSummary": "Página {{page}} de {{pageCount}} · {{total}} usuario(s) en total",
+    "previousPage": "Página anterior",
+    "nextPage": "Página siguiente",
+    "pageSize": "Tamaño de página",
+    "retryInSeconds": "Podrás reintentar en {{seconds}} s.",
+    "manageActivated": "Usuario activado.",
+    "manageDeactivated": "Usuario desactivado.",
+    "manageRoleChanged": "Rol actualizado.",
+    "role": {
+      "label": "Rol",
+      "TenantAdmin": "Administrador",
+      "Agent": "Agente",
+      "Reporter": "Reportero",
+      "unknown": "Rol desconocido"
+    },
+    "status": {
+      "invited": "Invitado",
+      "active": "Activo",
+      "deactivated": "Desactivado",
+      "unknown": "Estado desconocido"
+    },
+    "columns": {
+      "email": "Correo electrónico",
+      "role": "Rol",
+      "status": "Estado",
+      "createdAt": "Alta",
+      "activatedAt": "Activación",
+      "actions": "Acciones"
+    },
+    "validation": {
+      "emailInvalid": "Introduce un correo electrónico válido.",
+      "roleRequired": "Selecciona un rol válido.",
+      "passwordRequired": "Introduce una contraseña inicial."
+    },
+    "errors": {
+      "Forbidden": "No tienes permiso para realizar esta acción.",
+      "EmailNotAvailable": "Ese correo electrónico no está disponible.",
+      "SelfManagement": "No puedes gestionar tu propio usuario.",
+      "LastActiveAdmin": "No puedes dejar la organización sin un administrador activo.",
+      "UserNotFound": "El usuario ya no existe o fue actualizado.",
+      "InvalidTransition": "Ese cambio de estado no es válido.",
+      "InvalidRole": "El rol seleccionado no es válido.",
+      "WeakPassword": "La contraseña inicial no cumple la política de seguridad.",
+      "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "NoActiveMembership": "Tu usuario ya no tiene una organización activa.",
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
       "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
     }

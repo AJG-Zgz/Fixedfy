@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, GET /health/live, GET /health/ready) con JSON kebab-case del delta api-foundation. Sirve para fijar y verificar el pipeline de generaciÃ³n del api-client mientras el backend estÃ¡ en construcciÃ³n; CI (tarea 9.x) generarÃ¡ contra /swagger/v1/swagger.json real.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth) y specs/003 (tenancy: users + me/change-password) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api (T1–T6). Sirve para fijar y verificar el pipeline de generación del api-client de forma determinista; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
     "version": "v1"
   },
   "servers": [
@@ -17,7 +17,7 @@
         "summary": "Endpoint informativo de servicio (sin auth)",
         "responses": {
           "200": {
-            "description": "InformaciÃ³n del servicio en JSON kebab-case",
+            "description": "Información del servicio en JSON kebab-case",
             "content": {
               "application/json": {
                 "schema": {
@@ -32,7 +32,7 @@
     "/health/live": {
       "get": {
         "operationId": "getHealthLive",
-        "summary": "Liveness sin dependencias (probes anÃ³nimos)",
+        "summary": "Liveness sin dependencias (probes anónimos)",
         "responses": {
           "200": {
             "description": "Proceso vivo",
@@ -243,6 +243,373 @@
           }
         }
       }
+    },
+    "/api/v1/users": {
+      "get": {
+        "operationId": "listUsers",
+        "summary": "Lista los usuarios de la organizacion del token (permiso User:List)",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Pagina 1-based (default 1); <1 o no numerico => 400 ValidationFailed",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Items por pagina (default 20); techo 100 con clamp (F-06); <1 o no numerico => 400",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filtro por estado de membership (contrato en minusculas)",
+            "schema": {
+              "type": "string",
+              "enum": ["invited", "active", "deactivated"]
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "description": "Filtro por rol de membership (VO sensible a mayusculas)",
+            "schema": {
+              "type": "string",
+              "enum": ["TenantAdmin", "Agent", "Reporter"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagina del directorio; el total sin paginar viaja en X-Total-Count",
+            "headers": {
+              "X-Total-Count": {
+                "description": "Numero total de usuarios que cumplen los filtros",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserListItemResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginacion o filtros invalidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso User:List, sin membership activa o gate de contrasena pendiente (PasswordChangeRequired)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "inviteUser",
+        "summary": "Invita un usuario con rol y contrasena temporal (permiso User:Invite)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Membership Invited con password-change-required=true; Location /api/v1/users/{id}",
+            "headers": {
+              "Location": {
+                "description": "URI del usuario invitado",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteUserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validacion o politica de contrasena (WeakPassword/InvalidRole)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso User:Invite o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email no disponible (EmailNotAvailable; generico, no revela otras organizaciones, F-01)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}": {
+      "patch": {
+        "operationId": "manageUser",
+        "summary": "Activa/desactiva y/o cambia el rol de un usuario (permiso User:Manage); al menos un campo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del usuario (id de otra organizacion => 404 sin filtrar existencias)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManageUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Usuario actualizado (combinacion rol+estado aplicada atomicamente, H11)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageUserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo vacio o campos invalidos (ValidationFailed/InvalidRole)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso User:Manage o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario inexistente o de otra organizacion (UserNotFound; no filtra existencias)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflictos de estado (SelfManagement sobre si mismo, InvalidTransition)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dejaria la organizacion sin TenantAdmin activo (LastActiveAdmin)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/change-password": {
+      "post": {
+        "operationId": "changeOwnPassword",
+        "summary": "Primer cambio de contraseña obligatorio (US-6); exento del gate, identidad solo del access token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeOwnPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Contrasena cambiada: gate liberado, membership Invited pasa a Active y se revocan los demas refresh tokens"
+          },
+          "400": {
+            "description": "Validacion o politica de contrasena nueva (WeakPassword)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Contrasena actual incorrecta (InvalidCredentials) o access token ausente/invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin membership activa (NoActiveMembership)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cambio de contrasena no requerido (PasswordChangeNotRequired)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (5/min por usuario y por IP, F-07; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -317,7 +684,7 @@
       },
       "AuthResponse": {
         "type": "object",
-        "required": ["access-token", "expires-in"],
+        "required": ["access-token", "expires-in", "password-change-required"],
         "properties": {
           "access-token": {
             "type": "string"
@@ -325,6 +692,136 @@
           "expires-in": {
             "type": "integer",
             "description": "Vida del access token en segundos"
+          },
+          "password-change-required": {
+            "type": "boolean",
+            "description": "US-6 (spec 003): mientras sea true, todo endpoint autenticado salvo me/change-password y auth/refresh|logout responde 403 PasswordChangeRequired"
+          }
+        }
+      },
+      "UserListItemResponse": {
+        "type": "object",
+        "required": ["id", "email", "role", "status", "created-at"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email visible SOLO al Admin de la propia organizacion (PII: nunca en logs)"
+          },
+          "role": {
+            "type": "string",
+            "description": "Rol de la membership: TenantAdmin | Agent | Reporter"
+          },
+          "status": {
+            "type": "string",
+            "description": "Estado de la membership en minusculas del contrato: invited | active | deactivated"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "activated-at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "InviteUserRequest": {
+        "type": "object",
+        "description": "Nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "initial-password": {
+            "type": "string",
+            "format": "password",
+            "nullable": true
+          }
+        }
+      },
+      "InviteUserResponse": {
+        "type": "object",
+        "required": ["id", "email", "role", "status", "password-change-required"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "Siempre 'invited' (minusculas del contrato)"
+          },
+          "password-change-required": {
+            "type": "boolean",
+            "description": "Siempre true tras la invitacion (D2)"
+          }
+        }
+      },
+      "ManageUserRequest": {
+        "type": "object",
+        "description": "Cuerpo PARCIAL: exige al menos un campo (400 si viene vacio, H11)",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "'active' | 'deactivated' (minusculas del contrato)",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "description": "TenantAdmin | Agent | Reporter (VO sensible a mayusculas)",
+            "nullable": true
+          }
+        }
+      },
+      "ManageUserResponse": {
+        "type": "object",
+        "required": ["id", "role", "status", "password-change-required"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "password-change-required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChangeOwnPasswordRequest": {
+        "type": "object",
+        "description": "La identidad sale SOLO del access token (sub); el cuerpo nunca la lleva",
+        "properties": {
+          "current-password": {
+            "type": "string",
+            "format": "password",
+            "nullable": true
+          },
+          "new-password": {
+            "type": "string",
+            "format": "password",
+            "nullable": true
           }
         }
       },
@@ -349,7 +846,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Codigo estable del contrato (p. ej. InvalidCredentials)"
+            "description": "Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired)"
           },
           "retry-after-seconds": {
             "type": "integer",

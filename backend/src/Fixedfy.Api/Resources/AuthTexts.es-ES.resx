@@ -93,4 +93,50 @@
   <data name="RateLimiterUnavailable" xml:space="preserve">
     <value>Autenticación no disponible temporalmente</value>
   </data>
+  <!-- Spec 003: códigos de tenancy (sin PII, rutas ni la palabra reservada del analizador). -->
+  <data name="PasswordChangeRequired" xml:space="preserve">
+    <value>Completa el primer cambio de credenciales de tu cuenta antes de continuar</value>
+  </data>
+  <data name="InvalidSlug" xml:space="preserve">
+    <value>El identificador de la organización no es válido</value>
+  </data>
+  <data name="SlugTaken" xml:space="preserve">
+    <value>Ese identificador de organización ya está en uso</value>
+  </data>
+  <data name="WeakPassword" xml:space="preserve">
+    <value>La nueva credencial no cumple los requisitos de fuerza (longitud, mayúsculas, minúsculas, dígito y símbolo)</value>
+  </data>
+  <data name="EmailNotAvailable" xml:space="preserve">
+    <value>Esta dirección de correo no puede usarse</value>
+  </data>
+  <data name="Forbidden" xml:space="preserve">
+    <value>No tienes permiso para realizar esta operación</value>
+  </data>
+  <data name="SelfManagement" xml:space="preserve">
+    <value>No puedes gestionar tu propia cuenta de usuario</value>
+  </data>
+  <data name="LastActiveAdmin" xml:space="preserve">
+    <value>La organización debe conservar al menos un administrador activo</value>
+  </data>
+  <data name="UserNotFound" xml:space="preserve">
+    <value>El usuario solicitado no existe</value>
+  </data>
+  <data name="OrganizationNotFound" xml:space="preserve">
+    <value>La organización no existe</value>
+  </data>
+  <data name="InvalidTransition" xml:space="preserve">
+    <value>El cambio de estado de la membresía solicitado no está permitido</value>
+  </data>
+  <data name="PasswordChangeNotRequired" xml:space="preserve">
+    <value>Esta cuenta no requiere un primer cambio de credenciales</value>
+  </data>
+  <data name="ProvisionRateLimited" xml:space="preserve">
+    <value>Demasiados intentos de creación de organizaciones. Inténtalo más tarde</value>
+  </data>
+  <data name="InvalidRole" xml:space="preserve">
+    <value>El rol solicitado no es válido</value>
+  </data>
+  <data name="InvalidName" xml:space="preserve">
+    <value>El nombre de la organización no es válido</value>
+  </data>
 </root>

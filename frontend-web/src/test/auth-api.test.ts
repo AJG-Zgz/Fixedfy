@@ -40,7 +40,12 @@ describe('auth-api (tarea 5.1)', () => {
 
     const tokens = await api.login({ email: 'admin@fixedfy.test', password: 'Admin123!' });
 
-    expect(tokens).toEqual({ accessToken: 'jwt-1', expiresIn: 900 });
+    expect(tokens).toEqual({
+      accessToken: 'jwt-1',
+      expiresIn: 900,
+      // 003 §5: campo aditivo; ausente (proxy antiguo) ⇒ gate cerrado por defecto.
+      passwordChangeRequired: false,
+    });
     const request = fetchMock.mock.calls[0]?.[0];
     expect(request?.url).toBe('http://api.test/api/v1/auth/login');
     expect(request?.method).toBe('POST');
@@ -57,7 +62,11 @@ describe('auth-api (tarea 5.1)', () => {
       Promise.resolve(jsonResponse(200, { 'access-token': 'jwt-2', 'expires-in': 900 })),
     );
 
-    await expect(api.refresh()).resolves.toEqual({ accessToken: 'jwt-2', expiresIn: 900 });
+    await expect(api.refresh()).resolves.toEqual({
+      accessToken: 'jwt-2',
+      expiresIn: 900,
+      passwordChangeRequired: false,
+    });
 
     const request = fetchMock.mock.calls[0]?.[0];
     expect(request?.url).toBe('http://api.test/api/v1/auth/refresh');
@@ -171,6 +180,70 @@ describe('auth-api (tarea 5.1)', () => {
     );
 
     const error: unknown = await api.logout().catch((cause: unknown) => cause);
+
+    expect(error).toMatchObject({ code: 'InvalidCredentials', status: 401 });
+  });
+
+  // --- spec 003 (T7): password-change-required y cambio de contraseña propio ---
+
+  it('login propaga password-change-required=true del kebab-case', async () => {
+    const { api } = createApiWith(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          'access-token': 'jwt-1',
+          'expires-in': 900,
+          'password-change-required': true,
+        }),
+      ),
+    );
+
+    const tokens = await api.login({ email: 'invited@acme.test', password: 'Temporal9$' });
+    expect(tokens.passwordChangeRequired).toBe(true);
+  });
+
+  it('changeOwnPassword envía current-password/new-password y acepta 204', async () => {
+    const { api, fetchMock } = createApiWith(() =>
+      Promise.resolve(new Response(null, { status: 204 })),
+    );
+
+    await expect(api.changeOwnPassword('Temporal9$', 'NuevaClave!2')).resolves.toBeUndefined();
+
+    const request = fetchMock.mock.calls[0]?.[0];
+    expect(request?.url).toBe('http://api.test/api/v1/me/change-password');
+    expect(request?.method).toBe('POST');
+    expect(request?.credentials).toBe('include');
+    await expect(request?.clone().json()).resolves.toEqual({
+      'current-password': 'Temporal9$',
+      'new-password': 'NuevaClave!2',
+    });
+  });
+
+  it('changeOwnPassword mapea el 429 con Retry-After a AuthApiError', async () => {
+    const { api } = createApiWith(() =>
+      Promise.resolve(
+        problemResponse(429, { code: 'RateLimitExceeded' }, { 'Retry-After': '60' }),
+      ),
+    );
+
+    const error: unknown = await api
+      .changeOwnPassword('Temporal9$', 'NuevaClave!2')
+      .catch((cause: unknown) => cause);
+
+    expect(error).toMatchObject({
+      code: 'RateLimitExceeded',
+      status: 429,
+      retryAfterSeconds: 60,
+    });
+  });
+
+  it('changeOwnPassword un 401 InvalidCredentials se normaliza (contraseña actual errónea)', async () => {
+    const { api } = createApiWith(() =>
+      Promise.resolve(problemResponse(401, { code: 'InvalidCredentials' })),
+    );
+
+    const error: unknown = await api
+      .changeOwnPassword('mala', 'NuevaClave!2')
+      .catch((cause: unknown) => cause);
 
     expect(error).toMatchObject({ code: 'InvalidCredentials', status: 401 });
   });

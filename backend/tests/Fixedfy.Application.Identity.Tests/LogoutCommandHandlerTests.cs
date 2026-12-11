@@ -23,7 +23,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_RevokesToken()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         var secret = RefreshTokenSecret.Create();
         var token = TestUsers.CreateToken(user, secret, _tenantId, _clock);
@@ -39,7 +39,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_AllDevices_RevokesAll()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         await store.AddAsync(TestUsers.CreateToken(user, RefreshTokenSecret.Create(), _tenantId, _clock));
         await store.AddAsync(TestUsers.CreateToken(user, RefreshTokenSecret.Create(), _tenantId, _clock));
@@ -73,7 +73,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_Individual_ConcurrencyLost_TokenAlreadyRevoked_ReturnsSuccessWithoutEvent()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var secret = RefreshTokenSecret.Create();
         var token = TestUsers.CreateToken(user, secret, _tenantId, _clock);
         var store = new InMemoryRefreshTokenStore
@@ -102,7 +102,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_Individual_ConcurrencyLost_TokenStillActiveAtReread_RetriesAndSucceeds()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var secret = RefreshTokenSecret.Create();
         var token = TestUsers.CreateToken(user, secret, _tenantId, _clock);
         var store = new InMemoryRefreshTokenStore
@@ -130,7 +130,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_Individual_ConcurrencyPersistent_TokenStillActive_Rethrows()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var secret = RefreshTokenSecret.Create();
         var token = TestUsers.CreateToken(user, secret, _tenantId, _clock);
         var store = new InMemoryRefreshTokenStore
@@ -155,7 +155,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_AllDevices_ConcurrencyLost_RetriesFreshRevokeAll_Succeeds()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore
         {
             SaveChangesFailure = Concurrency(),
@@ -181,7 +181,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_AllDevices_ConcurrencyPersistent_Rethrows()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore
         {
             SaveChangesFailure = Concurrency(), // persistente: agota los 2 reintentos
@@ -208,7 +208,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_AllDevices_ChildInsertedAfterLastSave_IsDetectedAndRevokedOnReread()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         var insertions = 0;
         store.PostSaveWinnerAction = () =>
@@ -239,7 +239,7 @@ public class LogoutCommandHandlerTests
     [Fact]
     public async Task Logout_AllDevices_ActiveTokensPersistAfterAttemptLimit_Rethrows()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         // Cada guardado exitoso del logout-all va seguido de un INSERT tardío del ganador.
         store.PostSaveWinnerAction = () => store.Tokens.Add(

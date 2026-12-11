@@ -10,6 +10,7 @@ vi.mock('../features/auth/api/auth-api', () => ({
     login: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
+    changeOwnPassword: vi.fn(),
   },
 }));
 
@@ -31,11 +32,19 @@ function submit(): void {
 describe('LoginForm (tarea 5.3)', () => {
   beforeEach(() => {
     loginMock.mockReset();
-    useAuthStore.setState({ accessToken: null, status: 'anonymous' });
+    useAuthStore.setState({
+      accessToken: null,
+      status: 'anonymous',
+      passwordChangeRequired: false,
+    });
   });
 
   it('un submit válido llama a login y avisa del éxito', async () => {
-    loginMock.mockResolvedValue({ accessToken: 'jwt', expiresIn: 900 });
+    loginMock.mockResolvedValue({
+      accessToken: 'jwt',
+      expiresIn: 900,
+      passwordChangeRequired: false,
+    });
     const onSuccess = vi.fn();
     render(<LoginForm onSuccess={onSuccess} />);
 
@@ -70,7 +79,7 @@ describe('LoginForm (tarea 5.3)', () => {
     expect(pending).toBeDisabled();
 
     act(() => {
-      resolveLogin?.({ accessToken: 'jwt', expiresIn: 900 });
+      resolveLogin?.({ accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false });
     });
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled();

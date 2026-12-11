@@ -12,10 +12,11 @@ namespace Fixedfy.Infrastructure.Persistence;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Spec 001, decisión P1: SIN entidades, tablas ni migraciones de negocio en esta fase; las
-/// <c>IEntityTypeConfiguration</c> legítimas llegarán con su spec. No es sellado a propósito para
-/// que los tests de convención (tarea 3.3) registren entidades sintéticas antes de ejecutar esta
-/// implementación; en producción se resuelve siempre como <see cref="FixedfyDbContext"/>.
+/// Spec 001, decisión P1: las entidades llegan con su spec. Desde spec 003 (T2/DB-01) existen las
+/// <c>IEntityTypeConfiguration</c> de negocio (Organizations/Memberships junto a las de Identity
+/// de 002), registradas por ensamblado; los tests de convención siguen pudiendo registrar
+/// entidades sintéticas en contextos derivados; en producción se resuelve siempre como
+/// <see cref="FixedfyDbContext"/>.
 /// </para>
 /// <para>
 /// El filtro de tenant se construye enraizado en <see cref="CurrentTenantId"/> —propiedad del
@@ -46,6 +47,18 @@ public class FixedfyDbContext(
     /// <summary>Auditoría de eventos de autenticación (spec 002).</summary>
     public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
 
+    /// <summary>
+    /// Raíz del agregado de tenancy (spec 003). NO está sujeta al filtro global de tenant: es la
+    /// entidad tenant (lookup por slug/id); el aislamiento vive en <see cref="Memberships"/>.
+    /// </summary>
+    public DbSet<Organization> Organizations => Set<Organization>();
+
+    /// <summary>
+    /// Membership del usuario en la organización (spec 003): el tenant activo y el rol. Sujeta al
+    /// filtro global por <see cref="FixedfyDbContext.CurrentTenantId"/> vía la convención.
+    /// </summary>
+    public DbSet<Membership> Memberships => Set<Membership>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -62,5 +75,29 @@ public class FixedfyDbContext(
         // access enraizados en el contexto. Un filtro sobre ITenantContext congelaría en el
         // modelo cacheado el tenant de la primera petición (fuga de aislamiento).
         TenantModelConvention.Apply(modelBuilder, this);
+
+        // AUD-05/DB-02 (spec 003, triage AUD-01): AuditLogs entra en el contrato de aislamiento
+        // por tenant. La entidad usa `TenantId` (nullable: hay eventos de auditoría sin
+        // organización resuelta, p. ej. intentos de login previos a derivar el tenant) y por
+        // tanto NO activa la convención (que se dispara por la propiedad `OrganizationId`):
+        // sin este filtro explícito, cualquier lector futuro (Reporting, endpoints admin)
+        // leería cross-tenant sin protección de modelo. La escritura actual (EfAuditLogger,
+        // spec 002) no cambia: los registros siguen llevando el tenant correcto.
+        //
+        // El filtro replica EXACTAMENTE el contrato de la convención para columnas nullable
+        // (CR-P1, ver TenantModelConvention.BuildTenantFilter): guarda `IS NOT NULL` + igualdad
+        // con el tenant activo. La guarda NO es opcional: sin ella, con contexto sin tenant
+        // resuelto, EF expande la igualdad nullificada a `(col = @p) OR (col IS NULL AND @p IS
+        // NULL)` y el SQL resultante sería `WHERE TenantId IS NULL` — el camino sin tenant
+        // devolvería TODAS las filas huérfanas. Con la guarda, una fila `TenantId IS NULL` no
+        // pertenece a ninguna organización y jamás es visible (mismo contrato de huérfanos).
+        //
+        // El filtro está enraizado en `this` (CurrentTenantId), NO en el servicio ITenantContext
+        // capturado: EF cachea el modelo por tipo de contexto y solo reevalúa por INSTANCIA los
+        // member access enraizados en el contexto; un filtro sobre el servicio congelaría en el
+        // modelo cacheado el tenant de la primera petición (fuga de aislamiento entre
+        // solicitudes). Es el mismo patrón probado de TenantModelConvention (AGENTS.md §3/§15).
+        modelBuilder.Entity<AuditLogRecord>()
+            .HasQueryFilter(log => log.TenantId != null && log.TenantId == CurrentTenantId);
     }
 }

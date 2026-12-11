@@ -1,14 +1,38 @@
-import { Outlet } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAuthStore } from '../features/auth/auth-store';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
-/** Layout raíz del shell: cabecera con título + selector de idioma y <Outlet/>. */
+/**
+ * Layout raíz del shell: cabecera con título + navegación + selector de idioma y
+ * <Outlet/>.
+ *
+ * La entrada «Usuarios» se muestra con sesión autenticada. La autoridad del
+ * permiso `User:List` es el backend (resuelve la membership en BD por petición,
+ * D5); el JWT no expone el rol, así que la UI no puede observarlo: si el usuario
+ * no tiene permiso, `/users` recibe `403` y muestra el panel «sin permiso»
+ * (decisión documentada en UsersPage). Ocultar el enlace sería cosmético, nunca
+ * control de autorización (baseline: los controles visuales no autorizan).
+ */
 export function AppLayout() {
   const { t } = useTranslation();
+  const status = useAuthStore((state) => state.status);
+  const authenticated = status === 'authenticated';
+
   return (
     <div className="app-shell">
       <header className="app-header">
         <h1>{t('app.title')}</h1>
+        {authenticated && (
+          <nav className="app-nav" aria-label={t('nav.label')}>
+            <NavLink to="/" end className="app-nav__link">
+              {t('nav.home')}
+            </NavLink>
+            <NavLink to="/users" className="app-nav__link">
+              {t('users.title')}
+            </NavLink>
+          </nav>
+        )}
         <LanguageSwitcher />
       </header>
       <main className="app-main">

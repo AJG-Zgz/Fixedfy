@@ -63,7 +63,10 @@ public static class HealthSetup
                 [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
                 [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
             },
-        });
+        })
+        // C-01 (spec 003): la fallback policy del host deniega por defecto; los probes de
+        // salud son deliberadamente anónimos (contrato 001) y lo DECLARAN.
+        .AllowAnonymous();
 
         app.MapHealthChecks(ReadyPath, new HealthCheckOptions
         {
@@ -75,7 +78,9 @@ public static class HealthSetup
                 [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
                 [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
             },
-        });
+        })
+        // C-01 (spec 003): ver AllowAnonymous del liveness.
+        .AllowAnonymous();
 
         return app;
     }

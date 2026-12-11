@@ -324,19 +324,26 @@ public sealed class AuthEndpointsDualDatabaseTests
     {
         await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
         var userA = await SeedUserAsync(database, TenantAEmail, TenantA);
-        await SeedUserAsync(database, TenantBEmail, TenantB);
+        var userB = await SeedUserAsync(database, TenantBEmail, TenantB);
         var client = database.Factory.CreateClient(CookieLessClient);
 
         // Cada login emite el tenant de SU usuario (payload JWT decodificado sin validar firma).
         var (accessTokenA, cookieA) = await LoginAsync(client, TenantAEmail, Password);
         var (accessTokenB, _) = await LoginAsync(client, TenantBEmail, Password);
 
-        Assert.Equal(TenantA, ReadTenantClaim(accessTokenA));
-        Assert.Equal(TenantB, ReadTenantClaim(accessTokenB));
+        // T6 (D4/F-02): el claim sale de la MEMBERSHIP en BD. La org del seed A tiene id estable
+        // (backfill de la migración); la org ad-hoc de B recibe un id generado al provisionarla
+        // en el fixture. El invariante de aislamiento es claim == organización de la membership
+        // de CADA usuario y que sean DISTINTAS (el valor "22222222-…" ya no es la autoridad).
+        var membershipOrgA = await ReadMembershipOrganizationIdAsync(database, userA);
+        var membershipOrgB = await ReadMembershipOrganizationIdAsync(database, userB);
+        Assert.NotEqual(membershipOrgA, membershipOrgB);
+        Assert.Equal(membershipOrgA, ReadTenantClaim(accessTokenA));
+        Assert.Equal(membershipOrgB, ReadTenantClaim(accessTokenB));
 
         // El refresh token de A persiste el tenant de A.
         var tokensA = await ReadRefreshTokensAsync(database, userA);
-        Assert.Equal(TenantA, Assert.Single(tokensA).TenantId);
+        Assert.Equal(membershipOrgA, Assert.Single(tokensA).TenantId);
 
         // Cabecera de B con cookie de A: el guard cortocircuita con 403 ANTES del endpoint y NO
         // rota la cookie (el refresh token de A sigue sin revocar).
@@ -348,18 +355,18 @@ public sealed class AuthEndpointsDualDatabaseTests
         // Sin la cabecera, la MISMA cookie sigue siendo usable y el token renovado conserva el tenant A.
         using var refreshed = await SendWithCookieAsync(client, RefreshPath, cookieA);
         Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
-        Assert.Equal(TenantA, ReadTenantClaim(await ReadAccessTokenAsync(refreshed)));
+        Assert.Equal(membershipOrgA, ReadTenantClaim(await ReadAccessTokenAsync(refreshed)));
 
         // Un campo extra del cliente en el cuerpo (kebab o camel) se ignora: manda el tenant del usuario.
         using var extraKebab = await client.SendAsync(
-            LoginRequest(TenantAEmail, Password, "tenant-id", TenantB.ToString("D")));
+            LoginRequest(TenantAEmail, Password, "tenant-id", membershipOrgB.ToString("D")));
         Assert.Equal(HttpStatusCode.OK, extraKebab.StatusCode);
-        Assert.Equal(TenantA, ReadTenantClaim(await ReadAccessTokenAsync(extraKebab)));
+        Assert.Equal(membershipOrgA, ReadTenantClaim(await ReadAccessTokenAsync(extraKebab)));
 
         using var extraCamel = await client.SendAsync(
-            LoginRequest(TenantAEmail, Password, "tenantId", TenantB.ToString("D")));
+            LoginRequest(TenantAEmail, Password, "tenantId", membershipOrgB.ToString("D")));
         Assert.Equal(HttpStatusCode.OK, extraCamel.StatusCode);
-        Assert.Equal(TenantA, ReadTenantClaim(await ReadAccessTokenAsync(extraCamel)));
+        Assert.Equal(membershipOrgA, ReadTenantClaim(await ReadAccessTokenAsync(extraCamel)));
 
         // Búsqueda por email: exacta y ya normalizada; B resuelve a B y nunca a A.
         using var scope = database.Factory.Services.CreateScope();
@@ -367,11 +374,9 @@ public sealed class AuthEndpointsDualDatabaseTests
 
         var foundA = await users.FindByEmailAsync(TenantAEmail);
         Assert.NotNull(foundA);
-        Assert.Equal(TenantA, foundA!.TenantId);
 
         var foundB = await users.FindByEmailAsync(TenantBEmail);
         Assert.NotNull(foundB);
-        Assert.Equal(TenantB, foundB!.TenantId);
 
         // El repositorio NO normaliza (lo hace el handler antes de consultar): una variante con
         // espacio inicial no encuentra a A. NO se compara aquí una variante en mayúsculas porque
@@ -693,7 +698,6 @@ public sealed class AuthEndpointsDualDatabaseTests
         db.Users.Add(User.Create(
             Email.Create(AdminEmail).Value,
             PasswordHash.CreateFromHash(hasher.Hash(Password)),
-            TenantB, // distinto del tenant del usuario sembrado
             clock).Value);
 
         await Assert.ThrowsAnyAsync<DbUpdateException>(() => db.SaveChangesAsync());
@@ -723,6 +727,125 @@ public sealed class AuthEndpointsDualDatabaseTests
             clock));
 
         await Assert.ThrowsAnyAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    /// <summary>
+    /// US-1 (spec 003) en motores REALES: provisioning anónimo 201 SIN Location, y la carrera
+    /// de slug la arbitra el índice único (el segundo POST con el MISMO slug ⇒ 409 SlugTaken
+    /// genérico, jamás 500 — H13/F-05).
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Provision_DuplicateSlug_Returns201Then409(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        var first = await client.PostAsync("/api/v1/organizations", new StringContent(
+            "{\"organization-name\":\"Acme Soporte\",\"slug\":\"acme\",\"admin-email\":\"ana@acme.test\",\"admin-password\":\"S3gura!2026\"}",
+            System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Null(first.Headers.Location);
+
+        var second = await client.PostAsync("/api/v1/organizations", new StringContent(
+            "{\"organization-name\":\"Otra distinta\",\"slug\":\"acme\",\"admin-email\":\"otra@otra.test\",\"admin-password\":\"S3gura!2026\"}",
+            System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        var body = await second.Content.ReadAsStringAsync();
+        Assert.Contains("SlugTaken", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Otra distinta", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// US-5/US-7 (spec 003) en motores REALES: el directorio de A nunca contiene filas de B y un
+    /// PATCH de A sobre un id de B responde 404 UserNotFound (no filtra existencias).
+    /// </summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Users_CrossTenant_ListIsolated_AndPatchOtherOrganization_Returns404(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedUserAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+
+        // Org B real vía provisioning (US-1) + su admin invitando a un usuario B.
+        var orgB = await client.PostAsync("/api/v1/organizations", new StringContent(
+            "{\"organization-name\":\"Otra Org\",\"slug\":\"otra-org\",\"admin-email\":\"adminB@otra.test\",\"admin-password\":\"S3gura!2026\"}",
+            System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Created, orgB.StatusCode);
+
+        var loginB = await client.PostAsync("/api/v1/auth/login", JsonContent.Create(
+            new { email = "adminB@otra.test", password = "S3gura!2026" }));
+        Assert.Equal(HttpStatusCode.OK, loginB.StatusCode);
+        var adminBToken = await ReadAccessTokenAsync(loginB);
+
+        var inviteB = await AuthenticatedPostAsync(client, adminBToken, "/api/v1/users",
+            "{\"email\":\"userB@otra.test\",\"role\":\"Agent\",\"initial-password\":\"Temporal9$\"}");
+        Assert.Equal(HttpStatusCode.Created, inviteB.StatusCode);
+        using var inviteDocument = JsonDocument.Parse(await inviteB.Content.ReadAsStringAsync());
+        var userBId = inviteDocument.RootElement.GetProperty("id").GetGuid();
+
+        var adminAToken = await ReadAccessTokenAsync(
+            await client.SendAsync(LoginRequest(AdminEmail, Password)));
+
+        // Directorio de A: SOLO el admin de A (ninguna fila de B escapa al filtro).
+        var listA = await AuthenticatedGetAsync(client, adminAToken, "/api/v1/users");
+        Assert.Equal(HttpStatusCode.OK, listA.StatusCode);
+        using var listDocument = JsonDocument.Parse(await listA.Content.ReadAsStringAsync());
+        var emailsA = listDocument.RootElement.EnumerateArray()
+            .Select(item => item.GetProperty("email").GetString()).ToList();
+        Assert.Contains(AdminEmail, emailsA);
+        Assert.DoesNotContain("userB@otra.test", emailsA);
+        Assert.DoesNotContain("adminB@otra.test", emailsA);
+
+        // PATCH de A sobre el id de B ⇒ 404 (no revela existencia).
+        using var patchResponse = await AuthenticatedPatchAsync(client, adminAToken, $"/api/v1/users/{userBId}",
+            "{\"status\":\"deactivated\"}");
+
+        Assert.Equal(HttpStatusCode.NotFound, patchResponse.StatusCode);
+        var problem = await patchResponse.Content.ReadAsStringAsync();
+        Assert.Contains("UserNotFound", problem, StringComparison.Ordinal);
+    }
+
+    private static async Task<HttpResponseMessage> AuthenticatedPatchAsync(
+        HttpClient client, string accessToken, string path, string jsonBody)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Patch, path)
+        {
+            Content = new StringContent(jsonBody, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>POST autenticado con cuerpo kebab-case (helper local del fichero dual).</summary>
+    private static async Task<HttpResponseMessage> AuthenticatedPostAsync(
+        HttpClient client, string accessToken, string path, string jsonBody)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(jsonBody, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> AuthenticatedGetAsync(
+        HttpClient client, string accessToken, string path)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return await client.SendAsync(request);
     }
 
     /// <summary>
@@ -778,7 +901,11 @@ public sealed class AuthEndpointsDualDatabaseTests
     /// Base de datos aislada por ejecución: cadena del entorno con el nombre de base de datos
     /// sustituido, migración aplicada al crear y <c>EnsureDeletedAsync</c> al liberar.
     /// </summary>
-    private sealed class DualDatabase : IAsyncDisposable
+    /// <summary>
+    /// INTERNAL (T6): reutilizado por <see cref="TenancyNegativeDualDatabaseTests"/> para no
+    /// duplicar la infraestructura de BD por ejecución (cadena del entorno, Migrate, EnsureDeleted).
+    /// </summary>
+    internal sealed class DualDatabase : IAsyncDisposable
     {
         private DualDatabase(FixedfyApiFactory factory, string databaseName)
         {
@@ -922,14 +1049,36 @@ public sealed class AuthEndpointsDualDatabaseTests
         var hasher = services.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
+        // Ola 2 (H4/D4): el usuario no lleva tenant; la membership de abajo es la única fuente.
         var user = User.Create(
             Email.Create(email).Value,
             PasswordHash.CreateFromHash(hasher.Hash(password)),
-            tenantId,
             clock).Value;
 
         db.Users.Add(user);
         await db.SaveChangesAsync();
+
+        // Spec 003 (D4): el login resuelve el tenant EXCLUSIVAMENTE desde la Membership activa.
+        // La semilla crea la membership Active del usuario en su organización (el backfill de la
+        // migración deja la organización del seed con id estable; para tenants ad-hoc la crea).
+        if (tenantId is { } organizationId)
+        {
+            var organization = await db.Organizations
+                .Include(o => o.Memberships)
+                .FirstOrDefaultAsync(o => o.Id == OrganizationId.From(organizationId));
+
+            if (organization is null)
+            {
+                organization = Organization.Provision(
+                    "Seed Tenant", $"tenant-{organizationId.ToString("N")[..8]}", null, clock).Value;
+                db.Organizations.Add(organization);
+            }
+
+            var addResult = organization.AddMembership(
+                user.Id, Role.TenantAdmin, MembershipStatus.Active, passwordChangeRequired: false, clock);
+            Assert.True(addResult.IsSuccess, addResult.Error.Description);
+            await db.SaveChangesAsync();
+        }
 
         return user.Id.Value;
     }
@@ -963,6 +1112,21 @@ public sealed class AuthEndpointsDualDatabaseTests
 
         var tokens = await db.RefreshTokens.ToListAsync();
         return tokens.Where(token => token.UserId.Value == userId).ToList();
+    }
+
+    /// <summary>
+    /// T6: organización de la membership del usuario, leída POR LA RUTA DE PLATAFORMA
+    /// (<c>IMembershipResolver</c>, exenta del filtro global H1): la misma fuente que el producto
+    /// usa para derivar el tenant del token (D4/F-02).
+    /// </summary>
+    private static async Task<Guid> ReadMembershipOrganizationIdAsync(DualDatabase database, Guid userId)
+    {
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var resolver = scope.ServiceProvider.GetRequiredService<IMembershipResolver>();
+        var snapshot = await resolver.ResolveAsync(UserId.From(userId));
+
+        Assert.NotNull(snapshot);
+        return snapshot!.OrganizationId;
     }
 
     // ---------- Helpers HTTP ----------
