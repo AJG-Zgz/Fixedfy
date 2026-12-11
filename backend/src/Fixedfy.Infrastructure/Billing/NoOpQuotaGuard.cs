@@ -15,4 +15,7 @@ public sealed class NoOpQuotaGuard : IQuotaGuard
 
     /// <inheritdoc />
     public bool AllowAddAttachment(Guid tenantId, long bytes) => true;
+
+    /// <inheritdoc />
+    public bool AllowInviteUser(Guid tenantId) => true;
 }

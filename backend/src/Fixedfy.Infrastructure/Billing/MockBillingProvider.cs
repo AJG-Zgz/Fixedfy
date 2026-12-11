@@ -44,6 +44,13 @@ public sealed class MockBillingProvider : IQuotaGuard
     public bool AllowAddAttachment(Guid tenantId, long bytes)
         => bytes >= 0 && bytes <= options.MaxAttachmentBytes;
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Sin límite de usuarios en el Mock (spec 003 §6: <c>Plan.MaxUsers</c> no existe hasta 014);
+    /// el método existe como hook de contrato y siempre permite, igual que el NoOp.
+    /// </remarks>
+    public bool AllowInviteUser(Guid tenantId) => true;
+
     /// <summary>
     /// Registra un ticket creado por el tenant en el mes actual (uso simulado; solo dev/test).
     /// </summary>

@@ -11,11 +11,20 @@ namespace Fixedfy.Infrastructure.Identity;
 
 /// <summary>
 /// Emisión y validación de access tokens JWT RS256 (spec 002, tarea 2.3).
-/// Claims: <c>sub</c>, <c>tenant_id</c>, <c>jti</c>, <c>iat</c>, <c>exp</c>, <c>iss</c>, <c>aud</c>.
+/// Claims: <c>sub</c>, <c>tenant_id</c>, <c>tenant_slug</c> (spec 003, H8), <c>jti</c>, <c>iat</c>,
+/// <c>exp</c>, <c>iss</c>, <c>aud</c>.
 /// </summary>
 public sealed class JwtTokenGenerator : IJwtTokenGenerator, IDisposable
 {
     public const string TenantIdClaim = "tenant_id";
+
+    /// <summary>
+    /// Claim del slug de la organización (spec 003, H8): se EMITE desde el snapshot de la
+    /// membership resuelta en BD (login/refresh); el guard <c>X-Tenant-Slug</c> de Api lo contrasta
+    /// claim-vs-cabecera sin lookup por petición. La constante es pública para que Api reutilice
+    /// EXACTAMENTE el mismo literal que <c>JwtTenantContext.TenantSlugClaim</c>.
+    /// </summary>
+    public const string TenantSlugClaim = "tenant_slug";
 
     private readonly JwtOptions _jwtOptions;
     private readonly AuthOptions _authOptions;
@@ -38,12 +47,17 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator, IDisposable
         _signingCredentials = new SigningCredentials(_securityKey, SecurityAlgorithms.RsaSha256);
     }
 
-    public AccessToken GenerateAccessToken(UserId userId, Guid tenantId, DateTimeOffset issuedAt)
+    /// <inheritdoc />
+    /// <exception cref="ArgumentException">Slug vacío: nunca se emite un token sin tenant_slug.</exception>
+    public AccessToken GenerateAccessToken(UserId userId, Guid tenantId, string tenantSlug, DateTimeOffset issuedAt)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantSlug);
+
         var claims = new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, userId.Value.ToString()),
             new Claim(TenantIdClaim, tenantId.ToString()),
+            new Claim(TenantSlugClaim, tenantSlug),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
         };
 
@@ -90,6 +104,10 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator, IDisposable
                     IssuerSigningKey = _securityKey,
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.Zero,
+                    // BK-A03 (AUD-01): pinning de algoritmo — solo RS256, el mismo que usan las
+                    // SigningCredentials de emisión (defensa en profundidad frente a tokens
+                    // forjados con otra firma).
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     // Reloj inyectado: en producción es el del sistema; en tests, congelado.
                     LifetimeValidator = (notBefore, expires, _, _) =>
                     {

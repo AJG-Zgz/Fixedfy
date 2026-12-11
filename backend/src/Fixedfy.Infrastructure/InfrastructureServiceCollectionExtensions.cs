@@ -281,7 +281,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<Argon2Options>(configuration.GetSection(Argon2Options.SectionName));
 
-        // Redis en producción; MemoryDistributedCache es el sustituto de dev/test (design §5).
+        // BK-A01 (AUD-01, corrección de comentario): el registro es AddDistributedMemoryCache()
+        // INCONDICIONAL — hoy NO existe ningún gancho de Redis ni de multi-instancia en código
+        // (el comentario anterior decía "Redis en producción" como si ya estuviera resuelto).
+        // El requisito de Redis para despliegue multi-instancia es de PLATAFORMA (F-03, design
+        // §5) y está DEFERRED en security-triage.md (junto a BK-02/BK-06, PENDING_DYNAMIC_TEST):
+        // hasta entonces, rate-limit y lockout son POR INSTANCIA y se documentan como deuda de
+        // despliegue. Sin dependencias ni checks de arranque en esta ola.
         services.AddDistributedMemoryCache();
 
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
@@ -295,6 +301,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
         services.AddScoped<IMembershipResolver, DefaultMembershipResolver>();
         services.AddScoped<IAuditLogger, EfAuditLogger>();
+
+        // Spec 003 (T3, adelanto mínimo de T4 exigido por la composición): los handlers de
+        // tenancy registrados por MediatR requieren sus puertos resueltos. La configuración EF de
+        // Organization/Membership (T2) ya existe; las piezas restantes de T4 (migración de
+        // consumidores, claim tenant_slug, rate-limits de Api) no se tocan aquí.
+        services.AddScoped<IOrganizationRepository, EfOrganizationRepository>();
+        services.AddScoped<IMembershipPermissionsResolver, EfMembershipPermissionsResolver>();
 
         return services;
     }

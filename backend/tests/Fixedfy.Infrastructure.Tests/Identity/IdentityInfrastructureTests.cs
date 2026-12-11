@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Fixedfy.Application.Identity.Options;
 using Fixedfy.Application.Identity.Ports;
 using Fixedfy.Domain.Identity;
@@ -11,7 +12,9 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace Fixedfy.Infrastructure.Tests.Identity;
 
@@ -53,7 +56,7 @@ public sealed class IdentityInfrastructureTests
         var userId = UserId.Create();
         var tenantId = Guid.NewGuid();
 
-        var token = generator.GenerateAccessToken(userId, tenantId, _clock.UtcNow);
+        var token = generator.GenerateAccessToken(userId, tenantId, "acme", _clock.UtcNow);
         var principal = generator.ValidateAccessToken(token.Token);
 
         Assert.NotNull(principal);
@@ -61,11 +64,43 @@ public sealed class IdentityInfrastructureTests
         Assert.Equal(tenantId.ToString(), principal.FindFirst("tenant_id")!.Value);
     }
 
+    /// <summary>
+    /// H8 (spec 003): el claim <c>tenant_slug</c> se emite desde la membership resuelta en BD
+    /// (login/refresh); el guard <c>X-Tenant-Slug</c> lo contrasta claim-vs-cabecera sin lookup.
+    /// La constante es la MISMA que consume <c>JwtTenantContext.TenantSlugClaim</c> en Api.
+    /// </summary>
+    [Fact]
+    public void GenerateAccessToken_EmitsTenantSlugClaim()
+    {
+        using var generator = CreateJwtGenerator();
+        var userId = UserId.Create();
+        var tenantId = Guid.NewGuid();
+
+        var token = generator.GenerateAccessToken(userId, tenantId, "acme-soporte", _clock.UtcNow);
+        var principal = generator.ValidateAccessToken(token.Token);
+
+        Assert.NotNull(principal);
+        Assert.Equal("acme-soporte", principal!.FindFirst(JwtTokenGenerator.TenantSlugClaim)!.Value);
+        Assert.Equal(JwtTokenGenerator.TenantSlugClaim, "tenant_slug");
+    }
+
+    /// <summary>Fail-closed: nunca se emite un token sin slug (el guard de Api lo exigiría).</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void GenerateAccessToken_EmptySlug_Throws(string slug)
+    {
+        using var generator = CreateJwtGenerator();
+
+        Assert.Throws<ArgumentException>(
+            () => generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), slug, _clock.UtcNow));
+    }
+
     [Fact]
     public void ValidateToken_InvalidSignature_Fails()
     {
         using var generator = CreateJwtGenerator();
-        var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), _clock.UtcNow);
+        var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), "acme", _clock.UtcNow);
 
         var tampered = token.Token[..^2] + (token.Token[^2] == 'A' ? "BB" : "AA");
 
@@ -76,9 +111,76 @@ public sealed class IdentityInfrastructureTests
     public void ValidateToken_Expired_Fails()
     {
         using var generator = CreateJwtGenerator();
-        var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), _clock.UtcNow.AddMinutes(-30));
+        var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), "acme", _clock.UtcNow.AddMinutes(-30));
 
         Assert.Null(generator.ValidateAccessToken(token.Token));
+    }
+
+    /// <summary>
+    /// BK-A03 (AUD-01): pinning de algoritmos — un token firmado con la MISMA clave RSA pero
+    /// OTRO algoritmo (PS256) queda rechazado (sin el pinning, la firma válida con la clave
+    /// correcta hacía que se aceptara). El RS256 emitido por el propio generador sigue validando.
+    /// </summary>
+    [Fact]
+    public void ValidateToken_TokenSignedWithDifferentAlgorithm_IsRejected()
+    {
+        var signingKeyPath = Path.Combine(Path.GetTempPath(), "fixedfy-jwt-tests", Guid.NewGuid().ToString("N") + ".pem");
+        using var generator = CreateJwtGenerator(signingKeyPath: signingKeyPath);
+
+        var legitimate = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), "acme", _clock.UtcNow);
+        Assert.NotNull(generator.ValidateAccessToken(legitimate.Token));
+
+        var forged = ForgeTokenWithDifferentAlgorithm(signingKeyPath);
+
+        Assert.Null(generator.ValidateAccessToken(forged));
+    }
+
+    /// <summary>
+    /// BK-01 (AUD-01): ráfaga CONCURRENTE real (24 tareas en paralelo, sin secuenciar) contra el
+    /// MISMO bucket — exactamente <c>maxRequests</c> Allow y el resto denegado, y SIN lost
+    /// updates: el estado final del bucket contiene exactamente los registros de las peticiones
+    /// permitidas (las denegadas no escriben). Con el read-modify-write NO serializado, el
+    /// último write descartaba incrementos del resto y se pasaban de la cuota.
+    /// </summary>
+    [Fact]
+    public async Task CheckAsync_ConcurrentBurstOnSameBucket_AllowsExactlyMaxRequestsWithoutLostUpdates()
+    {
+        const int maxRequests = 3;
+        const int concurrency = 24;
+        var cache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var limiter = CreateRateLimiter(cache);
+
+        var decisions = await Task.WhenAll(Enumerable.Range(0, concurrency)
+            .Select(_ => limiter.CheckAsync("burst", maxRequests, TimeSpan.FromMinutes(1))));
+
+        Assert.Equal(maxRequests, decisions.Count(decision => decision.IsAllowed));
+        Assert.Equal(concurrency - maxRequests, decisions.Count(decision => !decision.IsAllowed));
+
+        var raw = await cache.GetStringAsync("fixedfy:burst");
+        Assert.NotNull(raw);
+        var stamps = JsonSerializer.Deserialize<List<long>>(raw!);
+        Assert.Equal(maxRequests, stamps!.Count);
+    }
+
+    private static string ForgeTokenWithDifferentAlgorithm(string signingKeyPath)
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create();
+        rsa.ImportFromPem(File.ReadAllText(signingKeyPath));
+
+        // Misma clave, misma emisor/audiencia, MISMA vigencia: la ÚNICA diferencia es el
+        // algoritmo (PS256) — el pinning es lo único que puede rechazarlo.
+        var credentials = new SigningCredentials(new RsaSecurityKey(rsa), SecurityAlgorithms.RsaSsaPssSha256);
+        var now = DateTime.UtcNow;
+        var header = new JwtHeader(credentials);
+        var payload = new JwtPayload(
+            "Fixedfy",
+            "FixedfyApi",
+            [new Claim("sub", Guid.NewGuid().ToString()), new Claim("tenant_id", Guid.NewGuid().ToString())],
+            notBefore: now.AddMinutes(-1),
+            expires: now.AddMinutes(15),
+            issuedAt: now);
+
+        return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(header, payload));
     }
 
     /// <summary>
@@ -92,7 +194,7 @@ public sealed class IdentityInfrastructureTests
         using var generator = CreateJwtGenerator();
         var issuedAt = _clock.UtcNow.AddMinutes(37); // distinto del reloj del sistema
 
-        var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), issuedAt);
+        var token = generator.GenerateAccessToken(UserId.Create(), Guid.NewGuid(), "acme", issuedAt);
 
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token.Token);
         var iatClaim = Assert.Single(jwt.Claims, claim => claim.Type == "iat");
@@ -195,14 +297,15 @@ public sealed class IdentityInfrastructureTests
         await db.SaveChangesAsync();
 
         var store = new EfRefreshTokenStore(db);
+        var tokenTenant = Guid.NewGuid(); // Dato del token, no de identidad (D4/ola 2)
         var first = RefreshToken.Create(
-            user.Id, user.TenantId!.Value, new string('a', 64), null, _clock.UtcNow.AddDays(7), _clock);
+            user.Id, tokenTenant, new string('a', 64), null, _clock.UtcNow.AddDays(7), _clock);
         await store.AddAsync(first);
         await store.SaveChangesAsync();
 
         first.Revoke("Rotated", _clock);
         var second = RefreshToken.Create(
-            user.Id, user.TenantId.Value, new string('b', 64), first.TokenHash, _clock.UtcNow.AddDays(7), _clock);
+            user.Id, tokenTenant, new string('b', 64), first.TokenHash, _clock.UtcNow.AddDays(7), _clock);
         await store.AddAsync(second);
         await store.SaveChangesAsync();
 
@@ -221,12 +324,20 @@ public sealed class IdentityInfrastructureTests
         connection.Open();
         await using var db = CreateDbContext(connection);
 
+        // AUD-05/DB-02: AuditLogs está sujeta al filtro global de tenant (enraizado en el
+        // contexto). La escritura no está sujeta al filtro (los INSERT se confirman siempre),
+        // pero la lectura exige un contexto con el tenant de la entrada: un contexto sin
+        // tenant resuelto (NullTenantContext) NO ve filas ajenas (contrato CR-P1). La entrada
+        // lleva el tenant correcto, así que la lectura se hace con ese mismo tenant.
+        var entryTenant = Guid.NewGuid();
         var logger = new EfAuditLogger(db);
         await logger.LogAsync(new AuditLogEntry(
-            Guid.NewGuid(), Guid.NewGuid(), "LoginFailed", "User", null, "{\"reason\":\"InvalidCredentials\"}", _clock.UtcNow));
+            entryTenant, Guid.NewGuid(), "LoginFailed", "User", null, "{\"reason\":\"InvalidCredentials\"}", _clock.UtcNow));
 
-        var stored = await db.AuditLogs.SingleAsync();
+        await using var reader = CreateDbContext(connection, new FakeTenantContext(entryTenant));
+        var stored = await reader.AuditLogs.SingleAsync();
         Assert.Equal("LoginFailed", stored.Action);
+        Assert.Equal(entryTenant, stored.TenantId);
         Assert.DoesNotContain("password", stored.Diff, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -275,14 +386,15 @@ public sealed class IdentityInfrastructureTests
     private static Argon2PasswordHasher CreateHasher()
         => new(Options.Create(new Argon2Options { MemoryKb = 8192, Iterations = 2, Parallelism = 1, SaltSize = 16 }));
 
-    private JwtTokenGenerator CreateJwtGenerator(int accessTokenMinutes = 15)
+    private JwtTokenGenerator CreateJwtGenerator(int accessTokenMinutes = 15, string? signingKeyPath = null)
         => new(
             Options.Create(new JwtOptions
             {
                 Issuer = "Fixedfy",
                 Audience = "FixedfyApi",
                 KeyId = "test",
-                SigningKeyPath = Path.Combine(Path.GetTempPath(), "fixedfy-jwt-tests", Guid.NewGuid().ToString("N") + ".pem"),
+                SigningKeyPath = signingKeyPath
+                    ?? Path.Combine(Path.GetTempPath(), "fixedfy-jwt-tests", Guid.NewGuid().ToString("N") + ".pem"),
             }),
             Options.Create(new AuthOptions { AccessTokenMinutes = accessTokenMinutes }),
             environmentName: "Development",
@@ -293,18 +405,22 @@ public sealed class IdentityInfrastructureTests
     private User CreateUser() => User.Create(
         Email.Create("admin@fixedfy.test").Value,
         PasswordHash.CreateFromHash("hash"),
-        Guid.NewGuid(),
         _clock).Value;
 
-    private static FixedfyDbContext CreateDbContext(SqliteConnection connection)
+    private static FixedfyDbContext CreateDbContext(SqliteConnection connection, Fixedfy.Application.Ports.ITenantContext? tenantContext = null)
     {
         var options = new DbContextOptionsBuilder<FixedfyDbContext>()
             .UseSqlite(connection)
             .Options;
 
-        var db = new FixedfyDbContext(options, NullTenantContext.Instance);
+        var db = new FixedfyDbContext(options, tenantContext ?? NullTenantContext.Instance);
         db.Database.EnsureCreated();
         return db;
+    }
+
+    private sealed class FakeTenantContext(Guid? tenantId) : Fixedfy.Application.Ports.ITenantContext
+    {
+        public Guid? TenantId { get; } = tenantId;
     }
 
     private sealed class TestClock(DateTimeOffset now)
