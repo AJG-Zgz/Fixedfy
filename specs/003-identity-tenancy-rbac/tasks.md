@@ -47,6 +47,13 @@
   - Decisiones aceptadas por el orquestador: reconciliación del schema contra swagger real en CI (el fixture omite `/organizations` porque T7 no lo consume); nav visible si autenticado + 403 del backend autoritativo (D5); sin dependencias nuevas; **aclaración H10**: el 201 sin Location aplica solo a `POST /organizations`, `POST /users` devuelve Location según contrato.
   - Aceptación: Vitest+RTL (tabla, invitación, acciones, gate) ≥70% del feature; i18n-parity verde; sin `any` ni strings sin `t()`. *(Doc `frontend-web/src/features/README.md` actualizada post-T7: feature users/, gate y decisión de nav documentados.)*
 
+## Cierre del cambio (referencia de fusión)
+
+- **PR #5** fusionado en `main` el 2026-12-11 a las 13:58Z como commit único **`79ac750`** (`feat(identity): organizaciones, membership y RBAC por politicas (specs/003) (#5)`).
+- Modo de fusión: **squash**. Los 16 commits por hito (T1–T10 + 4 `fix(ci)` del gate de deriva + docs) no quedaron en el line-history de `main`; se conservan en la rama `feat/specs-003-identity-tenancy-rbac` (`7f2fb27`) y en la propia PR #5, donde vive la trazabilidad por tarea.
+- Evidencia de CI sobre el head fusionado: run del PR `48796014625` — **7/7 jobs en verde**, con `backend integración (Postgres + SQL Server)` = `Failed: 0, Passed: 47` (Infrastructure 10 + Api 37) y gate de deriva de migraciones «No changes have been made to the model since the last migration».
+- Pruebas externas NO cerradas (registradas, nunca contadas como PASS): DAST, efectividad de rate-limits en topología multi-instancia (Redis, F-03), timing side-channels del login, CIS de motores y cadena de suministro; deuda con ventana: atomicidad mutación↔auditoría y retención IP/UA (004), rotación de claves JWT (plataforma), guard `RequireAuth`/`gcTime` (web).
+
 ## Verificación y auditoría
 
 - [x] **T8 — Verificación spec↔código (openspec-verify-change)** — Owner: `development-orchestrator` — Depends: T6, T7 *(completada 2026-12-11: 11/11 requirements con evidencia, 26 escenarios mapeados a tests en verde, design seguido; informe en `openspec/changes/identity-tenancy-rbac/verification-report.md`; warnings W1-W3 de proceso, archivo bloqueado hasta T9 + CI)*
