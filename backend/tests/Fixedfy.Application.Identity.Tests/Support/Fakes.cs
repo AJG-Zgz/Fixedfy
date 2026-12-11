@@ -1,13 +1,17 @@
 using Fixedfy.Application.Identity.Ports;
 using Fixedfy.Application.Identity.Security;
-using Fixedfy.Domain.Abstractions;
+using Fixedfy.Application.Ports;
+
+using DateTimeProvider = Fixedfy.Domain.Abstractions.IDateTimeProvider;
+using IQuotaGuard = Fixedfy.Application.Ports.IQuotaGuard;
+
 using Fixedfy.Domain.Identity;
 using Fixedfy.Domain.Identity.ValueObjects;
 using MediatR;
 
 namespace Fixedfy.Application.Identity.Tests.Support;
 
-public sealed class FakeClock : IDateTimeProvider
+public sealed class FakeClock : DateTimeProvider
 {
     public FakeClock(DateTimeOffset now) => UtcNow = now;
 
@@ -201,15 +205,38 @@ public sealed class FakeRateLimiter : IRateLimiter
     public Exception? Failure { get; set; }
     public int Calls { get; private set; }
 
+    /// <summary>Claves de partición consultadas, en orden (verifica doble partición F-07 y "409 consume cuota").</summary>
+    public List<string> Keys { get; } = [];
+
     public Task<RateLimitDecision> CheckAsync(string partitionKey, int maxRequests, TimeSpan window, CancellationToken cancellationToken = default)
     {
         Calls++;
+        Keys.Add(partitionKey);
         if (Failure is not null)
         {
             throw Failure;
         }
 
         return Task.FromResult(Decision);
+    }
+}
+
+/// <summary>Guard de cuotas configurable para tests del hook <c>AllowInviteUser</c> (spec 003 §6).</summary>
+public sealed class FakeQuotaGuard : IQuotaGuard
+{
+    public List<Guid> InviteChecks { get; } = [];
+
+    /// <summary>Respuesta de <see cref="AllowInviteUser"/> (defecto: permite, NoOp-compatible).</summary>
+    public bool AllowInvites { get; set; } = true;
+
+    public bool AllowCreateTicket(Guid tenantId) => true;
+
+    public bool AllowAddAttachment(Guid tenantId, long bytes) => true;
+
+    public bool AllowInviteUser(Guid tenantId)
+    {
+        InviteChecks.Add(tenantId);
+        return AllowInvites;
     }
 }
 
@@ -222,12 +249,16 @@ public sealed class CountingRateLimiter : IRateLimiter
 {
     private readonly Dictionary<string, List<DateTimeOffset>> _stamps = [];
 
+    /// <summary>Claves de partición consultadas, en orden (verifica "409 consume cuota" y doble partición).</summary>
+    public List<string> Keys { get; } = [];
+
     public Task<RateLimitDecision> CheckAsync(
         string partitionKey,
         int maxRequests,
         TimeSpan window,
         CancellationToken cancellationToken = default)
     {
+        Keys.Add(partitionKey);
         var now = DateTimeOffset.UtcNow;
         var stamps = _stamps.TryGetValue(partitionKey, out var existing)
             ? existing
@@ -269,15 +300,174 @@ public sealed class CountingPasswordHasher : IPasswordHasher
 
 public sealed class FakeJwtTokenGenerator : IJwtTokenGenerator
 {
-    public AccessToken GenerateAccessToken(UserId userId, Guid tenantId, DateTimeOffset issuedAt)
-        => new($"access-token-{userId}-{tenantId}", issuedAt.AddMinutes(15));
+    public AccessToken GenerateAccessToken(UserId userId, Guid tenantId, string tenantSlug, DateTimeOffset issuedAt)
+        => new($"access-token-{userId}-{tenantId}-{tenantSlug}", issuedAt.AddMinutes(15));
 }
 
-public sealed class FakeMembershipResolver(Guid? tenantId) : IMembershipResolver
+public sealed class FakeMembershipResolver : IMembershipResolver
 {
-    public Task<Guid?> ResolveTenantIdAsync(UserId userId, CancellationToken cancellationToken = default)
-        => Task.FromResult(tenantId);
+    public MembershipSnapshot? Snapshot { get; set; }
+
+    public FakeMembershipResolver(MembershipSnapshot? snapshot) => Snapshot = snapshot;
+
+    /// <summary>
+    /// Replica el contrato del puerto: solo la membership usable (Active/Invited en organización
+    /// activa) se resuelve; cualquier otro estado ⇒ <see langword="null"/> (403 NoActiveMembership).
+    /// </summary>
+    public Task<MembershipSnapshot?> ResolveAsync(UserId userId, CancellationToken cancellationToken = default)
+        => Task.FromResult(IsUsable(Snapshot) ? Snapshot : null);
+
+    private static bool IsUsable(MembershipSnapshot? snapshot) =>
+        snapshot is not null
+        && snapshot.OrganizationIsActive
+        && snapshot.Status is "Active" or "Invited";
 }
+
+/// <summary>
+/// Snapshot de membership para tests: organización activa con el rol/estado indicados.
+/// </summary>
+public static class TestMemberships
+{
+    public static MembershipSnapshot Active(
+        Guid tenantId,
+        string role = "TenantAdmin",
+        string slug = "test-tenant",
+        bool passwordChangeRequired = false,
+        string status = "Active",
+        bool organizationIsActive = true)
+        => new(
+            Guid.NewGuid(),
+            tenantId,
+            slug,
+            role,
+            status,
+            passwordChangeRequired,
+            organizationIsActive);
+}
+
+/// <summary>
+/// Repositorio en memoria de <c>Organization</c>. Registra cuántas veces se pidió guardar (H3) y
+/// permite simular la pérdida de una carrera de unicidad mediante excepciones tipadas del puerto.
+/// </summary>
+public sealed class InMemoryOrganizationRepository(params Organization[] organizations) : IOrganizationRepository
+{
+    private readonly List<Organization> _organizations = [.. organizations];
+
+    /// <summary>Número de invocaciones a <see cref="SaveChangesAsync"/> (boundary H3).</summary>
+    public int SaveChangesCalls { get; private set; }
+
+    /// <summary>
+    /// Excepción tipada que lanza <see cref="SaveChangesAsync"/> al invocarse (simula la violación
+    /// del índice único traducida por la implementación EF, H13/F-01).
+    /// </summary>
+    public Exception? SaveChangesFailure { get; set; }
+
+    public Task<Organization?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default)
+        => Task.FromResult(_organizations.FirstOrDefault(o => o.Slug.Value == slug));
+
+    public Task<Organization?> GetByIdAsync(OrganizationId organizationId, CancellationToken cancellationToken = default)
+        => Task.FromResult(_organizations.FirstOrDefault(o => o.Id == organizationId));
+
+    public Task<Organization?> GetByIdIncludingMembershipsAsync(
+        OrganizationId organizationId,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(_organizations.FirstOrDefault(o => o.Id == organizationId));
+
+    public Task AddAsync(Organization organization, CancellationToken cancellationToken = default)
+    {
+        _organizations.Add(organization);
+        return Task.CompletedTask;
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        SaveChangesCalls++;
+        if (SaveChangesFailure is not null)
+        {
+            throw SaveChangesFailure;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Listado en memoria con los mismos filtros que el repo EF (spec 003, US-5).</summary>
+    public Task<IReadOnlyList<UserDirectoryEntry>> ListMembersAsync(
+        OrganizationId organizationId,
+        MembershipStatus? status,
+        Role? role,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var entries = _organizations
+            .SelectMany(organization => organization.Memberships)
+            .Where(membership => membership.OrganizationId == organizationId)
+            .Select(membership => new UserDirectoryEntry(
+                membership.UserId.Value,
+                membership.Id.Value,
+                string.Empty, // el email lo aporta Users; los tests de listado pasan por Api real
+                membership.Role.Value,
+                membership.Status.Value,
+                membership.CreatedAt,
+                membership.ActivatedAt));
+
+        if (status is { } statusFilter)
+        {
+            entries = entries.Where(entry => entry.Status == statusFilter.Value);
+        }
+
+        if (role is { } roleFilter)
+        {
+            entries = entries.Where(entry => entry.Role == roleFilter.Value);
+        }
+
+        var list = entries
+            .OrderBy(entry => entry.MembershipId)
+            .Skip(offset)
+            .Take(limit)
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<UserDirectoryEntry>>(list);
+    }
+
+    public Task<int> CountMembersAsync(
+        OrganizationId organizationId,
+        MembershipStatus? status,
+        Role? role,
+        CancellationToken cancellationToken = default)
+    {
+        var count = _organizations
+            .SelectMany(organization => organization.Memberships)
+            .Count(membership => membership.OrganizationId == organizationId
+                && (status is null || membership.Status == status)
+                && (role is null || membership.Role == role));
+
+        return Task.FromResult(count);
+    }
+}
+
+/// <summary>Resolver de permisos configurable: concede o deniega y registra las consultas.</summary>
+public sealed class FakeMembershipPermissionsResolver(bool granted = true) : IMembershipPermissionsResolver
+{
+    public List<(Guid UserId, Guid TenantId, string Permission)> Queries { get; } = [];
+
+    public Task<MembershipSnapshot?> ResolveSnapshotAsync(
+        UserId userId,
+        Guid tenantId,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<MembershipSnapshot?>(granted ? TestMemberships.Active(tenantId) : null);
+
+    public Task<bool> HasPermissionAsync(
+        UserId userId,
+        Guid tenantId,
+        string permission,
+        CancellationToken cancellationToken = default)
+    {
+        Queries.Add((userId.Value, tenantId, permission));
+        return Task.FromResult(granted);
+    }
+}
+
 
 public sealed class RecordingAuditLogger : IAuditLogger
 {
@@ -293,16 +483,16 @@ public sealed class RecordingAuditLogger : IAuditLogger
 public static class TestUsers
 {
     public static User CreateUser(
-        Guid? tenantId,
         string email = "user@fixedfy.test",
         string password = "Secret123!",
         FakeClock? clock = null)
     {
         clock ??= new FakeClock(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+
+        // Spec 003, ola 2 (H4/D4): el usuario NO lleva tenant; la membership lo aporta.
         return User.Create(
             Email.Create(email).Value,
             PasswordHash.CreateFromHash(new FakePasswordHasher().Hash(password)),
-            tenantId,
             clock).Value;
     }
 
@@ -320,4 +510,63 @@ public static class TestUsers
             previousHash,
             clock.UtcNow.Add(lifetime ?? TimeSpan.FromDays(7)),
             clock);
+}
+
+/// <summary>Fábrica de agregados de tenancy para tests (spec 003): raíz + miembros vía la raíz.</summary>
+public static class TestTenancy
+{
+    public static readonly FakeClock Clock = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+
+    /// <summary>
+    /// Organización activa con su <c>TenantAdmin</c> fundador activo (el usuario queda con
+    /// <c>TenantId</c> coherente, como el caso de uso de provisioning). Devuelve también el admin
+    /// para usarlo como actor de las mutaciones de gestión.
+    /// </summary>
+    public static (Organization Organization, User Admin) CreateOrganization(
+        string slug = "acme",
+        string adminEmail = "admin@acme.test")
+    {
+        // Ola 2 (H4/D4): el usuario no lleva tenant; la membership (creada por la raíz) es la
+        // única fuente del tenant.
+        var admin = TestUsers.CreateUser(adminEmail, clock: Clock);
+        var organization = Organization.Provision("Acme Soporte", slug, admin.Id, Clock).Value;
+        return (organization, admin);
+    }
+
+    /// <summary>Añade un miembro a la organización vía la raíz (Invited o Active).</summary>
+    public static Membership AddMember(
+        Organization organization,
+        string email,
+        string role = "Agent",
+        MembershipStatus? status = null,
+        bool passwordChangeRequired = false)
+    {
+        var member = TestUsers.CreateUser(email, clock: Clock);
+        var result = organization.AddMembership(
+            member.Id,
+            Role.Create(role).Value,
+            status ?? MembershipStatus.Active,
+            passwordChangeRequired,
+            Clock);
+        Assert.True(result.IsSuccess, result.Error.Description);
+        return organization.Memberships.Single(m => m.UserId == member.Id);
+    }
+
+    /// <summary>Carga el miembro de la organización por id de usuario.</summary>
+    public static Membership GetMember(Organization organization, Guid userId) =>
+        organization.Memberships.Single(m => m.UserId.Value == userId);
+
+    /// <summary>
+    /// Snapshot fiel al estado REAL del agregado (el <c>MembershipId</c> coincide con la fila,
+    /// requisito del caso de uso de primer cambio de contraseña).
+    /// </summary>
+    public static MembershipSnapshot SnapshotOf(Organization organization, Membership membership) =>
+        new(
+            membership.Id.Value,
+            organization.Id.Value,
+            organization.Slug.Value,
+            membership.Role.Value,
+            membership.Status.Value,
+            membership.PasswordChangeRequired,
+            organization.IsActive);
 }

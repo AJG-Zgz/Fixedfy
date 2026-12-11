@@ -9,6 +9,18 @@ public sealed class AuthOptions
     public int LockoutWindowMinutes { get; set; } = 15;
     public int RateLimitLoginMax { get; set; } = 10;
     public int RateLimitWindowMinutes { get; set; } = 15;
+
+    /// <summary>Provisioning self-service (spec 003 US-1): máx. 5 por IP; los 409 también consumen.</summary>
+    public int RateLimitProvisioningMax { get; set; } = 5;
+
+    /// <summary>Ventana del rate limit de provisioning (60 minutos).</summary>
+    public int RateLimitProvisioningWindowMinutes { get; set; } = 60;
+
+    /// <summary>Cambio de contraseña (spec 003 US-6/F-07): máx. 5 por usuario Y por IP (doble partición).</summary>
+    public int RateLimitChangePasswordMax { get; set; } = 5;
+
+    /// <summary>Ventana del rate limit de change-password (1 minuto).</summary>
+    public int RateLimitChangePasswordWindowMinutes { get; set; } = 1;
     public int AccessTokenMinutes { get; set; } = 15;
     public int RefreshTokenDays { get; set; } = 7;
 }

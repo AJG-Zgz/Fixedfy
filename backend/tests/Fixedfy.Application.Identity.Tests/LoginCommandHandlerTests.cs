@@ -29,13 +29,20 @@ public class LoginCommandHandlerTests
         => CreateHandler(_hasher, rateLimiter, user);
 
     private LoginCommandHandler CreateHandler(IPasswordHasher hasher, IRateLimiter rateLimiter, User? user)
+        => CreateHandler(hasher, rateLimiter, user, TestMemberships.Active(_tenantId));
+
+    private LoginCommandHandler CreateHandler(
+        IPasswordHasher hasher,
+        IRateLimiter rateLimiter,
+        User? user,
+        MembershipSnapshot? membership)
         => new(
             new InMemoryUserRepository(user is null ? [] : [user]),
             hasher,
             new InMemoryRefreshTokenStore(),
             rateLimiter,
             new FakeJwtTokenGenerator(),
-            new FakeMembershipResolver(_tenantId),
+            new FakeMembershipResolver(membership),
             Substitute.For<IPublisher>(),
             _clock,
             Microsoft.Extensions.Options.Options.Create(new AuthOptions()));
@@ -43,7 +50,7 @@ public class LoginCommandHandlerTests
     [Fact]
     public async Task Login_Success_ReturnsTokens()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var handler = CreateHandler(user);
 
         var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
@@ -58,7 +65,7 @@ public class LoginCommandHandlerTests
     [Fact]
     public async Task Login_WrongPassword_Returns401()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var handler = CreateHandler(user);
 
         var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "WrongPass123!", "10.0.0.1", "test-agent"), default);
@@ -71,7 +78,7 @@ public class LoginCommandHandlerTests
     [Fact]
     public async Task Login_Locked_Returns403()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         for (var i = 0; i < 5; i++)
         {
             user.RecordLoginFailure(5, TimeSpan.FromMinutes(15), _clock);
@@ -89,7 +96,7 @@ public class LoginCommandHandlerTests
     public async Task Login_RateLimit_Returns429()
     {
         _rateLimiter.Decision = RateLimitDecision.Deny(TimeSpan.FromMinutes(5));
-        var handler = CreateHandler(TestUsers.CreateUser(_tenantId, clock: _clock));
+        var handler = CreateHandler(TestUsers.CreateUser(clock: _clock));
 
         var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
 
@@ -101,7 +108,7 @@ public class LoginCommandHandlerTests
     public async Task Login_RateLimiterUnavailable_FailsClosed()
     {
         _rateLimiter.Failure = new RateLimiterUnavailableException();
-        var handler = CreateHandler(TestUsers.CreateUser(_tenantId, clock: _clock));
+        var handler = CreateHandler(TestUsers.CreateUser(clock: _clock));
 
         var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
 
@@ -189,22 +196,80 @@ public class LoginCommandHandlerTests
     [Fact]
     public async Task Login_NoMembership_Returns403()
     {
-        var user = TestUsers.CreateUser(tenantId: null, clock: _clock);
-        var handler = new LoginCommandHandler(
-            new InMemoryUserRepository(user),
-            _hasher,
-            new InMemoryRefreshTokenStore(),
-            _rateLimiter,
-            new FakeJwtTokenGenerator(),
-            new FakeMembershipResolver(null),
-            Substitute.For<IPublisher>(),
-            _clock,
-            Microsoft.Extensions.Options.Options.Create(new AuthOptions()));
+        var user = TestUsers.CreateUser(clock: _clock);
+        var handler = CreateHandler(_hasher, _rateLimiter, user, membership: null);
 
         var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be(AuthErrors.NoActiveMembership.Code);
+    }
+
+    /// <summary>
+    /// F-02 (spec 003): el tenant del token sale EXCLUSIVAMENTE de la membership resuelta en BD.
+    /// Ola 2 (H4): el agregado User ya NO tiene campo de tenant — la compilación misma garantiza
+    /// que no puede haber fallback (el property fue retirado; ver UserTests.User_Create_HasNoTenantField).
+    /// </summary>
+    [Fact]
+    public async Task Login_TenantComesExclusivelyFromResolvedMembership()
+    {
+        var user = TestUsers.CreateUser(clock: _clock);
+        var membershipTenant = Guid.NewGuid();
+        var handler = CreateHandler(_hasher, _rateLimiter, user, TestMemberships.Active(membershipTenant));
+
+        var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.TenantId.Should().Be(membershipTenant);
+    }
+
+    /// <summary>US-2: la membership Desactivated no es usable ⇒ 403 NoActiveMembership.</summary>
+    [Fact]
+    public async Task Login_DeactivatedMembership_Returns403NoActiveMembership()
+    {
+        var user = TestUsers.CreateUser(clock: _clock);
+        var handler = CreateHandler(
+            _hasher,
+            _rateLimiter,
+            user,
+            TestMemberships.Active(_tenantId, status: "Deactivated"));
+
+        var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be(AuthErrors.NoActiveMembership.Code);
+    }
+
+    /// <summary>
+    /// US-6: un usuario <c>Invited</c> puede login SOLO para cambiar contraseña; la respuesta
+    /// reporta <c>PasswordChangeRequired</c> (T5 lo serializa como `password-change-required`).
+    /// </summary>
+    [Fact]
+    public async Task Login_InvitedMembershipWithPasswordChangeRequired_ReportsFlag()
+    {
+        var user = TestUsers.CreateUser(clock: _clock);
+        var handler = CreateHandler(
+            _hasher,
+            _rateLimiter,
+            user,
+            TestMemberships.Active(_tenantId, status: "Invited", passwordChangeRequired: true));
+
+        var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.PasswordChangeRequired.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Login_ActiveMembership_ReportsNoPasswordChangeRequired()
+    {
+        var user = TestUsers.CreateUser(clock: _clock);
+        var handler = CreateHandler(user);
+
+        var result = await handler.Handle(new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.PasswordChangeRequired.Should().BeFalse();
     }
 }
 

@@ -112,6 +112,15 @@ public sealed class LoginCommandHandler(
             return Result.Failure<AuthTokens>(AuthErrors.InvalidCredentials);
         }
 
+        // Spec 003 (D4/F-02/H7): el tenant se resuelve EXCLUSIVAMENTE de la membership activa en
+        // BD (ruta de plataforma H1, sin contexto de tenant). NUNCA hay fallback a User.TenantId:
+        // si no hay membership usable (Active, o Invited para el primer cambio de contraseña), el
+        // login termina en 403 NoActiveMembership. La resolución precede a la verificación de
+        // contraseña para que los eventos de dominio (UserLoggedIn/AccountLocked, H7) y la
+        // auditoría (S02) lleven el tenant de la membership; el resultado solo se consume tras
+        // verificar credenciales (no filtra estado de membership ante contraseña errónea).
+        var membership = await membershipResolver.ResolveAsync(user.Id, cancellationToken);
+
         if (user.IsLockedOut(clock))
         {
             return Result.Failure<AuthTokens>(AuthErrors.AccountLocked);
@@ -122,7 +131,8 @@ public sealed class LoginCommandHandler(
             user.RecordLoginFailure(
                 _options.LockoutMaxAttempts,
                 TimeSpan.FromMinutes(_options.LockoutWindowMinutes),
-                clock);
+                clock,
+                membership?.OrganizationId);
 
             await users.SaveChangesAsync(cancellationToken);
             await PublishDomainEventsAsync(user, cancellationToken);
@@ -132,23 +142,27 @@ public sealed class LoginCommandHandler(
                 : Result.Failure<AuthTokens>(AuthErrors.InvalidCredentials);
         }
 
-        var login = user.RecordLoginSuccess(clock);
+        if (membership is null || membership.OrganizationId == Guid.Empty)
+        {
+            return Result.Failure<AuthTokens>(AuthErrors.NoActiveMembership);
+        }
+
+        var tenantId = membership.OrganizationId;
+
+        var login = user.RecordLoginSuccess(clock, tenantId);
         if (login.IsFailure)
         {
             return Result.Failure<AuthTokens>(login.Error);
         }
 
-        var tenantId = await membershipResolver.ResolveTenantIdAsync(user.Id, cancellationToken) ?? user.TenantId;
-        if (tenantId is null || tenantId == Guid.Empty)
-        {
-            return Result.Failure<AuthTokens>(AuthErrors.NoActiveMembership);
-        }
-
-        var accessToken = jwtTokenGenerator.GenerateAccessToken(user.Id, tenantId.Value, now);
+        // H8: el slug del claim tenant_slug se resuelve de la membership en BD EN LA EMISIÓN
+        // (snapshot del resolver); el guard X-Tenant-Slug contrasta claim-vs-cabecera sin lookup.
+        var accessToken = jwtTokenGenerator.GenerateAccessToken(
+            user.Id, tenantId, membership.OrganizationSlug, now);
         var refreshSecret = RefreshTokenSecret.Create();
         var refreshToken = RefreshToken.Create(
             user.Id,
-            tenantId.Value,
+            tenantId,
             RefreshTokenSecret.Hash(refreshSecret),
             previousTokenHash: null,
             expiresAt: now.AddDays(_options.RefreshTokenDays),
@@ -162,11 +176,12 @@ public sealed class LoginCommandHandler(
 
         return Result.Success(new AuthTokens(
             user.Id,
-            tenantId.Value,
+            tenantId,
             accessToken.Token,
             accessToken.ExpiresAt,
             refreshSecret,
-            refreshToken.ExpiresAt));
+            refreshToken.ExpiresAt,
+            membership.PasswordChangeRequired));
     }
 
     private async Task PublishDomainEventsAsync(User user, CancellationToken cancellationToken)

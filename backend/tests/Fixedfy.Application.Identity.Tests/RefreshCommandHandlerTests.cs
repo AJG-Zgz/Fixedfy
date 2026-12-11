@@ -17,11 +17,12 @@ public class RefreshCommandHandlerTests
     private readonly FakeClock _clock = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
     private readonly Guid _tenantId = Guid.NewGuid();
 
-    private RefreshCommandHandler CreateHandler(InMemoryRefreshTokenStore store, User user)
+    private RefreshCommandHandler CreateHandler(InMemoryRefreshTokenStore store, User user, MembershipSnapshot? membership = null)
         => new(
             store,
             new FakeJwtTokenGenerator(),
             new InMemoryUserRepository(user),
+            new FakeMembershipResolver(membership ?? TestMemberships.Active(_tenantId)),
             _clock,
             Substitute.For<IPublisher>(),
             Microsoft.Extensions.Options.Options.Create(new AuthOptions()));
@@ -29,7 +30,7 @@ public class RefreshCommandHandlerTests
     [Fact]
     public async Task Refresh_Valid_RotatesToken()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         var oldSecret = RefreshTokenSecret.Create();
         var oldToken = TestUsers.CreateToken(user, oldSecret, _tenantId, _clock);
@@ -47,7 +48,7 @@ public class RefreshCommandHandlerTests
     [Fact]
     public async Task Refresh_Reused_RevokesChain()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         var reusedSecret = RefreshTokenSecret.Create();
         var reused = TestUsers.CreateToken(user, reusedSecret, _tenantId, _clock);
@@ -66,7 +67,7 @@ public class RefreshCommandHandlerTests
     [Fact]
     public async Task Refresh_Expired_Returns401()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         var secret = RefreshTokenSecret.Create();
         var expired = TestUsers.CreateToken(user, secret, _tenantId, _clock, lifetime: TimeSpan.FromMinutes(-1));
@@ -81,7 +82,7 @@ public class RefreshCommandHandlerTests
     [Fact]
     public async Task Refresh_MissingToken_Returns401()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
 
         var result = await CreateHandler(new InMemoryRefreshTokenStore(), user).Handle(new RefreshCommand(""), default);
 
@@ -92,7 +93,7 @@ public class RefreshCommandHandlerTests
     [Fact]
     public async Task Refresh_UnknownToken_Returns401()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
 
         var result = await CreateHandler(new InMemoryRefreshTokenStore(), user).Handle(new RefreshCommand("does-not-exist"), default);
 
@@ -110,7 +111,7 @@ public class RefreshCommandHandlerTests
     [Fact]
     public async Task Refresh_SuccessfulRotation_PersistsRevocationAndChildInSingleSave()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore();
         var oldSecret = RefreshTokenSecret.Create();
         var oldToken = TestUsers.CreateToken(user, oldSecret, _tenantId, _clock);
@@ -134,7 +135,7 @@ public class RefreshCommandHandlerTests
     [Fact]
     public async Task Refresh_ConcurrentRotationLost_ReturnsTokenReused()
     {
-        var user = TestUsers.CreateUser(_tenantId, clock: _clock);
+        var user = TestUsers.CreateUser(clock: _clock);
         var store = new InMemoryRefreshTokenStore
         {
             SaveChangesFailure = new RefreshTokenConcurrencyException(new InvalidOperationException("EF")),
@@ -150,6 +151,50 @@ public class RefreshCommandHandlerTests
         // (átomo en el almacén real) impide persistir la nueva cadena. En memoria el fake añade
         // antes de guardar; la atomicidad real se verifica dual-BD en AuthEndpointsDualDatabaseTests.
         store.Tokens.Should().Contain(t => t.TokenHash == RefreshTokenSecret.Hash(secret) && t.IsRevoked);
+    }
+
+    /// <summary>
+    /// Spec 003 (design §3.4): el refresh REVALIDA la membership en cada uso; una membership
+    /// desactivada corta la renovación con 403 NoActiveMembership aunque el token siga activo.
+    /// </summary>
+    [Fact]
+    public async Task Refresh_DeactivatedMembership_Returns403NoActiveMembership()
+    {
+        var user = TestUsers.CreateUser(clock: _clock);
+        var store = new InMemoryRefreshTokenStore();
+        var secret = RefreshTokenSecret.Create();
+        await store.AddAsync(TestUsers.CreateToken(user, secret, _tenantId, _clock));
+
+        var result = await CreateHandler(store, user, TestMemberships.Active(_tenantId, status: "Deactivated"))
+            .Handle(new RefreshCommand(secret), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be(AuthErrors.NoActiveMembership.Code);
+        // Sin renovación: no hay token hijo ni cadena nueva.
+        store.Tokens.Should().ContainSingle();
+    }
+
+    /// <summary>
+    /// H7/F-02: el tenant de la cadena renovada (token hijo, access token, respuesta) sale de la
+    /// membership revalidada, no del dato del token padre (que se conserva solo como datum del
+    /// RefreshToken); el usuario ya no lleva tenant (ola 2, D4/F-02).
+    /// </summary>
+    [Fact]
+    public async Task Refresh_TenantDerivesFromRevalidatedMembership()
+    {
+        var user = TestUsers.CreateUser(clock: _clock);
+        var store = new InMemoryRefreshTokenStore();
+        var staleTenant = Guid.NewGuid();
+        var secret = RefreshTokenSecret.Create();
+        await store.AddAsync(TestUsers.CreateToken(user, secret, staleTenant, _clock));
+
+        var currentTenant = Guid.NewGuid();
+        var result = await CreateHandler(store, user, TestMemberships.Active(currentTenant))
+            .Handle(new RefreshCommand(secret), default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.TenantId.Should().Be(currentTenant);
+        store.Tokens.Single(t => t.PreviousTokenHash is not null).TenantId.Should().Be(currentTenant);
     }
 }
 
