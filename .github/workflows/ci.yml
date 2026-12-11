@@ -54,9 +54,11 @@ jobs:
         # Se instala en un tool-path local y se invoca por ruta ABSOLUTA: con `--global` +
         # GITHUB_PATH la resolución de `dotnet ef` siguió fallando en el step posterior
         # ("Run dotnet tool restore..."), así que no se depende del PATH del runner.
+        # `--configuration Release` es OBLIGATORIO con `--no-build`: sin él EF busca el
+        # deps.json de Debug y el runner solo construyó Release (error exit 129).
         run: |
           dotnet tool install --tool-path "$RUNNER_TEMP/ef-tools" --version 8.0.11 dotnet-ef
-          "$RUNNER_TEMP/ef-tools/dotnet-ef" migrations has-pending-model-changes --project src/Fixedfy.Infrastructure --context FixedfyDbContext --no-build
+          "$RUNNER_TEMP/ef-tools/dotnet-ef" migrations has-pending-model-changes --project src/Fixedfy.Infrastructure --context FixedfyDbContext --configuration Release --no-build
       - name: Unit/integración sin contenedores
         run: dotnet test Fixedfy.sln -c Release --no-build --filter "Requires!=docker"
 
