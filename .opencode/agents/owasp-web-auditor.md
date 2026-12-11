@@ -1,7 +1,7 @@
 ---
 description: "Auditor OWASP de solo lectura para React, TypeScript, JavaScript y seguridad del navegador."
 mode: subagent
-model: "opencode-go/minimax-m3.1-flash#high"
+model: "opencode-go/qwen3.8-flash#xhigh"
 steps: 35
 permissions:
   - action: "*"
