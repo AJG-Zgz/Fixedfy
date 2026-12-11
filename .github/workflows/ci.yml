@@ -41,6 +41,19 @@ jobs:
         run: dotnet format Fixedfy.sln --verify-no-changes
       - name: Build
         run: dotnet build Fixedfy.sln -c Release --no-restore
+      # Gate de deriva de esquema (AUD-06/DB-01, spec 003): el modelo EF no debe diferir del
+      # snapshot de migraciones tras el build. LIMITACIÓN de EF (documentada en
+      # FixedfyDbContextModelSnapshot.cs): el snapshot NO serializa query filters ni HasConversion,
+      # así que este check detecta deriva de ESQUEMA (columnas/índices/FKs) pero NO la pérdida de
+      # query filters — el aislamiento por tenant se verifica por tests (AuditLogIsolationTests,
+      # TenancyModelMappingTests, TenantFilter*), no aquí.
+      - name: Gate de deriva de esquema (migraciones vs modelo)
+        # dotnet-ef es una HERRAMIENTA DE CI (no dependencia del producto): 8.0.11 alineado con
+        # EF Core 8.0.11 del proyecto. Sin manifest en el repo (backend/.config/dotnet-tools.json
+        # no existe) y el runner no garantiza dotnet-ef preinstalado: instalación global aquí.
+        run: |
+          dotnet tool install --global dotnet-ef --version 8.0.11
+          dotnet ef migrations has-pending-model-changes --project Fixedfy.Infrastructure --context FixedfyDbContext --no-build
       - name: Unit/integración sin contenedores
         run: dotnet test Fixedfy.sln -c Release --no-build --filter "Requires!=docker"
 
