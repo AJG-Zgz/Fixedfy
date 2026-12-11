@@ -16,20 +16,32 @@ public class UserTests
     {
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("hashed-password");
-        var tenantId = Guid.NewGuid();
 
-        var result = User.Create(email, passwordHash, tenantId, _clock);
+        var result = User.Create(email, passwordHash, _clock);
 
         result.IsSuccess.Should().BeTrue();
         var user = result.Value;
         user.Email.Should().Be(email);
         user.PasswordHash.Should().Be(passwordHash);
-        user.TenantId.Should().Be(tenantId);
         user.IsActive.Should().BeTrue();
         user.AccessFailedCount.Should().Be(0);
         user.LockoutEnd.Should().BeNull();
         user.CreatedAt.Should().Be(_clock.UtcNow);
         user.LastLoginAt.Should().BeNull();
+    }
+
+    /// <summary>Spec 003, ola 2 (D4/F-02): el agregado User NO lleva tenant; vive en Membership.</summary>
+    [Fact]
+    public void User_Create_HasNoTenantField()
+    {
+        var user = User.Create(
+            Email.Create("test@example.com").Value,
+            PasswordHash.CreateFromHash("hashed-password"),
+            _clock).Value;
+
+        // El tipo no expone TenantId ni SetTenantId: el acceso por reflexión también falla.
+        typeof(User).GetProperty("TenantId").Should().BeNull();
+        typeof(User).GetMethod("SetTenantId").Should().BeNull();
     }
 
     [Fact]
@@ -38,7 +50,7 @@ public class UserTests
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("");
 
-        var result = User.Create(email, passwordHash, null, _clock);
+        var result = User.Create(email, passwordHash, _clock);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("User.EmptyPasswordHash");
@@ -49,7 +61,7 @@ public class UserTests
     {
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("hashed-password");
-        var user = User.Create(email, passwordHash, null, _clock).Value;
+        var user = User.Create(email, passwordHash, _clock).Value;
 
         user.RecordLoginFailure(5, TimeSpan.FromMinutes(15), _clock);
         user.AccessFailedCount.Should().Be(1);
@@ -67,7 +79,7 @@ public class UserTests
     {
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("hashed-password");
-        var user = User.Create(email, passwordHash, null, _clock).Value;
+        var user = User.Create(email, passwordHash, _clock).Value;
 
         user.RecordLoginFailure(5, TimeSpan.FromMinutes(15), _clock);
 
@@ -80,7 +92,7 @@ public class UserTests
     {
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("hashed-password");
-        var user = User.Create(email, passwordHash, null, _clock).Value;
+        var user = User.Create(email, passwordHash, _clock).Value;
 
         for (int i = 0; i < 5; i++)
         {
@@ -97,7 +109,7 @@ public class UserTests
     {
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("hashed-password");
-        var user = User.Create(email, passwordHash, null, _clock).Value;
+        var user = User.Create(email, passwordHash, _clock).Value;
 
         for (int i = 0; i < 5; i++)
         {
@@ -119,7 +131,7 @@ public class UserTests
     {
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("hashed-password");
-        var user = User.Create(email, passwordHash, null, _clock).Value;
+        var user = User.Create(email, passwordHash, _clock).Value;
 
         for (int i = 0; i < 5; i++)
         {
@@ -137,7 +149,7 @@ public class UserTests
     {
         var email = Email.Create("test@example.com").Value;
         var passwordHash = PasswordHash.CreateFromHash("hashed-password");
-        var user = User.Create(email, passwordHash, null, _clock).Value;
+        var user = User.Create(email, passwordHash, _clock).Value;
 
         user.Deactivate();
 
