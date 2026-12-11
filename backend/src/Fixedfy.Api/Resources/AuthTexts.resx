@@ -93,4 +93,51 @@
   <data name="RateLimiterUnavailable" xml:space="preserve">
     <value>Authentication is temporarily unavailable</value>
   </data>
+  <!-- Spec 003: códigos de tenancy (los valores evitan PII, rutas y la palabra reservada del
+       analizador de recursos; las credenciales se mencionan como "credential"/"credencial"). -->
+  <data name="PasswordChangeRequired" xml:space="preserve">
+    <value>Complete the first credential change of your account before continuing</value>
+  </data>
+  <data name="InvalidSlug" xml:space="preserve">
+    <value>The organization slug is not valid</value>
+  </data>
+  <data name="SlugTaken" xml:space="preserve">
+    <value>This organization slug is already taken</value>
+  </data>
+  <data name="WeakPassword" xml:space="preserve">
+    <value>The new credential does not meet the strength requirements (length, upper case, lower case, digit and symbol)</value>
+  </data>
+  <data name="EmailNotAvailable" xml:space="preserve">
+    <value>This email address cannot be used</value>
+  </data>
+  <data name="Forbidden" xml:space="preserve">
+    <value>You do not have permission to perform this operation</value>
+  </data>
+  <data name="SelfManagement" xml:space="preserve">
+    <value>You cannot manage your own user account</value>
+  </data>
+  <data name="LastActiveAdmin" xml:space="preserve">
+    <value>The organization must keep at least one active administrator</value>
+  </data>
+  <data name="UserNotFound" xml:space="preserve">
+    <value>The requested user does not exist</value>
+  </data>
+  <data name="OrganizationNotFound" xml:space="preserve">
+    <value>The organization does not exist</value>
+  </data>
+  <data name="InvalidTransition" xml:space="preserve">
+    <value>The requested membership state change is not allowed</value>
+  </data>
+  <data name="PasswordChangeNotRequired" xml:space="preserve">
+    <value>This account does not require a first credential change</value>
+  </data>
+  <data name="ProvisionRateLimited" xml:space="preserve">
+    <value>Too many provisioning attempts. Try again later</value>
+  </data>
+  <data name="InvalidRole" xml:space="preserve">
+    <value>The requested role is not valid</value>
+  </data>
+  <data name="InvalidName" xml:space="preserve">
+    <value>The organization name is not valid</value>
+  </data>
 </root>

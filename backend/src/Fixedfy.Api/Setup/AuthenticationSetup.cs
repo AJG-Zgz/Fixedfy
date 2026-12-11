@@ -71,6 +71,10 @@ public static class AuthenticationSetup
                     ValidateIssuerSigningKey = true,
                     // Resolver perezoso: la clave RSA se carga solo al validar un token real.
                     IssuerSigningKeyResolver = (_, _, _, _) => material.ResolveSigningKeys(),
+                    // BK-A03 (AUD-01): pinning de algoritmo — solo se acepta el RS256 que emite el
+                    // propio generador (misma constante que sus SigningCredentials). Un token
+                    // forjado con otra firma HS/PS/ES queda rechazado aunque la clave encaje.
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     NameClaimType = NameClaimType,
                 };
             });

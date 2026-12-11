@@ -46,6 +46,11 @@ builder.Services.AddFixedfyCors(builder.Configuration);
 // JwtTokenGenerator (sin duplicar generación). Debe registrarse antes de Build().
 builder.Services.AddFixedfyAuthentication(builder.Environment.EnvironmentName);
 
+// Spec 003 (C-01/H6/D5): autorización por permisos resueltos por BD por petición, con
+// NEGACIÓN POR DEFECTO estructural (fallback policy del host) y gate del primer cambio de
+// contraseña con exención por metadata. Debe registrarse antes de Build().
+builder.Services.AddFixedfyAuthorization();
+
 var app = builder.Build();
 
 // 8.4 (CO-009, triage identity-auth): FUERA de sandbox la clave RSA de firma/validación se
@@ -113,6 +118,10 @@ app.MapFixedfyHealthEndpoints();
 // 3.1 (spec 002): superficie de autenticación sobre /api/v1/auth.
 app.MapAuthEndpoints();
 
+// Spec 003: tenancy self-service (US-1) y gestión de usuarios por el Admin (US-5/US-6).
+app.MapOrganizationEndpoints();
+app.MapUserEndpoints();
+
 // Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
 // denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita
 // Testing:FaultEndpoint=true. Vive en el pipeline (no inyectable desde WebApplicationFactory antes
@@ -123,8 +132,10 @@ if (SandboxEnvironments.IsSandbox(app.Environment.EnvironmentName)
 {
     var testOnly = app.MapGroup("/__test-only").ExcludeFromDescription();
     testOnly.MapGet("/unhandled", (HttpContext context) => throw new InvalidOperationException(
-        "SENTINELA-NO-DEBE-APARECER-EN-LA-RESPUESTA: fallo interno simulado (posible ruta C:\\ruta\\local y Password=secreto)"));
-    testOnly.MapGet("/status/{statusCode:int}", (int statusCode) => Results.StatusCode(statusCode));
+        "SENTINELA-NO-DEBE-APARECER-EN-LA-RESPUESTA: fallo interno simulado (posible ruta C:\\ruta\\local y Password=secreto)"))
+        .AllowAnonymous(); // seam de fallo, no endpoint protegido (C-01: la omisión es defecto).
+    testOnly.MapGet("/status/{statusCode:int}", (int statusCode) => Results.StatusCode(statusCode))
+        .AllowAnonymous(); // seam de estado, no endpoint protegido.
 
     // Tarea 3.5: representación mínima de una "operación que requiere tenant" (delta
     // multi-tenant-foundation, escenario «Sin claim de tenant»): en 001 no hay endpoints de negocio
@@ -132,9 +143,12 @@ if (SandboxEnvironments.IsSandbox(app.Environment.EnvironmentName)
     // token vía JwtTenantContext) y NUNCA se ejecuta sin contexto resuelto: null ⇒ 403 vacío que
     // UseStatusCodePages convierte en ProblemDetails localizado. El eco del Guid verifica además la
     // composición DI del host con identidad autenticada.
+    // Spec 003 (C-01): AllowAnonymous EXPLÍCITO — el probe verifica COMPOSICIÓN de ITenantContext
+    // (con la identidad sintética que monta el middleware de tests), no autorización de producto.
     testOnly.MapGet("/tenant-required", (ITenantContext tenant) => tenant.TenantId is { } tenantId
         ? Results.Ok(new { TenantId = tenantId })
-        : Results.StatusCode(StatusCodes.Status403Forbidden));
+        : Results.StatusCode(StatusCodes.Status403Forbidden))
+        .AllowAnonymous();
 
     // Tarea 4.2: probe de la cuota de creación de ticket. Deriva el tenant SOLO del claim (T3.5,
     // nunca del cliente) y aplica IQuotaGuard; si la deniega, lanza QuotaExceededException que
@@ -153,7 +167,8 @@ if (SandboxEnvironments.IsSandbox(app.Environment.EnvironmentName)
         }
 
         return Results.Ok(new { Allowed = true });
-    });
+    })
+    .AllowAnonymous(); // Spec 003 (C-01): probe de composición de IQuotaGuard, no endpoint protegido.
 
     // Tarea 4.4: probe del pipeline CQRS global. El comando se envía por ISender; el
     // ValidationBehavior propio corre ANTES del handler: forma inválida ⇒ 400 RFC7807
@@ -161,7 +176,21 @@ if (SandboxEnvironments.IsSandbox(app.Environment.EnvironmentName)
     // válido ⇒ 200 con el eco del marcador. (Seam gated: el producto no expone endpoints
     // artificiales de validación — plan §4.)
     testOnly.MapPost("/validation", async (SeamValidationCommand command, ISender sender, CancellationToken cancellationToken) =>
-        Results.Ok(new { Executed = true, Result = await sender.Send(command, cancellationToken) }));
+        Results.Ok(new { Executed = true, Result = await sender.Send(command, cancellationToken) }))
+        .AllowAnonymous(); // Spec 003 (C-01): probe del pipeline de validación, no endpoint protegido.
+
+    // Spec 003, C-02 (H6): TESTIGO REAL de la negación por defecto. Un endpoint SIN política
+    // explícita (ni RequireAuthorization ni AllowAnonymous) cae en la fallback policy del host
+    // (DefaultDenyRequirement) y queda INACCESIBLE, fail-closed en ambas direcciones: AUTENTICADO
+    // con token válido y membership activa ⇒ 403 Forbidden (Forbid del middleware de autorización,
+    // escrito como ProblemDetails por TenancyAuthorizationResultHandler); ANÓNIMO ⇒ 401 challenge
+    // (semántica estándar del middleware ante política denegada sin usuario autenticado; el
+    // ProblemDetails localizado lo escribe StatusCodePages). Corrección documental IMP-02 (T6):
+    // este comentario decía "anónimo ⇒ 403"; el contrato observable verificado por los tests
+    // FallbackDeny_* de TenancyEndpointsTests y TenancyIsolationNegativeTests es 401/403 según el
+    // usuario. La omisión de política es el defecto, no una puerta abierta. Gated por el mismo
+    // seam de pruebas.
+    testOnly.MapGet("/fallback-deny", (HttpContext context) => Results.Ok(new { Reached = true }));
 }
 
 app.Run();

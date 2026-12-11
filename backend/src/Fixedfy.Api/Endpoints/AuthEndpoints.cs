@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Fixedfy.Api.Authorization;
 using Fixedfy.Api.Contracts;
 using Fixedfy.Api.Resources;
 using Fixedfy.Api.Setup;
@@ -68,6 +69,7 @@ public static class AuthEndpoints
 
         group.MapPost("/refresh", RefreshAsync)
             .AllowAnonymous()
+            .SkipPasswordChangeGate()
             .WithName("AuthRefresh")
             .Produces<AuthResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -75,7 +77,8 @@ public static class AuthEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapPost("/logout", LogoutAsync)
-            .RequireAuthorization()
+            .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
+            .SkipPasswordChangeGate()
             .WithName("AuthLogout")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
@@ -103,7 +106,10 @@ public static class AuthEndpoints
         }
 
         AppendRefreshCookie(httpContext, result.Value.RefreshToken, result.Value.RefreshTokenExpiresAt);
-        return Results.Ok(new AuthResponse(result.Value.AccessToken, ExpiresInSeconds(authOptions.Value)));
+        return Results.Ok(new AuthResponse(
+            result.Value.AccessToken,
+            ExpiresInSeconds(authOptions.Value),
+            result.Value.PasswordChangeRequired));
     }
 
     private static async Task<IResult> RefreshAsync(
@@ -134,7 +140,10 @@ public static class AuthEndpoints
         }
 
         AppendRefreshCookie(httpContext, result.Value.RefreshToken, result.Value.RefreshTokenExpiresAt);
-        return Results.Ok(new AuthResponse(result.Value.AccessToken, ExpiresInSeconds(authOptions.Value)));
+        return Results.Ok(new AuthResponse(
+            result.Value.AccessToken,
+            ExpiresInSeconds(authOptions.Value),
+            result.Value.PasswordChangeRequired));
     }
 
     private static async Task<IResult> LogoutAsync(
