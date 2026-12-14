@@ -156,6 +156,26 @@ jobs:
       - name: Prueba negativa (una key inventada DEBE romper el gate)
         run: node scripts/i18n-check.mjs --negative-test
 
+  # CI-01/T14 (spec 004, identity-2fa-rgpd): gate de EXISTENCIA de IDs OWASP.
+  # Valida que todo ID de ASVS 5.0.0 / MASVS v2 / MASWE citado en openspec/**/asvs-id-mapping.md
+  # (filas CONFIRMADO; PENDIENTE ⇒ rojo) o en openspec/**/design.md + openspec/**/spec.md
+  # existe en las fuentes oficiales vendidas bajo scripts/data/ (sin descargas en runtime).
+  # IMPORTANTE: este job NO declara cumplimiento ASVS/MASVS (ni L2 ni MAS-L2+P); solo
+  # existencia del ID en el estándar citado. La conformidad la evalúa AUD-01 con evidencia.
+  # Patrón del job i18n-parity: check normal + prueba negativa (IDs inventados deben romperlo).
+  owasp-id-gate:
+    name: IDs OWASP ASVS/MASVS (T14)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Existencia de IDs OWASP en fuentes vendidas (ASVS 5.0.0 / MASVS v2.1.0 / MASWE)
+        run: node scripts/asvs-id-gate.mjs
+      - name: Prueba negativa (un ID inventado DEBE romper el gate)
+        run: node scripts/asvs-id-gate.mjs --negative-test
+
   license-check:
     name: licencias OSS (9.3)
     runs-on: ubuntu-24.04
