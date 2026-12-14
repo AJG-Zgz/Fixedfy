@@ -35,19 +35,19 @@
   - Acceptance: `User` (enrolamiento/confirmación/desactivación/`Anonymize`), hijas `TwoFactorChallenge` (máx. 1 activo; 5 fallos) y `RecoveryCode` (10, un solo uso, concurrency token en T2), `Membership.DeactivatedAt` vía raíz, 8 eventos; Domain sin criptografía; cobertura ≥80%.
   - Tests: unit `Method_Scenario_Expected`; sin regresión de 002/003. ✔
 
-- [ ] BE-02 Application: puertos, comandos 2FA/privacidad y rama de login (T3)
+- [x] BE-02 Application: puertos, comandos 2FA/privacidad y rama de login (T3) *(completado 2026-12-14: 731/731 offline incl. Api.Tests 204/204; format limpio; 9 handlers con PortGuards; entregas definitivas a BE-03/BE-04 en informe)*
   - Owner: backend-implementer
   - Depends on: DB-01
   - Scope: `backend/src/Fixedfy.Application.Identity/**` + tests
-  - Acceptance: puertos `ISecretProtector`/`ITotpVerifier`; comandos setup/activate/regenerate/disable/verify/export/delete/retención; `LoginCommand` con rama `two-factor-required` y challenge opaco; snapshot + `TwoFactorRequired`; rate-limits declarados; auditoría sin secretos/PII; sin DbContext en Application.
-  - Tests: unit handlers éxito/errores US-1…US-8; validadores FluentValidation.
+  - Acceptance: puertos `ISecretProtector`/`ITotpVerifier` (+ generadores ISP); comandos setup/activate/regenerate/disable/verify/export/delete/retención; `LoginCommand` con rama `two-factor-required` y challenge opaco; snapshot + `TwoFactorRequired` (evaluador en Application); rate-limits con particiones y techo IP; auditoría sin secretos/PII; sin DbContext en Application. ✔
+  - Tests: 201/201 en su suite; regresión offline 731/731.
 
-- [ ] BE-03 Infrastructure: criptografía, repos y rate-limits (T4)
+- [x] BE-03 Infrastructure: criptografía, repos y rate-limits (T4) *(completado 2026-12-14: 854/854 offline incl. Api.Tests 204; Infrastructure 255/255; format limpio; NOT_EXECUTED_DUAL_DB_LOCALLY; MediatR 12.4.1 añadida al csproj de Infrastructure — ya existente en backend, Apache-2.0; entregas a BE-04 documentadas)*
   - Owner: backend-implementer
   - Depends on: BE-02
   - Scope: `backend/src/Fixedfy.Infrastructure/**` + tests
   - Acceptance: `AesGcmSecretProtector` (clave externa validada al arranque, sin default), `Rfc6238TotpVerifier` (HMAC-SHA1, 6 dígitos, 30 s, ±1, reloj inyectable), Base32 RFC 4648, HMAC-SHA256 de recovery codes, repos EF, rate-limits (5/h, 10/15min, 3/h con partición usuario+IP); **sin dependencias NuGet nuevas**.
-  - Tests: vectores RFC 6238, Base32, round-trip del protector.
+  - Tests: vectores RFC 6238, Base32, round-trip del protector. ✔
 
 - [ ] BE-04 Api: endpoints, gate extendido y contratos (T5)
   - Owner: backend-implementer
