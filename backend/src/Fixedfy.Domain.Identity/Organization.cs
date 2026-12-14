@@ -204,7 +204,7 @@ public sealed class Organization : AggregateRoot<OrganizationId>
 
         if (newStatus == MembershipStatus.Deactivated && membership.Status == MembershipStatus.Active)
         {
-            membership.Deactivate();
+            membership.Deactivate(clock); // H-08 (004): DeactivatedAt se fija dentro de Membership
             statusChanged = true;
         }
 

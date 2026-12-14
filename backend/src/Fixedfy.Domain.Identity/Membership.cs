@@ -29,6 +29,17 @@ public sealed class Membership : Entity<MembershipId>
     /// <summary>Primer alta efectiva; una reactivación (Deactivated → Active) no lo sobreescribe.</summary>
     public DateTimeOffset? ActivatedAt { get; private set; }
 
+    /// <summary>
+    /// Instante de la desactivación VIGENTE (spec 004, §3/US-6/US-8): base del export y del job
+    /// de retención. Se fija en <see cref="Deactivate"/> (H-08) y, por DECISIÓN de BE-01
+    /// documentada, al REACTIVAR vuelve a <c>null</c>: una membership <c>Active</c> ya no está
+    /// desactivada, y conservar el instante histórico haría que el export (US-6, campo
+    /// <c>deactivatedAt</c>) mostrase una desactivación inexistente. El histórico completo vive
+    /// en el AuditLog. Tras una re-desactivación se fija el NUEVO instante (el reloj de
+    /// retención reinicia).
+    /// </summary>
+    public DateTimeOffset? DeactivatedAt { get; private set; }
+
     private Membership() { } // EF Core
 
     private Membership(
@@ -75,7 +86,9 @@ public sealed class Membership : Entity<MembershipId>
     /// <summary>
     /// Transición <c>Invited → Active</c> o <c>Deactivated → Active</c>. Conserva
     /// <c>PasswordChangeRequired</c> tal cual (solo <see cref="CompleteFirstPasswordChange"/> lo
-    /// limpia) y no sobreescribe <see cref="ActivatedAt"/> si ya existía.
+    /// limpia) y no sobreescribe <see cref="ActivatedAt"/> si ya existía. Limpia
+    /// <see cref="DeactivatedAt"/> (la desactivación ya no está vigente; decisión documentada en
+    /// el comentario de la propiedad y fijada por test de BE-01).
     /// </summary>
     internal Result Activate(IDateTimeProvider clock)
     {
@@ -84,16 +97,22 @@ public sealed class Membership : Entity<MembershipId>
 
         Status = MembershipStatus.Active;
         ActivatedAt ??= clock.UtcNow;
+        DeactivatedAt = null;
         return Result.Success();
     }
 
-    /// <summary>Transición <c>Active → Deactivated</c>: corta el acceso de inmediato (US-4).</summary>
-    internal Result Deactivate()
+    /// <summary>
+    /// Transición <c>Active → Deactivated</c>: corta el acceso de inmediato (US-4) y fija
+    /// <see cref="DeactivatedAt"/> con el reloj inyectado (H-08: la mutación vive aquí, la
+    /// expone la raíz <c>Organization</c>; base del job de retención de 004).
+    /// </summary>
+    internal Result Deactivate(IDateTimeProvider clock)
     {
         if (Status != MembershipStatus.Active)
             return Result.Failure(new Error("Membership.InvalidTransition", "Only an Active membership can be deactivated"));
 
         Status = MembershipStatus.Deactivated;
+        DeactivatedAt = clock.UtcNow;
         return Result.Success();
     }
 
