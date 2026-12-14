@@ -45,7 +45,8 @@ public class LoginCommandHandlerTests
             new FakeMembershipResolver(membership),
             Substitute.For<IPublisher>(),
             _clock,
-            Microsoft.Extensions.Options.Options.Create(new AuthOptions()));
+            Microsoft.Extensions.Options.Options.Create(new AuthOptions()),
+            new FakeChallengeTokenGenerator());
 
     [Fact]
     public async Task Login_Success_ReturnsTokens()

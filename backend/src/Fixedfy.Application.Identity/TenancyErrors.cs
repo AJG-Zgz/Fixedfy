@@ -45,4 +45,15 @@ public static class TenancyErrors
     /// <summary>Almacén del rate limiter no disponible: denegación fail-closed.</summary>
     public static readonly Error RateLimiterUnavailable =
         new("Tenancy.RateLimiterUnavailable", "Operation temporarily unavailable");
+
+    /// <summary>
+    /// Invariante de último admin activo (spec 004, US-7/H-17): el borrado self-service
+    /// <c>DELETE /me</c> de un último TenantAdmin activo se rechaza con 422. REUSA el código
+    /// canónico <c>Organization.LastActiveAdmin</c> de 003 a propósito: así
+    /// <c>TenancyProblemWriter</c> (Api) ya lo mapea a 422 con código <c>LastActiveAdmin</c> sin
+    /// cambios en Api; el mismo código sale de la raíz <c>Organization</c> si una carrera escapa
+    /// al pre-chequeo (belt-and-suspenders).
+    /// </summary>
+    public static readonly Error LastActiveAdmin =
+        new("Organization.LastActiveAdmin", "The operation would leave the organization without an active TenantAdmin");
 }
