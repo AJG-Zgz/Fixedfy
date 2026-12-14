@@ -26,14 +26,26 @@ internal static class IgnoreQueryFiltersScanner
     /// <summary>
     /// Allowlist H1: rutas de plataforma que resuelven membership PRE-autenticación (sin contexto
     /// de tenant; el filtro global con contexto nulo devolvería 0 filas y bloquearía el login
-    /// legítimo). Solo entra lo que existe y está documentado en el código con su justificación.
+    /// legítimo) y lecturas de plataforma de la spec 004 que necesitan ver filas de TODOS los
+    /// tenant del titular/trabajo de fondo (export RGPD por actor, job de retención, DELETE /me).
+    /// Solo entra lo que existe y está documentado en el código con su justificación.
     /// NOTA PARA T6: <c>DevSeedRunner</c> no usa el patrón (su contexto resuelve el tenant del
     /// seed); si un futuro camino de plataforma lo necesitara, añadir su FQN aquí CON comentario
     /// justificativo en el código y test que verifique la exención.
     /// </summary>
     internal static readonly IReadOnlySet<string> Allowlist = new HashSet<string>(StringComparer.Ordinal)
     {
+        // Spec 003: resolución de membership pre-autenticación (login/refresh/cambio de contraseña).
         "Fixedfy.Infrastructure.Identity.DefaultMembershipResolver",
+
+        // Spec 004 (H-16/S-02): export RGPD del trail propio por ActorId — el filtro de
+        // AuditLogs es por TENANT y el export del titular cubre todos sus tenant históricos.
+        "Fixedfy.Infrastructure.Identity.EfAuditLogReader",
+
+        // Spec 004 (H-07/H-08/H-10): job de retención (sin contexto de tenant) y DELETE /me
+        // (todas las organizaciones del titular) — candidatos, estados y raíces para mutar vía
+        // la raíz con el invariante de último admin sobre el conjunto completo.
+        "Fixedfy.Infrastructure.Persistence.Repositories.RetentionCandidateStore",
     };
 
     private static readonly Regex BlockComment = new(
@@ -319,6 +331,28 @@ public sealed class IgnoreQueryFiltersConventionTests
 
         Assert.DoesNotContain(
             "Fixedfy.Infrastructure.Persistence.Repositories.EfMembershipPermissionsResolver",
+            IgnoreQueryFiltersScanner.Allowlist);
+    }
+
+    /// <summary>H1: test guardián de la exención del lector de auditoría de 004 (US-6/S-02). Si
+    /// la entrada se pierde, el escáner marcaría la ruta de plataforma legítima como violación y
+    /// el export RGPD se rompería (0 filas con contexto de tenant ajeno). Falla si la allowlist
+    /// pierde la entrada (patrón de 003).</summary>
+    [Fact]
+    public void Allowlist_ContainsAuditLogReaderEntry()
+    {
+        Assert.Contains(
+            "Fixedfy.Infrastructure.Identity.EfAuditLogReader",
+            IgnoreQueryFiltersScanner.Allowlist);
+    }
+
+    /// <summary>H1: test guardián de la exención del almacén de candidatos de retención de 004
+    /// (US-7/US-8/H-10). Falla si la allowlist pierde la entrada.</summary>
+    [Fact]
+    public void Allowlist_ContainsRetentionCandidateStoreEntry()
+    {
+        Assert.Contains(
+            "Fixedfy.Infrastructure.Persistence.Repositories.RetentionCandidateStore",
             IgnoreQueryFiltersScanner.Allowlist);
     }
 

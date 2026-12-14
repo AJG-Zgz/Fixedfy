@@ -38,6 +38,12 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLogRec
         builder.Property(log => log.Diff).HasMaxLength(2048);
         builder.Property(log => log.OccurredAt).IsRequired();
 
+        // S-02 (spec 004): metadatos de red de las entradas nuevas; nullable — los históricos
+        // (filas previas a la migración `AddTwoFactorAndRetention`) quedan NULL. La captura es
+        // de BE-02/BE-03; aquí solo el mapeo (columnas aditivas, sin backfill de datos).
+        builder.Property(log => log.IpAddress).HasMaxLength(64);
+        builder.Property(log => log.UserAgent).HasMaxLength(512);
+
         builder.HasIndex(log => new { log.TenantId, log.OccurredAt })
             .HasDatabaseName("IX_AuditLogs_TenantId_OccurredAt");
     }

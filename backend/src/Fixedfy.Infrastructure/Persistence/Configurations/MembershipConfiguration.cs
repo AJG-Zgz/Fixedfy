@@ -51,11 +51,22 @@ public sealed class MembershipConfiguration : IEntityTypeConfiguration<Membershi
         builder.Property(membership => membership.CreatedAt).IsRequired();
         builder.Property(membership => membership.ActivatedAt);
 
+        // Spec 004 (H-08): instante de la desactivación (lo fija `Membership.Deactivate` con el
+        // reloj inyectado; `Reactivate` lo limpia). Base del criterio del job de retención
+        // (Deactivated ≥ Days, S-04).
+        builder.Property(membership => membership.DeactivatedAt);
+
         // F-01: unicidad GLOBAL del usuario en el MVP (una única membership por usuario, árbitro
         // de la regla "email con membership en otra org → 409 EmailNotAvailable genérico").
         builder.HasIndex(membership => membership.UserId)
             .IsUnique()
             .HasDatabaseName("UX_Memberships_UserId");
+
+        // H-10 (ARCH-01): índice de apoyo del scan del job de retención — el criterio filtra
+        // `Status = 'Deactivated'` y evalúa `DeactivatedAt ≥ Days`: el compuesto evita el scan
+        // completo de `Memberships`. Agnóstico (nada de INCLUDE/filtered-index de motor).
+        builder.HasIndex(membership => new { membership.Status, membership.DeactivatedAt })
+            .HasDatabaseName("IX_Memberships_Status_DeactivatedAt");
 
         // CO-010 (mismo criterio que RefreshTokens): Restrict impide borrar un usuario con
         // membership viva (el borrado RGPD pasa por gestionar la membership primero).

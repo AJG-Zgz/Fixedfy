@@ -8,6 +8,7 @@ using Fixedfy.Infrastructure.Billing;
 using Fixedfy.Infrastructure.Clock;
 using Fixedfy.Infrastructure.Environments;
 using Fixedfy.Infrastructure.Identity;
+using Fixedfy.Infrastructure.Identity.Cryptography;
 using Fixedfy.Infrastructure.Persistence;
 using Fixedfy.Infrastructure.Persistence.Repositories;
 using Fixedfy.Infrastructure.Storage;
@@ -268,9 +269,11 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Composición de Identity (spec 002, tarea 2.6): Argon2id, JWT RS256, rate limiter
-    /// distribuido, repositorios EF y auditoría. Los puertos viven en
-    /// <c>Fixedfy.Application.Identity</c>; aquí solo se cablean implementaciones.
+    /// Composición de Identity (spec 002, tarea 2.6; ampliada con spec 004/BE-03): Argon2id,
+    /// JWT RS256, rate limiter distribuido, repositorios EF, auditoría, criptografía 2FA
+    /// (HKDF/AES-GCM/TOTP/Base32, BCL pura), lector de auditoría, almacén de retención y runner
+    /// del job de fondo. Los puertos viven en <c>Fixedfy.Application.Identity</c>; aquí solo se
+    /// cablean implementaciones.
     /// </summary>
     private static IServiceCollection AddFixedfyIdentity(
         this IServiceCollection services,
@@ -280,6 +283,24 @@ public static class InfrastructureServiceCollectionExtensions
         services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<Argon2Options>(configuration.GetSection(Argon2Options.SectionName));
+
+        // Spec 004 (BE-03): opciones del gate de 2FA y del job de retención, con VALIDACIÓN de
+        // binding (H-11/D8: el flag solo alimenta el snapshot; Retention Days >= 1, US-8).
+        services.AddOptions<TwoFactorOptions>()
+            .Bind(configuration.GetSection(TwoFactorOptions.SectionName));
+        services.AddOptions<RetentionOptions>()
+            .Bind(configuration.GetSection(RetentionOptions.SectionName))
+            .Validate(options => options.Days >= 1,
+                "Retention:DeactivatedUsers:Days debe ser >= 1 (umbral estricto de retención, spec 004 US-8).");
+
+        // Spec 004 (D5/H-02): clave maestra de protección de secretos y subclaves HKDF.
+        // Validación fail-fast (IValidateOptions) con mensaje accionable; el host de Api (BE-04)
+        // puede llamar .ValidateOnStart() para que el fallo sea de arranque (Infrastructure no
+        // referencia Hosting.Abstractions — mismo patrón que el seed).
+        services.AddOptions<TwoFactorKeyOptions>()
+            .Bind(configuration.GetSection(TwoFactorKeyOptions.SectionName));
+        services.AddSingleton<IValidateOptions<TwoFactorKeyOptions>, TwoFactorKeyOptionsValidator>();
+        services.AddSingleton<TwoFactorKeyMaterial>();
 
         // BK-A01 (AUD-01, corrección de comentario): el registro es AddDistributedMemoryCache()
         // INCONDICIONAL — hoy NO existe ningún gancho de Redis ni de multi-instancia en código
@@ -297,6 +318,16 @@ public static class InfrastructureServiceCollectionExtensions
             environmentName));
         services.AddSingleton<IRateLimiter, MemoryRateLimiter>();
 
+        // Spec 004 (BE-03): criptografía de 2FA y material de challenge — todos los puertos que
+        // los handlers de BE-02 consumen con PortGuards quedan REGISTRADOS (el guard deja de
+        // saltar y permanece como red de seguridad). BCL pura (AGENTS §9): HKDF Extract+Expand,
+        // AES-256-GCM, RFC 6238, Base32 y HMAC con System.Security.Cryptography.
+        services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
+        services.AddSingleton<ITotpVerifier, Rfc6238TotpVerifier>();
+        services.AddSingleton<ITotpSecretGenerator, TotpSecretGenerator>();
+        services.AddSingleton<IRecoveryCodeGenerator, RecoveryCodeGenerator>();
+        services.AddSingleton<IChallengeTokenGenerator, ChallengeTokenGenerator>();
+
         services.AddScoped<IUserRepository, EfUserRepository>();
         services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
         services.AddScoped<IMembershipResolver, DefaultMembershipResolver>();
@@ -308,6 +339,16 @@ public static class InfrastructureServiceCollectionExtensions
         // consumidores, claim tenant_slug, rate-limits de Api) no se tocan aquí.
         services.AddScoped<IOrganizationRepository, EfOrganizationRepository>();
         services.AddScoped<IMembershipPermissionsResolver, EfMembershipPermissionsResolver>();
+
+        // Spec 004 (BE-03, H-16): lector del trail de auditoría propio (export US-6) y lecturas
+        // de plataforma de retención (job US-8 + DELETE /me US-7, exención H1 con test guardián).
+        services.AddScoped<IAuditLogReader, EfAuditLogReader>();
+        services.AddScoped<IRetentionCandidateStore, RetentionCandidateStore>();
+
+        // Spec 004 (BE-03, H-10): runner PURO del job de retención. El adaptador IHostedService
+        // y su wiring en el host (hostlifetime, entorno) son de BE-04 (mismo patrón que
+        // DevSeedRunner/DevSeedHostedService): resuélvalo como singleton y móntelo en el host.
+        services.AddSingleton<RetentionAnonymizationJobRunner>();
 
         return services;
     }
