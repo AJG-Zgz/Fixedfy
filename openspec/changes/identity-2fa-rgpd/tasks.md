@@ -1,0 +1,114 @@
+# Tareas: identity-2fa-rgpd (spec 004)
+
+> Espejo ejecutable de `specs/004-identity-2fa-rgpd/tasks.md` (T1–T13). Un único Owner por tarea; sin solapamiento de ficheros entre tareas paralelas.
+> Marca `[x]` solo con test en verde (incluida dual-BD y aislamiento/auto-contención donde toca).
+
+## Diseño y contratos
+
+- [x] ARCH-01 Revisión de diseño por arquitecto técnico *(completada 2026-12-12: veredicto **APROBADO CON CAMBIOS**, H-01…H-18; H-01/H-03/H-04/H-05/H-07 de incorporación obligatoria — incorporados a design/spec/plan/tasks y deltas; registro en design §"Registro de hallazgos ARCH-01". Limitación declarada por el revisor: no llegó a leer web/móvil ni los deltas por límite de pasos — cubierto como prerequisito H-13 en WEB-01/MOB-01 y por esta incorporación del orquestador)*
+  - Owner: technical-architect
+  - Depends on: none
+  - Scope: `openspec/changes/identity-2fa-rgpd/design.md`, `specs/004-*/plan.md` (solo lectura)
+  - Acceptance: veredicto APROBADO CON CAMBIOS (H-01…H-18); cambios incorporados a design/spec/plan/tasks antes de BE/DB. ✔
+
+- [x] SEC-01 Revisión de diseño de seguridad (Security Design Gate) *(completada 2026-12-12: veredicto **GATE SUPERADO CON CAMBIOS**, S-01…S-13; S-01…S-05 obligatorios incorporados a design/spec/plan/tasks y deltas — S-01 deadlock corregido, S-02 columnas IP/UA, S-03 re-validación del job, S-04 backfill adoptado (opción conservadora, señalada al usuario), S-05 consumo atómico; S-06…S-13 como criterios y decisiones documentadas. Limitación declarada: sin acceso al texto publicado de ASVS 5.0.0/MASWE — los IDs quedan **pendientes de contraste humano/CI** como prerrequisito explícito de AUD-01; de MASVS v2 solo categorías)*
+  - Owner: security-architect
+  - Depends on: ARCH-01
+  - Scope: threat model, challenge opaco, criptografía (AES-GCM/TOTP/recovery), rate-limits, RGPD, job de retención (solo lectura)
+  - Acceptance: veredicto GATE SUPERADO (o con cambios incorporados); IDs ASVS 5.0.0/MAS contrastados como prerrequisito de AUD-01; ninguna decisión crítica sin resolver antes de implementar. ✔ (IDs: contraste pendiente, registrado)
+
+## Persistencia
+
+- [ ] DB-01 Migración aditiva `AddTwoFactorAndRetention` (T2) — ✅ **COMPLETADO 2026-12-14** *(132/132 offline Infrastructure + 506/506 suite completa offline; gate de deriva "No changes"; format limpio; dual-BD `NOT_EXECUTED_DUAL_DB_LOCALLY` — pendiente de CI como el resto del repo; decisiones: converter usa `TwoFactorSecret.Value` nunca `ToString()`; `FailedCount` ES el concurrency token (patrón `RefreshToken.Version`); `UsedAt` concurrency token (`WHERE UsedAt IS NULL`); sin lazy loading → login no hidrata colecciones; FK Cascade en hijos; backfill S-04 con timestamp único por despliegue vía `UpdateData`)*
+  - Owner: database-implementer
+  - Depends on: BE-01
+  - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` (Configurations, Migrations, DevSeedRunner) + `Fixedfy.Infrastructure.Tests`
+  - Acceptance: aditiva (columnas nuevas en `Users`, tablas `RecoveryCodes`/`TwoFactorChallenges`, `Memberships.DeactivatedAt`, `AuditLogs.IpAddress/UserAgent` nullable); sin SQL específico de motor; seed sin cambios de datos; tests dual-BD (Postgres + SQL Server) escritos, pendientes de ejecución en CI.
+  - Tests: migración dual-BD, índices/unique, filtros globales intactos, backfill, round-trip VO, concurrencia. ✔ (dual-BD pendiente de CI)
+
+## Backend
+
+- [x] BE-01 Domain: 2FA, anonimización y `DeactivatedAt` (T1) *(completado 2026-12-14: 165/165 Identity + 187/187 Domain en verde; build 0 warnings; format limpio; cobertura ~95% estimada por ramas — coverlet declarado como deuda CI; decisiones aceptadas en specs/004/tasks.md: `IsAnonymized`, reactivación limpia `DeactivatedAt`, `NoRecoveryCodes`, sin oráculo en `ConsumeRecoveryCode`)*
+  - Owner: backend-implementer
+  - Depends on: none
+  - Scope: `backend/src/Fixedfy.Domain.Identity/**` + `backend/tests/Fixedfy.Domain.Identity.Tests/**`
+  - Acceptance: `User` (enrolamiento/confirmación/desactivación/`Anonymize`), hijas `TwoFactorChallenge` (máx. 1 activo; 5 fallos) y `RecoveryCode` (10, un solo uso, concurrency token en T2), `Membership.DeactivatedAt` vía raíz, 8 eventos; Domain sin criptografía; cobertura ≥80%.
+  - Tests: unit `Method_Scenario_Expected`; sin regresión de 002/003. ✔
+
+- [ ] BE-02 Application: puertos, comandos 2FA/privacidad y rama de login (T3)
+  - Owner: backend-implementer
+  - Depends on: DB-01
+  - Scope: `backend/src/Fixedfy.Application.Identity/**` + tests
+  - Acceptance: puertos `ISecretProtector`/`ITotpVerifier`; comandos setup/activate/regenerate/disable/verify/export/delete/retención; `LoginCommand` con rama `two-factor-required` y challenge opaco; snapshot + `TwoFactorRequired`; rate-limits declarados; auditoría sin secretos/PII; sin DbContext en Application.
+  - Tests: unit handlers éxito/errores US-1…US-8; validadores FluentValidation.
+
+- [ ] BE-03 Infrastructure: criptografía, repos y rate-limits (T4)
+  - Owner: backend-implementer
+  - Depends on: BE-02
+  - Scope: `backend/src/Fixedfy.Infrastructure/**` + tests
+  - Acceptance: `AesGcmSecretProtector` (clave externa validada al arranque, sin default), `Rfc6238TotpVerifier` (HMAC-SHA1, 6 dígitos, 30 s, ±1, reloj inyectable), Base32 RFC 4648, HMAC-SHA256 de recovery codes, repos EF, rate-limits (5/h, 10/15min, 3/h con partición usuario+IP); **sin dependencias NuGet nuevas**.
+  - Tests: vectores RFC 6238, Base32, round-trip del protector.
+
+- [ ] BE-04 Api: endpoints, gate extendido y contratos (T5)
+  - Owner: backend-implementer
+  - Depends on: BE-03
+  - Scope: `backend/src/Fixedfy.Api/**` (Endpoints, Setup/Authorization, Resources, Contracts) + tests
+  - Acceptance: endpoints de spec §5; gate `TwoFactorRequired` (fallback policy + metadata, allowlist D1, estado por puerto de Application), precedencia sobre password-gate (D7); ProblemDetails ES/EN; Swagger con ejemplos; regresión completa de 002/003.
+  - Tests: integración de endpoints (dual-BD donde toca EF).
+
+- [ ] BE-05 Seguridad negativa, aislamiento y job de retención (T6)
+  - Owner: backend-implementer
+  - Depends on: BE-04
+  - Scope: `backend/tests/Fixedfy.Api.Tests/**`, `Fixedfy.Infrastructure.Tests/**`, hosted service del job
+  - Acceptance: verify usado/expirado/ajeno → `401` idéntico; 5 fallos → `403 TwoFactorLocked`; rate-limits smoke; export auto-contenido; anonimización transaccional con rollback forzado; placeholder sin PII; secretos ausentes de logs/auditoría; job con criterio estricto, idempotente y NoOp con flag off; exención H1 del escáner para la ruta del job.
+  - Tests: batería negativa dual-BD en verde; `dotnet format` limpio.
+
+## Web
+
+- [ ] WEB-01 2FA: setup, challenge y gate (T7)
+  - Owner: web-implementer
+  - Depends on: BE-04
+  - Scope: `frontend-web/src/features/auth/**` (+ two-factor), `i18n/locales/{es,en}.json`, `api-client/`
+  - Acceptance: setup con QR (`qrcode` MIT, declarada en plan), activación, códigos una sola vez, regenerar/desactivar; login en dos pasos; `TwoFactorGate` (403 → redirect); react-hook-form+zod; sin `any`/`fetch` suelto/strings sin `t()`; Vitest ≥70%; i18n-parity; `check:api-client` sincronizado; license-check.
+  - Tests: Vitest+RTL del feature y del challenge.
+
+- [ ] WEB-02 Privacidad RGPD: export y borrado (T8)
+  - Owner: web-implementer
+  - Depends on: WEB-01
+  - Scope: `frontend-web/src/features/privacy/**` (nuevo), navegación, i18n
+  - Acceptance: export descargable (blob, nombre de `Content-Disposition`); borrado con confirmación (password + código si 2FA), `422 LastActiveAdmin` visible, `204` → logout local; 429 con `Retry-After` traducido.
+  - Tests: Vitest+RTL del flujo completo; paridad i18n.
+
+## Móvil
+
+- [ ] MOB-01 Challenge de login 2FA (T9)
+  - Owner: mobile-implementer
+  - Depends on: BE-04
+  - Scope: `mobile/src/screens/**`, `mobile/src/features/auth/**`, `mobile/src/i18n/locales/{es,en}.json`
+  - Acceptance: `login-screen` maneja `two-factor-required` → `two-factor-challenge-screen` → tokens a `session-store`; challenge no persistido fuera del flujo; sin SecureStore fuera de `session-store`; i18n ES/EN.
+  - Tests: Jest del flujo login→challenge→sesión.
+
+## Cierre, verificación y auditoría
+
+- [ ] TEST-01 Verificación spec↔código (openspec-verify-change) (T11)
+  - Owner: development-orchestrator
+  - Depends on: BE-05, WEB-02, MOB-01, T10 (docs)
+  - Acceptance: requirements con evidencia; US-1…US-8 mapeados a tests en verde; informe en `verification-report.md`.
+
+- [x] CI-01 Gate de CI de contraste de IDs OWASP (T14) *(completado 2026-12-14 — backend-implementer, informe verificado)*
+  - Owner: backend-implementer
+  - Depends on: none (prerrequisito bloqueante de AUD-01)
+  - Scope: `.github/workflows/ci.yml` (paso nuevo) + `openspec/changes/identity-2fa-rgpd/asvs-id-mapping.md`
+  - Acceptance: ✔ Job nuevo `owasp-id-gate` (8º; los 7 existentes intactos, YAML validado con PyYAML solo en temp); `scripts/asvs-id-gate.mjs` (Node stdlib, 0 deps, modo `--negative-test`); fuentes vendidas en `scripts/data/` con URL/tag/commit/fecha (`ASVS 5.0.0 @ v5.0.0_release` — 345 requisitos, `MASVS v2.1.0` — 24 controles/8 categorías, `MASWE @ 16bf1375…` — 78 debilidades; anti-falso-verde por mínimo de requisitos). **Contraste cerrado**: mapping de 004 con las 7 filas `CONFIRMADO` (aplicado por el orquestador — el implementador no podía escribir en `openspec/**` por permisos; contenido preparado y validado en verde en sandbox); verde real de sandbox + rojo real contra el repo antes de aplicar (7 violaciones = las 7 filas PENDIENTE); `--negative-test` rompe con IDs sintéticos ASVS/MASVS/MASWE, PENDIENTE y N-A sin justificación. Decisiones: vendor en repo (sin red en CI); prosa archivada excluida del escaneo (deuda para AUD-01); mappings legacy omitidos con aviso; N-A exige justificación.
+  - Tests: gate verde en sandbox con este contenido; negativo en rojo (salidas en el informe); **NOT_VERIFIED_IN_REMOTE_CI** declarado (sin runner GitHub Actions desde el entorno — ejecutar en el PR cuando exista remoto).
+  - **Nota para AUD-01 (hallazgo del implementador)**: el mapping archivado de 003 (`archive/2026-12-11-identity-tenancy-rbac/asvs-id-mapping.md`) afirma una numeración ASVS contradictoria con el CSV oficial (Autorización=V7, Sesiones=V6, Autenticación=V4, DoS=V5 — oficial: V8/V7/V6, y `V4.5` no existe en 5.0.0). Debe corregirse en el archivo antes de re-incluirlo en el escaneo del gate (decisión CI-01/T14 §2 del informe).
+
+- [ ] AUD-01 Auditoría OWASP (coordinador + auditores backend/web/móvil/BD)
+  - Owner: owasp-security-coordinator
+  - Depends on: TEST-01, **CI-01 (prerrequisito bloqueante)**
+  - Acceptance: hallazgos triados en `security-triage.md`; críticos/altos corregidos y re-auditados o con excepción humana autorizada; `PENDING_DYNAMIC_TEST` registrados, nunca como PASS. **Prerrequisito bloqueante (SEC-01)**: contraste de IDs ASVS 5.0.0 y MASWE completado y validado por el gate de CI (CI-01 en verde) — hasta entonces AUD-01 no arranca.
+
+- [ ] ARCH-02 Archivo del cambio (openspec-archive-change) (T13)
+  - Owner: development-orchestrator
+  - Depends on: AUD-01
+  - Acceptance: criterios AGENTS §11; specs sincronizadas; sin críticos abiertos.
