@@ -65,12 +65,12 @@
 
 ## Web
 
-- [ ] WEB-00 Design tokens y componentes base (T7a, D10)
+- [x] WEB-00 Design tokens y componentes base (T7a, D10) *(completado 2026-12-15: 19 suites/304 tests; cobertura 94.7%; build CSS 18.36 kB; AA calculado por test; alias legacy preservado)*
   - Owner: web-implementer
   - Depends on: BE-04
   - Scope: `frontend-web/src/styles.css` + componentes de estilo reutilizables (sin dependencias nuevas)
-  - Acceptance: identidad visual cohesionada (tokens + componentes botón/input/card/modal/tabla) con a11y §5 (labels, foco, contraste AA); sin estilos inline masivos; consumido por WEB-01/WEB-02.
-  - Tests: Vitest de clases aplicadas; license-check sin cambios.
+  - Acceptance: identidad visual cohesionada (tokens + componentes botón/input/card/modal/tabla) con a11y §5 (labels, foco, contraste AA); sin estilos inline masivos; consumido por WEB-01/WEB-02. ✔
+  - Tests: Vitest de clases aplicadas + calculo de contraste; license-check sin cambios.
 
 - [ ] WEB-01 2FA: setup, challenge y gate (T7)
   - Owner: web-implementer

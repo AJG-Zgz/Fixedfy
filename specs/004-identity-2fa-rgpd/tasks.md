@@ -45,10 +45,11 @@
 
 ## Frontend web
 
-- [ ] **T7a — Web: design tokens y componentes base (D10)** — Owner: `web-implementer` — Depends: T5
+- [x] **T7a — Web: design tokens y componentes base (D10)** — Owner: `web-implementer` — Depends: T5 — ✅ **COMPLETADO 2026-12-15** (304 tests web en verde, cobertura 94.7%; typecheck/lint/build OK; sin dependencias; AA verificado por test)
   - Paths: `frontend-web/src/styles.css` (tokens CSS custom properties) + componentes de estilo reutilizables (botón primario/secundario/peligro, inputs con estado, card, modal, tabla, estados vacíos/carga) — **sin dependencias nuevas**.
-  - Resultado: identidad visual cohesionada (paleta, tipografía, espaciado, sombras, radios) aplicable a login/2FA/privacidad/users; dark-mode no requerido en MVP (decisión: light); a11y §5 integrada en los componentes (labels, foco visible, contraste AA).
+  - Resultado: identidad visual cohesionada aplicable a login/2FA/privacidad/users; a11y §5 integrada (labels, foco visible, contraste AA).
   - Aceptación: tokens y clases usados por las pantallas nuevas (T7/T8 los consumen); sin estilos inline masivos (§5); snapshot/visual básico verificado en Vitest (clases aplicadas); license-check sin cambios.
+  - **Decisiones del implementador aceptadas**: tokens como fuente única con alias legacy (markup 001-003 intacto, cero ruptura); **dark mode conservado** (preexistente — eliminarlo sería regresión; AA corregido en dark); estados de error unificados a `danger` (`.form-alert` legacy mantiene warning transitorio); guía de uso para WEB-01/02 y valores de tema para MOB-01 en el cabecero de `styles.css`; foco-trap/Esc del modal = JS de componente (WEB-02).
 
 - [ ] **T7 — Web: 2FA (setup, challenge de login, gate)** — Owner: `web-implementer` — Depends: T7a
   - Paths: `frontend-web/src/features/auth/` (+ `two-factor/`), `i18n/locales/{es,en}.json`, `api-client/`, `styles.css`.
