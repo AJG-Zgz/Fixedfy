@@ -34,7 +34,18 @@ export const SCREEN_COLORS = {
   dangerBackground: '#3F1D1D',
   dangerText: '#FECACA',
   dangerTextSoft: '#FCA5A5',
-  primary: '#208AEF',
+  /**
+   * FIX MW-A-01 (AUD-01, owasp-mobile-auditor): el `primary` original
+   * '#208AEF' daba solo 3,53:1 con onPrimary blanco (texto de botón
+   * 16px/700 → exige ≥4,5:1 por WCAG 1.4.3 AA, no cuenta como "large text").
+   * Para '#FFFFFF' (L=1,0) el fondo necesita L ≤ 1,05/4,5 − 0,05 = 0,1833.
+   * '#1673D1' → L=0,1704 → ratio (1,0+0,05)/(0,1704+0,05) = 4,77:1 ≥ 4,5.
+   * Se eligió el azul más cercano al original (matiz ≈210° vs ≈209° del
+   * '#208AEF' descartado, y más claro que el ejemplo del auditor '#1467C8')
+   * para preservar la identidad visual. Regresión cubierta en
+   * `__tests__/theme-contrast.test.ts`.
+   */
+  primary: '#1673D1',
   primaryDisabled: '#1E3A5F',
   onPrimary: '#FFFFFF',
 } as const;
