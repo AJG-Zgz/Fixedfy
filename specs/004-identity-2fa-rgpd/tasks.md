@@ -77,9 +77,10 @@
 
 ## Cierre del cambio
 
-- [ ] **T10 — Documentación y cross-cutting** — Owner: `development-orchestrator` — Depends: T6, T8, T9
-  - Paths: `README.md` (quickstart: flag dev `EnforceForTenantAdmin=false`, flujo 2FA), `THIRD-PARTY-NOTICES.md` (`qrcode` MIT si exige atribución), `frontend-web/src/features/README.md`.
+- [x] **T10 — Documentación y cross-cutting** — Owner: `development-orchestrator` — Depends: T6, T8, T9 — ✅ **COMPLETADO 2026-12-15** (delegado a `backend-implementer` — docs fuera del permiso del orquestador; 4 ficheros)
+  - Paths: `README.md` (quickstart: flag D8, flujo 2FA), `THIRD-PARTY-NOTICES.md` (`qrcode` MIT si exige atribución), `frontend-web/src/features/README.md`.
   - Aceptación: README coherente con el quickstart ejecutable; checklist AGENTS §10 (tests dual-BD, swagger, i18n, license-check, audit log) verificado en el PR.
+  - **Resultados**: README §7 (bloque de env vars: `Identity:TwoFactor:EncryptionKey` obligatoria en Production con fail-fast `ValidateOnStart`, `EnforceForTenantAdmin`, `Retention:DeactivatedUsers`), §7.1 (D8 en dev), §7.2 nueva (2FA/privacidad enlazada a la spec, rutas verificadas contra el código), §10 (896 offline); `THIRD-PARTY-NOTICES.md` + `qrcode 1.5.4 MIT`; `deploy/README.md` con las 4 variables + generación de clave + nota de que el stack Docker corre en Development; features/README.md documenta `two-factor/` (complemento de WEB-01, delegado a la sesión web).
 
 ## Verificación y auditoría
 
