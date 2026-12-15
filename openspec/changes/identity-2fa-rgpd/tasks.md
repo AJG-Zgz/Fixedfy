@@ -72,7 +72,7 @@
   - Acceptance: identidad visual cohesionada (tokens + componentes botón/input/card/modal/tabla) con a11y §5 (labels, foco, contraste AA); sin estilos inline masivos; consumido por WEB-01/WEB-02. ✔
   - Tests: Vitest de clases aplicadas + calculo de contraste; license-check sin cambios.
 
-- [ ] WEB-01 2FA: setup, challenge y gate (T7)
+- [x] WEB-01 2FA: setup, challenge y gate (T7) *(completado 2026-12-15: 24 suites/379 tests; lint 0; cobertura 92.7%; qrcode lazy; H-13 cumplido con patrón confirmado por lectura)*
   - Owner: web-implementer
   - Depends on: WEB-00
   - Scope: `frontend-web/src/features/auth/**` (+ two-factor), `i18n/locales/{es,en}.json`, `api-client/`, `styles.css`

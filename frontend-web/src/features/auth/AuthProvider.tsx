@@ -6,7 +6,9 @@ import {
   subscribePasswordChangeRequired,
   subscribeSessionEnded,
   subscribeSessionExpired,
+  subscribeTwoFactorRequired,
 } from './session-events';
+import { TWO_FACTOR_SETTINGS_PATH } from './TwoFactorGate';
 
 interface AuthProviderProps {
   readonly children: ReactNode;
@@ -57,6 +59,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
     () =>
       subscribePasswordChangeRequired(() => {
         navigate('/change-password', { replace: true });
+      }),
+    [navigate],
+  );
+
+  // Gate US-3 (spec 004): el middleware detectó `403 TwoFactorRequired`. Espejo
+  // del anterior: la navegación vive aquí (el middleware no conoce el router) y
+  // `TwoFactorGate` mantiene el bloqueo hasta completar la activación.
+  useEffect(
+    () =>
+      subscribeTwoFactorRequired(() => {
+        navigate(TWO_FACTOR_SETTINGS_PATH, { replace: true });
       }),
     [navigate],
   );

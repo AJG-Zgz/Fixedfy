@@ -59,7 +59,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Autentica email/password y devuelve un access token (cookie refresh httpOnly) */
+        /** Autentica email/password; con 2FA habilitada emite un desafio sin tokens (spec 004 US-2) */
         post: operations["authLogin"];
         delete?: never;
         options?: never;
@@ -95,6 +95,23 @@ export interface paths {
         put?: never;
         /** Revoca la sesion actual o todas las sesiones del usuario */
         post: operations["authLogout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/2fa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verifica el desafio de 2FA del login y emite la sesion completa (spec 004 US-2) */
+        post: operations["authTwoFactorVerify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -153,6 +170,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Genera el enrolamiento pendiente: {secret, otpauth-uri} mostrados UNA sola vez (spec 004 US-1) */
+        post: operations["twoFactorSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirma el enrolamiento con un TOTP valido y emite 10 codigos de recuperacion UNA sola vez (spec 004 US-1) */
+        post: operations["twoFactorActivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/recovery-codes/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Emite un nuevo bloque de 10 codigos de recuperacion invalidando el anterior (spec 004 US-4) */
+        post: operations["twoFactorRegenerateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desactiva 2FA verificando password + segundo factor (spec 004 US-5); prohibida al TenantAdmin activo */
+        post: operations["twoFactorDisable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -188,6 +273,47 @@ export interface components {
             "expires-in": number;
             /** @description US-6 (spec 003): mientras sea true, todo endpoint autenticado salvo me/change-password y auth/refresh|logout responde 403 PasswordChangeRequired */
             "password-change-required": boolean;
+            /** @description US-2 (spec 004): SIEMPRE false en este cuerpo (con 2FA habilitada el login emite TwoFactorChallengeResponse sin tokens). Campo aditivo del contrato kebab-case */
+            "two-factor-required": boolean;
+        };
+        /** @description US-2 (spec 004): cuerpo REDUCIDO del primer paso del login con 2FA habilitada. SIN access-token y SIN cookie refresh: la sesion la emite auth/2fa/verify */
+        TwoFactorChallengeResponse: {
+            /** @description Siempre true en este cuerpo: hay desafio de segundo factor pendiente */
+            "two-factor-required": boolean;
+            /** @description Challenge opaco de un solo proposito y una sola vista (TTL 300 s, maximo 1 activo; un login nuevo lo invalida). Nunca en logs, auditoria ni persistencia del cliente fuera del flujo */
+            "two-factor-token": string;
+            /** @description Vida del desafio en segundos */
+            "expires-in": number;
+        };
+        /** @description Cuerpo nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace. La identidad sale del challenge, jamas del cuerpo */
+        TwoFactorVerifyRequest: {
+            /** Format: password */
+            "two-factor-token"?: string | null;
+            /** @description TOTP de 6 digitos (RFC 6238) o codigo de recuperacion xxxxx-xxxxx */
+            code?: string | null;
+        };
+        /** @description Cuerpo de me/2fa/activate y me/2fa/recovery-codes/regenerate (nullable a proposito, 400 antes que fallo de enlace) */
+        TwoFactorCodeRequest: {
+            /** @description TOTP de 6 digitos (o codigo de recuperacion donde el contrato lo admite) */
+            code?: string | null;
+        };
+        /** @description Cuerpo de me/2fa/disable (US-5) y de DELETE /me (US-7, WEB-02): password + segundo factor */
+        TwoFactorDisableRequest: {
+            /** Format: password */
+            password?: string | null;
+            /** @description TOTP vigente o codigo de recuperacion no usado */
+            code?: string | null;
+        };
+        /** @description US-1 (spec 004): secreto Base32 (160 bits) y URI otpauth para el QR. Se muestran UNA sola vez; el servidor solo persiste la cifra AES-256-GCM. Nunca en logs ni estado persistido del cliente */
+        TwoFactorSetupResponse: {
+            /** @description Secreto TOTP en Base32 (entrada manual en la app de autenticacion) */
+            secret: string;
+            /** @description URI otpauth://totp/… que el frontend renderiza como QR en memoria (libreria qrcode) */
+            "otpauth-uri": string;
+        };
+        /** @description Bloque de 10 codigos de recuperacion en claro (formato xxxxx-xxxxx): se muestran UNA sola vez, en el servidor solo persisten hashes HMAC-SHA256 */
+        RecoveryCodesResponse: {
+            "recovery-codes": string[];
         };
         UserListItemResponse: {
             /** Format: uuid */
@@ -248,7 +374,7 @@ export interface components {
             status?: number;
             detail?: string;
             instance?: string;
-            /** @description Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired) */
+            /** @description Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory) */
             code: string;
             /** @description Segundos hasta poder reintentar (AccountLocked) */
             "retry-after-seconds"?: number;
@@ -348,13 +474,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Credenciales validas; el refresh token viaja SOLO en la cookie */
+            /** @description Credenciales validas; el refresh token viaja SOLO en la cookie. Con 2FA habilitada el cuerpo es TwoFactorChallengeResponse (sin access-token ni cookie) segun spec 004 US-2 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuthResponse"];
+                    "application/json": components["schemas"]["AuthResponse"] | components["schemas"]["TwoFactorChallengeResponse"];
                 };
             };
             /** @description Validacion fallida */
@@ -481,6 +607,86 @@ export interface operations {
             };
             /** @description Access token ausente o invalido */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    authTwoFactorVerify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Desafio valido; mismo cuerpo que el login normal + cookie refresh httpOnly rotativa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description Validacion o codigo invalido (ValidationFailed/TwoFactorCodeInvalid; hasta 4 fallos por desafio) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Challenge usado, desconocido, expirado o re-validado en falso (TwoFactorTokenInvalid; respuesta UNIFORME sin oraculo, ARCH-01/H-06) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Desafio bloqueado tras 5 codigos invalidos (TwoFactorLocked; se sale con un login nuevo) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (10/15min por usuario+IP mas techo grueso por IP, spec 004; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio de autenticacion no disponible */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -748,6 +954,356 @@ export interface operations {
                 };
             };
             /** @description Rate limit excedido (5/min por usuario y por IP, F-07; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    twoFactorSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enrolamiento pendiente; el secreto solo se entrega en esta respuesta (persiste cifrado, nunca en logs/auditoria) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorSetupResponse"];
+                };
+            };
+            /** @description Validacion fallida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01): con password pendiente responde 403 PasswordChangeRequired */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description 2FA ya activada (TwoFactorAlreadyEnabled; para re-enrolar hay que desactivar primero) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    twoFactorActivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 2FA activada (TwoFactorEnabled=true); los codigos en claro solo viajan en esta respuesta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResponse"];
+                };
+            };
+            /** @description Codigo TOTP invalido o validacion (TwoFactorCodeInvalid/ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No hay enrolamiento pendiente (TwoFactorNotPending; vuelve a ejecutar setup) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (10/15min por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    twoFactorRegenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Nuevos codigos en claro (UNA sola vez); los anteriores quedan invalidos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResponse"];
+                };
+            };
+            /** @description Codigo invalido o validacion (TwoFactorCodeInvalid/ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description 2FA no activada (TwoFactorNotEnabled) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    twoFactorDisable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorDisableRequest"];
+            };
+        };
+        responses: {
+            /** @description 2FA desactivada: secreto, codigos y desafios pendientes eliminados */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Codigo invalido (TwoFactorCodeInvalid) o validacion */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Contrasena incorrecta (InvalidCredentials) o access token ausente/invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Admin activo con organizacion activa (TwoFactorMandatory, regla de dominio H-11) o 2FA no activada (TwoFactorNotEnabled) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
             429: {
                 headers: {
                     /** @description Segundos hasta poder reintentar */

@@ -4,7 +4,8 @@
   },
   "nav": {
     "label": "Main navigation",
-    "home": "Home"
+    "home": "Home",
+    "security": "Security"
   },
   "common": {
     "error": {
@@ -76,6 +77,112 @@
       "RateLimitExceeded": "Too many attempts. Wait before retrying the password change.",
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The password could not be changed. Please try again."
+    }
+  },
+  "twoFactor": {
+    "retryInSeconds": "You can try again in {{seconds}} s.",
+    "modal": {
+      "close": "Close dialog"
+    },
+    "settings": {
+      "title": "Account security",
+      "subtitle": "Turn on two-step verification and manage your recovery codes.",
+      "stateLabel": "Two-step verification",
+      "enabled": "Enabled",
+      "disabled": "Not enabled",
+      "enabledNote": "Your account requires a second factor at sign-in and for sensitive operations.",
+      "disabledNote": "Your account only uses a password. Enable a second factor to protect it better.",
+      "lossWarning": "Save your recovery codes: without the device and without the codes you will be locked out and must contact support.",
+      "enableAction": "Turn on 2FA",
+      "enabling": "Preparing 2FA…",
+      "regenerateAction": "Regenerate codes",
+      "disableAction": "Turn off 2FA",
+      "activated": "Two-step verification enabled successfully.",
+      "regenerated": "New recovery codes generated; the previous ones no longer work.",
+      "disabledDone": "Two-step verification turned off.",
+      "alreadyEnabled": "Two-step verification is already enabled on your account.",
+      "setupCancelled": "The pending setup has been cancelled."
+    },
+    "gate": {
+      "message": "You must enable two-step verification to use your administrator account. Continue on the security screen."
+    },
+    "setup": {
+      "title": "Set up your authenticator app",
+      "intro": "Scan this QR code with your app or enter the key manually. It is shown only once.",
+      "qrAlt": "QR code with the authenticator app configuration",
+      "qrFailed": "The QR code could not be rendered. Enter the key manually in your app.",
+      "secretLabel": "Secret key",
+      "copySecret": "Copy key",
+      "secretCopied": "Key copied to the clipboard.",
+      "step2Title": "Confirm with a code",
+      "codeLabel": "6-digit code",
+      "activate": "Confirm and activate",
+      "activating": "Turning on…",
+      "cancel": "Cancel setup"
+    },
+    "challenge": {
+      "title": "Two-step verification",
+      "subtitle": "Enter the code from your app or a recovery code.",
+      "codeLabel": "Verification code",
+      "submit": "Verify",
+      "submitting": "Verifying…",
+      "expiresHint": "This verification link expires in about {{minutes}} minutes.",
+      "expired": "The verification link or the code is no longer valid. Please sign in again.",
+      "locked": "Too many failed attempts. Sign in again to get a new link.",
+      "relogin": "Back to sign in"
+    },
+    "recovery": {
+      "title": "Recovery codes",
+      "intro": "Store these codes in a safe place. Each code can be used only once.",
+      "warning": "These codes are shown ONE time only and cannot be retrieved later. Save them before continuing.",
+      "listLabel": "Recovery codes list",
+      "copy": "Copy codes",
+      "copied": "Codes copied to the clipboard.",
+      "copyUnavailable": "Your browser does not allow copying. Write the codes down manually.",
+      "savedCheckbox": "I have stored my recovery codes in a safe place",
+      "close": "Got it, close"
+    },
+    "regenerate": {
+      "title": "Regenerate recovery codes",
+      "intro": "A new set of codes will be created and the current ones will stop working.",
+      "warning": "The current codes will be invalidated. You need a valid code to confirm.",
+      "codeLabel": "Current code (6 digits or recovery)",
+      "confirm": "Generate new codes",
+      "working": "Regenerating…",
+      "cancel": "Cancel"
+    },
+    "disable": {
+      "title": "Turn off two-step verification",
+      "intro": "You are about to remove the second factor from your account.",
+      "warning": "Turning off 2FA lowers your account security. Enter your password and a valid code.",
+      "continue": "Continue",
+      "cancel": "Cancel",
+      "passwordLabel": "Current password",
+      "codeLabel": "Verification code",
+      "confirm": "Confirm disable",
+      "working": "Turning off…"
+    },
+    "validation": {
+      "codeRequired": "Enter a verification code.",
+      "totpRequired": "Enter the code from your app.",
+      "totpFormat": "The code must have 6 digits.",
+      "codeFormat": "Enter a 6-digit code or a recovery code (format XXXXX-XXXXX).",
+      "passwordRequired": "Enter your password."
+    },
+    "errors": {
+      "TwoFactorCodeInvalid": "The code is invalid or has already been used.",
+      "TwoFactorTokenInvalid": "The link or code is no longer valid. Please sign in again.",
+      "TwoFactorLocked": "Too many failed attempts. Please sign in again.",
+      "TwoFactorAlreadyEnabled": "Two-step verification is already enabled on your account.",
+      "TwoFactorNotPending": "There is no pending setup. Start the activation again.",
+      "TwoFactorNotEnabled": "Two-step verification is not enabled on your account yet.",
+      "TwoFactorMandatory": "Administrators cannot turn off two-step verification.",
+      "InvalidCredentials": "The password is incorrect.",
+      "NoActiveMembership": "You have no active organization. Contact your administrator.",
+      "ValidationFailed": "Check the form fields and try again.",
+      "RateLimitExceeded": "Too many attempts. Wait before retrying.",
+      "NetworkError": "Could not reach the server. Check your connection.",
+      "Unknown": "The operation could not be completed. Please try again."
     }
   },
   "users": {

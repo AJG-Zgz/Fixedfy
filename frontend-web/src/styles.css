@@ -1123,3 +1123,128 @@ body {
 .invite-submit {
   align-self: flex-start;
 }
+
+/* ===== 10. 2FA (features/auth/two-factor, spec 004 WEB-01) ==================
+   Clases propias del flujo de verificación en dos pasos. Toda la paleta/medidas
+   sale de los tokens: cero valores crudos, cero estilos inline (§5). */
+
+/* Página de seguridad: tarjetas apiladas con ritmo del espaciado base. */
+.settings-security {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+/* Fallback de enlace para acciones secundarias sobre texto (re-login). */
+.link-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ff-color-primary);
+  font: inherit;
+  font-weight: var(--ff-font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--ff-color-primary-hover);
+}
+
+/* QR centrado: imagen sobre fondo blanco (los QR escanean mejor sin tinte de
+   tema) y borde fuerte ≥3:1 UI no textual. */
+.two-factor-setup__qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ff-space-2);
+  margin: var(--ff-space-3) 0;
+}
+
+.two-factor-setup__qr-image {
+  display: block;
+  width: 14rem;
+  height: 14rem;
+  padding: var(--ff-space-2);
+  background: #ffffff;
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-md);
+}
+
+.two-factor-setup__step2 {
+  margin: var(--ff-space-4) 0 0;
+  font-size: var(--ff-text-lg);
+}
+
+/* Secreto Base32 en mono, seleccionable, sobre superficie sutil. */
+.two-factor-setup__secret {
+  display: block;
+  margin: var(--ff-space-1) 0 var(--ff-space-2);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-color-bg-subtle);
+  font-family: var(--ff-font-family-mono);
+  font-size: var(--ff-text-sm);
+  letter-spacing: 0.08em;
+  word-break: break-all;
+}
+
+/* Formularios del feature (activar, challenge, modales): campos verticales. */
+.two-factor-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+  margin-top: var(--ff-space-3);
+}
+
+.two-factor-challenge__relogin {
+  margin: var(--ff-space-4) 0 0;
+  text-align: center;
+}
+
+/* Códigos de recuperación: rejilla mono de 10, legible y copiable. */
+.two-factor-recovery__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-3);
+  margin-top: var(--ff-space-3);
+}
+
+.recovery-codes {
+  list-style: none;
+  margin: var(--ff-space-3) 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--ff-space-2);
+}
+
+.recovery-codes__item {
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-color-bg-subtle);
+  text-align: center;
+}
+
+.recovery-codes__value {
+  display: inline-block;
+  padding: var(--ff-space-1) var(--ff-space-2);
+  font-family: var(--ff-font-family-mono);
+  font-size: var(--ff-text-base);
+  letter-spacing: 0.1em;
+}
+
+/* Acción alineada a la derecha del modal de 2FA (dentro de `.two-factor-form`,
+   fuera del `<footer>` del contrato cuando el pie es parte del formulario). */
+.modal__footer--form {
+  margin-top: var(--ff-space-4);
+}
+
+.modal__body-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-3);
+}

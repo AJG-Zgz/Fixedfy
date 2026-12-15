@@ -4,7 +4,8 @@
   },
   "nav": {
     "label": "Navegación principal",
-    "home": "Inicio"
+    "home": "Inicio",
+    "security": "Seguridad"
   },
   "common": {
     "error": {
@@ -76,6 +77,112 @@
       "RateLimitExceeded": "Demasiados intentos. Espera antes de reintentar el cambio de contraseña.",
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
       "Unknown": "No se pudo cambiar la contraseña. Inténtalo de nuevo."
+    }
+  },
+  "twoFactor": {
+    "retryInSeconds": "Podrás reintentar en {{seconds}} s.",
+    "modal": {
+      "close": "Cerrar ventana"
+    },
+    "settings": {
+      "title": "Seguridad de la cuenta",
+      "subtitle": "Activa la verificación en dos pasos y gestiona tus códigos de recuperación.",
+      "stateLabel": "Verificación en dos pasos",
+      "enabled": "Activada",
+      "disabled": "No activada",
+      "enabledNote": "Tu cuenta exige un segundo factor al iniciar sesión y para operaciones sensibles.",
+      "disabledNote": "Tu cuenta solo usa contraseña. Activa un segundo factor para protegerla mejor.",
+      "lossWarning": "Guarda tus códigos de recuperación: sin el dispositivo y sin los códigos quedarás bloqueado y deberás contactar con el soporte.",
+      "enableAction": "Activar 2FA",
+      "enabling": "Preparando 2FA…",
+      "regenerateAction": "Regenerar códigos",
+      "disableAction": "Desactivar 2FA",
+      "activated": "Verificación en dos pasos activada correctamente.",
+      "regenerated": "Se han generado códigos de recuperación nuevos; los anteriores ya no funcionan.",
+      "disabledDone": "Verificación en dos pasos desactivada.",
+      "alreadyEnabled": "Tu cuenta ya tiene la verificación en dos pasos activada.",
+      "setupCancelled": "Se ha cancelado la configuración pendiente."
+    },
+    "gate": {
+      "message": "Debes activar la verificación en dos pasos para usar tu cuenta de administrador. Continúa en la pantalla de seguridad."
+    },
+    "setup": {
+      "title": "Configura tu aplicación de autenticación",
+      "intro": "Escanea este código QR con tu aplicación o introduce la clave manualmente. Se muestra una sola vez.",
+      "qrAlt": "Código QR con la configuración de la aplicación de autenticación",
+      "qrFailed": "No se pudo generar el QR. Introduce la clave manualmente en tu aplicación.",
+      "secretLabel": "Clave secreta",
+      "copySecret": "Copiar clave",
+      "secretCopied": "Clave copiada al portapapeles.",
+      "step2Title": "Confirma con un código",
+      "codeLabel": "Código de 6 dígitos",
+      "activate": "Confirmar y activar",
+      "activating": "Activando…",
+      "cancel": "Cancelar configuración"
+    },
+    "challenge": {
+      "title": "Verificación en dos pasos",
+      "subtitle": "Introduce el código de tu aplicación o un código de recuperación.",
+      "codeLabel": "Código de verificación",
+      "submit": "Verificar",
+      "submitting": "Verificando…",
+      "expiresHint": "Este enlace de verificación caduca en unos {{minutes}} minutos.",
+      "expired": "El enlace de verificación o el código ya no son válidos. Vuelve a iniciar sesión.",
+      "locked": "Demasiados intentos fallidos. Vuelve a iniciar sesión para recibir un enlace nuevo.",
+      "relogin": "Volver a iniciar sesión"
+    },
+    "recovery": {
+      "title": "Códigos de recuperación",
+      "intro": "Guarda estos códigos en un lugar seguro. Cada uno se usa una sola vez.",
+      "warning": "Estos códigos se muestran UNA sola vez y no podrás volver a verlos. Guárdalos antes de continuar.",
+      "listLabel": "Lista de códigos de recuperación",
+      "copy": "Copiar códigos",
+      "copied": "Códigos copiados al portapapeles.",
+      "copyUnavailable": "Tu navegador no permite copiar. Anota los códigos manualmente.",
+      "savedCheckbox": "He guardado mis códigos de recuperación en un lugar seguro",
+      "close": "Entendido, cerrar"
+    },
+    "regenerate": {
+      "title": "Regenerar códigos de recuperación",
+      "intro": "Se creará un bloque nuevo de códigos y los actuales dejarán de funcionar.",
+      "warning": "Los códigos actuales quedarán invalidados. Necesitas un código vigente para confirmar.",
+      "codeLabel": "Código actual (6 dígitos o de recuperación)",
+      "confirm": "Generar códigos nuevos",
+      "working": "Regenerando…",
+      "cancel": "Cancelar"
+    },
+    "disable": {
+      "title": "Desactivar la verificación en dos pasos",
+      "intro": "Vas a desactivar el segundo factor de tu cuenta.",
+      "warning": "Desactivar 2FA reduce la seguridad de tu cuenta. Introduce tu contraseña y un código vigente.",
+      "continue": "Continuar",
+      "cancel": "Cancelar",
+      "passwordLabel": "Contraseña actual",
+      "codeLabel": "Código de verificación",
+      "confirm": "Confirmar desactivación",
+      "working": "Desactivando…"
+    },
+    "validation": {
+      "codeRequired": "Introduce un código de verificación.",
+      "totpRequired": "Introduce el código de tu aplicación.",
+      "totpFormat": "El código debe tener 6 dígitos.",
+      "codeFormat": "Introduce un código de 6 dígitos o de recuperación (formato XXXXX-XXXXX).",
+      "passwordRequired": "Introduce tu contraseña."
+    },
+    "errors": {
+      "TwoFactorCodeInvalid": "El código no es válido o ya fue usado.",
+      "TwoFactorTokenInvalid": "El enlace o el código ya no es válido. Vuelve a iniciar sesión.",
+      "TwoFactorLocked": "Demasiados intentos fallidos. Vuelve a iniciar sesión.",
+      "TwoFactorAlreadyEnabled": "Tu cuenta ya tiene la verificación en dos pasos activada.",
+      "TwoFactorNotPending": "No hay ninguna configuración pendiente. Vuelve a empezar.",
+      "TwoFactorNotEnabled": "Tu cuenta todavía no tiene 2FA activada.",
+      "TwoFactorMandatory": "Los administradores no pueden desactivar la verificación en dos pasos.",
+      "InvalidCredentials": "La contraseña no es correcta.",
+      "NoActiveMembership": "No tienes ninguna organización activa. Contacta con el administrador.",
+      "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "RateLimitExceeded": "Demasiados intentos. Espera antes de reintentar.",
+      "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+      "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
     }
   },
   "users": {

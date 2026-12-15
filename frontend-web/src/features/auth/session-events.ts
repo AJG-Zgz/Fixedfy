@@ -61,3 +61,24 @@ export function notifyPasswordChangeRequired(): void {
     listener();
   }
 }
+
+const twoFactorListeners = new Set<SessionListener>();
+
+/**
+ * Gate US-3 (spec 004): el middleware detectó un `403 TwoFactorRequired` en una
+ * petición autenticada (admin activo sin 2FA). El provider navega a
+ * `/settings/security` y `TwoFactorGate` bloquea el resto de la app hasta
+ * activar el segundo factor (espejo exacto del gate de contraseña).
+ */
+export function subscribeTwoFactorRequired(listener: SessionListener): () => void {
+  twoFactorListeners.add(listener);
+  return () => {
+    twoFactorListeners.delete(listener);
+  };
+}
+
+export function notifyTwoFactorRequired(): void {
+  for (const listener of [...twoFactorListeners]) {
+    listener();
+  }
+}

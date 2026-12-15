@@ -4,10 +4,10 @@ import { createSessionFetch } from '../features/auth/api/auth-middleware';
 import type { AuthSessionBridge } from '../features/auth/auth-session';
 
 /**
- * Middleware de sesión (tarea 5.2 + gate H6/US-6 de spec 003): Bearer en
- * memoria, un ÚNICO refresh ante 401 de ruta protegida y reintento; sin bucles
- * en login/refresh/logout; detección transversal del `403
- * PasswordChangeRequired` que activa el gate.
+ * Middleware de sesión (tarea 5.2 + gate H6/US-6 de spec 003 + gate 2FA US-3 de
+ * spec 004): Bearer en memoria, un ÚNICO refresh ante 401 de ruta protegida y
+ * reintento; sin bucles en login/verify/refresh/logout; detección transversal de
+ * los dos `403` de gate con matrices de exención distintas (S-01).
  */
 function request(path: string, init?: RequestInit): Request {
   return new Request(`http://api.test${path}`, init);
@@ -19,6 +19,7 @@ function createBridge(overrides: Partial<AuthSessionBridge> = {}): AuthSessionBr
     refresh: () => Promise.resolve('access-nuevo'),
     onSessionExpired: () => undefined,
     onPasswordChangeRequired: () => undefined,
+    onTwoFactorRequired: () => undefined,
     ...overrides,
   };
 }
@@ -130,6 +131,7 @@ describe('auth-middleware (tarea 5.2)', () => {
 
   it.each([
     '/api/v1/auth/login',
+    '/api/v1/auth/2fa/verify',
     '/api/v1/auth/refresh',
     '/api/v1/auth/logout',
     '/api/v1/auth/login/',
@@ -288,5 +290,135 @@ describe('auth-middleware (tarea 5.2)', () => {
     expect(response.status).toBe(403);
     expect(baseFetch).toHaveBeenCalledTimes(2);
     expect(onPasswordChangeRequired).toHaveBeenCalledTimes(1);
+  });
+
+  // --- spec 004 (WEB-01): detección transversal del gate 403 TwoFactorRequired ---
+
+  it('un 403 TwoFactorRequired de ruta protegida notifica el gate 2FA y no refresca', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(403, { code: 'TwoFactorRequired' })),
+    );
+    const refresh = vi.fn(() => Promise.resolve('access-nuevo'));
+    const onTwoFactorRequired = vi.fn();
+    const onPasswordChangeRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ refresh, onTwoFactorRequired, onPasswordChangeRequired }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/users'));
+
+    expect(response.status).toBe(403);
+    expect(onTwoFactorRequired).toHaveBeenCalledTimes(1);
+    expect(onPasswordChangeRequired).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    // El cuerpo queda intacto para el consumidor (openapi-fetch lo lee después).
+    await expect(response.json()).resolves.toMatchObject({ code: 'TwoFactorRequired' });
+  });
+
+  it('el 403 TwoFactorRequired en ruta exenta de password-gate NO notifica el de contraseña', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(403, { code: 'TwoFactorRequired' })),
+    );
+    const onTwoFactorRequired = vi.fn();
+    const onPasswordChangeRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onTwoFactorRequired, onPasswordChangeRequired }),
+    });
+
+    await fetchImpl(request('/api/v1/users'));
+
+    expect(onTwoFactorRequired).toHaveBeenCalledTimes(1);
+    expect(onPasswordChangeRequired).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '/api/v1/auth/login',
+    '/api/v1/auth/2fa/verify',
+    '/api/v1/auth/refresh',
+    '/api/v1/auth/logout',
+    '/api/v1/me/change-password',
+    '/api/v1/me/2fa/setup',
+    '/api/v1/me/2fa/activate',
+    '/api/v1/me/2fa/recovery-codes/regenerate',
+    '/api/v1/me/2fa/disable',
+    '/api/v1/me/export',
+    '/api/v1/me',
+  ])('el gate 2FA NO se notifica desde la ruta exenta %s (matriz S-01)', async (path) => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(403, { code: 'TwoFactorRequired' })),
+    );
+    const onTwoFactorRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onTwoFactorRequired }),
+    });
+
+    const response = await fetchImpl(request(path, { method: 'POST' }));
+
+    expect(response.status).toBe(403);
+    expect(onTwoFactorRequired).not.toHaveBeenCalled();
+  });
+
+  it('export/me SÍ vigilan el gate de contraseña (exentos solo del de 2FA, S-01)', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(403, { code: 'PasswordChangeRequired' })),
+    );
+    const onPasswordChangeRequired = vi.fn();
+    const onTwoFactorRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onPasswordChangeRequired, onTwoFactorRequired }),
+    });
+
+    await fetchImpl(request('/api/v1/me/export'));
+    await fetchImpl(request('/api/v1/me', { method: 'DELETE' }));
+
+    expect(onPasswordChangeRequired).toHaveBeenCalledTimes(2);
+    expect(onTwoFactorRequired).not.toHaveBeenCalled();
+  });
+
+  it('detecta el gate 2FA también en la respuesta del reintento post-refresh', async () => {
+    let call = 0;
+    const baseFetch = vi.fn<ApiFetch>(() => {
+      call += 1;
+      return Promise.resolve(
+        call === 1
+          ? new Response(null, { status: 401 })
+          : problemResponse(403, { code: 'TwoFactorRequired' }),
+      );
+    });
+    const onTwoFactorRequired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ onTwoFactorRequired }),
+    });
+
+    const response = await fetchImpl(request('/api/v1/users'));
+
+    expect(response.status).toBe(403);
+    expect(onTwoFactorRequired).toHaveBeenCalledTimes(1);
+  });
+
+  it('el 401 de auth/2fa/verify no dispara refresh ni expira la sesión (pre-sesión)', async () => {
+    const baseFetch = vi.fn<ApiFetch>(() =>
+      Promise.resolve(problemResponse(401, { code: 'TwoFactorTokenInvalid' })),
+    );
+    const refresh = vi.fn(() => Promise.resolve('access-nuevo'));
+    const onSessionExpired = vi.fn();
+    const fetchImpl = createSessionFetch({
+      baseFetch,
+      getSession: () => createBridge({ refresh, onSessionExpired }),
+    });
+
+    const response = await fetchImpl(
+      request('/api/v1/auth/2fa/verify', { method: 'POST' }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(baseFetch).toHaveBeenCalledTimes(1);
   });
 });

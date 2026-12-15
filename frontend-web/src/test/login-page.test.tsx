@@ -10,6 +10,7 @@ import { renderAppAt } from './render-app';
 vi.mock('../features/auth/api/auth-api', () => ({
   authApi: {
     login: vi.fn(),
+    verifyTwoFactor: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
     changeOwnPassword: vi.fn(),
@@ -24,6 +25,7 @@ function renderLoginPage() {
     <MemoryRouter initialEntries={['/login']}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/login/2fa" element={<div data-testid="challenge">challenge</div>} />
         <Route path="/" element={<div data-testid="home">home</div>} />
       </Routes>
     </MemoryRouter>,
@@ -39,7 +41,7 @@ function fillForm(email: string, password: string): void {
  * LoginPage (tarea 5.4): layout accesible con selector de idioma, redirect si
  * ya hay sesión y navegación a `/` tras un login correcto.
  */
-describe('LoginPage (tarea 5.4)', () => {
+describe('LoginPage (tarea 5.4; dos pasos en 004)', () => {
   beforeEach(() => {
     loginMock.mockReset();
     refreshMock.mockReset();
@@ -48,6 +50,9 @@ describe('LoginPage (tarea 5.4)', () => {
       accessToken: null,
       status: 'anonymous',
       passwordChangeRequired: false,
+      twoFactorRequired: false,
+      twoFactorEnabled: false,
+      twoFactorChallenge: null,
     });
   });
 
@@ -73,9 +78,8 @@ describe('LoginPage (tarea 5.4)', () => {
 
   it('tras un login correcto navega a /', async () => {
     loginMock.mockResolvedValue({
-      accessToken: 'jwt',
-      expiresIn: 900,
-      passwordChangeRequired: false,
+      kind: 'session',
+      tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false },
     });
     renderLoginPage();
 
@@ -85,6 +89,24 @@ describe('LoginPage (tarea 5.4)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('home')).toBeInTheDocument();
     });
+  });
+
+  it('tras un login con two-factor-required navega a /login/2fa (US-2, spec 004)', async () => {
+    loginMock.mockResolvedValue({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-1', expiresIn: 300 },
+    });
+    renderLoginPage();
+
+    fillForm('admin@fixedfy.test', 'Admin123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('challenge')).toBeInTheDocument();
+    });
+    // Sin sesión todavía: el desafío vive solo en memoria del store.
+    expect(useAuthStore.getState().status).toBe('anonymous');
+    expect(localStorage.length).toBe(0);
   });
 
   it('App monta la ruta /login sin romper el shell', async () => {

@@ -11,6 +11,8 @@ export interface AuthSessionBridge {
   onSessionExpired(): void;
   /** El middleware detectó un `403 PasswordChangeRequired` (gate H6/US-6). */
   onPasswordChangeRequired(): void;
+  /** El middleware detectó un `403 TwoFactorRequired` (spec 004 US-3, gate 2FA). */
+  onTwoFactorRequired(): void;
 }
 
 let currentBridge: AuthSessionBridge | null = null;

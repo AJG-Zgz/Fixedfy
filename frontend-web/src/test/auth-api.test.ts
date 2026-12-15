@@ -33,18 +33,21 @@ function createApiWith(fetchImpl: ApiFetch) {
 }
 
 describe('auth-api (tarea 5.1)', () => {
-  it('login envía email/password con credenciales y devuelve el token kebab-case', async () => {
+  it('login envía email/password con credenciales y devuelve la sesión kebab-case', async () => {
     const { api, fetchMock } = createApiWith(() =>
       Promise.resolve(jsonResponse(200, { 'access-token': 'jwt-1', 'expires-in': 900 })),
     );
 
-    const tokens = await api.login({ email: 'admin@fixedfy.test', password: 'Admin123!' });
+    const result = await api.login({ email: 'admin@fixedfy.test', password: 'Admin123!' });
 
-    expect(tokens).toEqual({
-      accessToken: 'jwt-1',
-      expiresIn: 900,
-      // 003 §5: campo aditivo; ausente (proxy antiguo) ⇒ gate cerrado por defecto.
-      passwordChangeRequired: false,
+    expect(result).toEqual({
+      kind: 'session',
+      tokens: {
+        accessToken: 'jwt-1',
+        expiresIn: 900,
+        // 003 §5: campo aditivo; ausente (proxy antiguo) ⇒ gate cerrado por defecto.
+        passwordChangeRequired: false,
+      },
     });
     const request = fetchMock.mock.calls[0]?.[0];
     expect(request?.url).toBe('http://api.test/api/v1/auth/login');
@@ -197,8 +200,99 @@ describe('auth-api (tarea 5.1)', () => {
       ),
     );
 
-    const tokens = await api.login({ email: 'invited@acme.test', password: 'Temporal9$' });
-    expect(tokens.passwordChangeRequired).toBe(true);
+    const result = await api.login({ email: 'invited@acme.test', password: 'Temporal9$' });
+    expect(result.kind === 'session' && result.tokens.passwordChangeRequired).toBe(true);
+  });
+
+  // --- spec 004 (WEB-01): login en dos pasos y verify del challenge ---
+
+  it('login con two-factor-token devuelve el desafío SIN sesión (US-2)', async () => {
+    const { api, fetchMock } = createApiWith(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          'two-factor-required': true,
+          'two-factor-token': 'chal-opaco',
+          'expires-in': 300,
+        }),
+      ),
+    );
+
+    const result = await api.login({ email: 'admin@fixedfy.test', password: 'Admin123!' });
+
+    expect(result).toEqual({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-opaco', expiresIn: 300 },
+    });
+    const request = fetchMock.mock.calls[0]?.[0];
+    expect(request?.url).toBe('http://api.test/api/v1/auth/login');
+  });
+
+  it('un desafío sin expires-in numérico aplica el TTL de contrato (300 s)', async () => {
+    const { api } = createApiWith(() =>
+      Promise.resolve(
+        jsonResponse(200, { 'two-factor-required': true, 'two-factor-token': 'chal-2' }),
+      ),
+    );
+
+    const result = await api.login({ email: 'a@b.test', password: 'x' });
+    expect(result.kind === 'two-factor-challenge' && result.challenge.expiresIn).toBe(300);
+  });
+
+  it('verifyTwoFactor envía token+code kebab-case y devuelve la sesión completa', async () => {
+    const { api, fetchMock } = createApiWith(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          'access-token': 'jwt-post-2fa',
+          'expires-in': 900,
+          'password-change-required': false,
+          'two-factor-required': false,
+        }),
+      ),
+    );
+
+    const tokens = await api.verifyTwoFactor('chal-opaco', '123456');
+
+    expect(tokens).toEqual({
+      accessToken: 'jwt-post-2fa',
+      expiresIn: 900,
+      passwordChangeRequired: false,
+    });
+    const request = fetchMock.mock.calls[0]?.[0];
+    expect(request?.url).toBe('http://api.test/api/v1/auth/2fa/verify');
+    expect(request?.credentials).toBe('include');
+    await expect(request?.clone().json()).resolves.toEqual({
+      'two-factor-token': 'chal-opaco',
+      code: '123456',
+    });
+  });
+
+  it('verify con 401 TwoFactorTokenInvalid propaga el código uniforme', async () => {
+    const { api } = createApiWith(() =>
+      Promise.resolve(problemResponse(401, { code: 'TwoFactorTokenInvalid' })),
+    );
+
+    const error: unknown = await api
+      .verifyTwoFactor('chal-usado', '123456')
+      .catch((cause: unknown) => cause);
+    expect(error).toMatchObject({ code: 'TwoFactorTokenInvalid', status: 401 });
+  });
+
+  it('verify con 403 TwoFactorLocked y 429 con Retry-After se normalizan', async () => {
+    const locked = createApiWith(() =>
+      Promise.resolve(problemResponse(403, { code: 'TwoFactorLocked' })),
+    );
+    await expect(locked.api.verifyTwoFactor('c', '1')).rejects.toMatchObject({
+      code: 'TwoFactorLocked',
+      status: 403,
+    });
+
+    const limited = createApiWith(() =>
+      Promise.resolve(problemResponse(429, { code: 'RateLimitExceeded' }, { 'Retry-After': '45' })),
+    );
+    await expect(limited.api.verifyTwoFactor('c', '1')).rejects.toMatchObject({
+      code: 'RateLimitExceeded',
+      retryAfterSeconds: 45,
+    });
   });
 
   it('changeOwnPassword envía current-password/new-password y acepta 204', async () => {
