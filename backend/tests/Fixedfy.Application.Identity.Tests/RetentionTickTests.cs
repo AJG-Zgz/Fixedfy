@@ -40,9 +40,11 @@ public class RetentionTickTests
     /// <summary>Usuario INACTIVO con una membership desactivada <paramref name="deactivatedDaysAgo"/> días atrás.
     /// La organización SIEMPRE parte de un admin activo (fundador, invariante de 003) para que la
     /// transición Deactivated sea legítima.</summary>
-    private (User User, Organization Organization) CreateDeactivatedUser(int deactivatedDaysAgo)
+    private (User User, Organization Organization) CreateDeactivatedUser(
+        int deactivatedDaysAgo,
+        string email = "user@fixedfy.test")
     {
-        var user = TwoFactorTestSetup.CreateUser(_clock);
+        var user = TwoFactorTestSetup.CreateUser(_clock, email);
         user.Deactivate();
         _users.Add(user);
         var admin = TwoFactorTestSetup.CreateUser(_clock, "admin@acme.test");
@@ -220,6 +222,39 @@ public class RetentionTickTests
         result.Value.Examined.Should().Be(0);
         _audit.Entries.Should().BeEmpty(); // H-14: el NoOp no audita (solo el log del job)
         _publisher.Published.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// DB-A-02 (AUD-01, opción a): una colisión de concurrencia en el commit del PRIMER
+    /// candidato (helper de colisión existente: <c>TwoFactorUserRepository.SaveChangesFailure</c>,
+    /// que simula la pérdida de la carrera — p. ej. el <c>Version</c> de un refresh token del
+    /// lote traducida por el puerto) NO aborta el tick: ese candidato se salta y el segundo se
+    /// anonimiza con su auditoría y su evento.
+    /// </summary>
+    [Fact]
+    public async Task Tick_ConcurrencyCollisionOnFirstCandidate_SkipsOnlyThatCandidate()
+    {
+        var (first, _) = CreateDeactivatedUser(deactivatedDaysAgo: 100);
+        var (second, _) = CreateDeactivatedUser(deactivatedDaysAgo: 101, email: "otro@acme.test");
+        _retentionStore.Candidates = [first.Id.Value, second.Id.Value];
+
+        // El helper de colisión existente falla el PRIMER SaveChanges (exactamente el commit del
+        // candidato 1) y deja el segundo en verde.
+        _users.SaveChangesFailure = new UserConcurrencyException();
+        _users.SaveChangesFailureOnce = true;
+
+        var handler = CreateHandler();
+        var result = await handler.Handle(new RetentionAnonymizationTickCommand(), default);
+
+        // Solo el candidato en conflicto se saltó; el resto del lote se procesó.
+        result.Value.Examined.Should().Be(2);
+        result.Value.Skipped.Should().Be(1);
+        result.Value.Anonymized.Should().Be(1);
+
+        // La auditoría y el evento corresponden ÚNICAMENTE al candidato procesado.
+        _audit.Entries.Should().ContainSingle().Which.EntityId.Should().Be(second.Id.Value.ToString());
+        _publisher.Published.OfType<RetentionAnonymized>()
+            .Should().ContainSingle().Which.UserId.Should().Be(second.Id);
     }
 
     [Fact]

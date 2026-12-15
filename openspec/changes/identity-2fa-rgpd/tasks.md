@@ -110,10 +110,7 @@
   - Tests: gate verde en sandbox con este contenido; negativo en rojo (salidas en el informe); **NOT_VERIFIED_IN_REMOTE_CI** declarado (sin runner GitHub Actions desde el entorno — ejecutar en el PR cuando exista remoto).
   - **Nota para AUD-01 (hallazgo del implementador)**: el mapping archivado de 003 (`archive/2026-12-11-identity-tenancy-rbac/asvs-id-mapping.md`) afirma una numeración ASVS contradictoria con el CSV oficial (Autorización=V7, Sesiones=V6, Autenticación=V4, DoS=V5 — oficial: V8/V7/V6, y `V4.5` no existe en 5.0.0). Debe corregirse en el archivo antes de re-incluirlo en el escaneo del gate (decisión CI-01/T14 §2 del informe).
 
-- [ ] AUD-01 Auditoría OWASP (coordinador + auditores backend/web/móvil/BD)
-  - Owner: owasp-security-coordinator
-  - Depends on: TEST-01, **CI-01 (prerrequisito bloqueante)**
-  - Acceptance: hallazgos triados en `security-triage.md`; críticos/altos corregidos y re-auditados o con excepción humana autorizada; `PENDING_DYNAMIC_TEST` registrados, nunca como PASS. **Prerrequisito bloqueante (SEC-01)**: contraste de IDs ASVS 5.0.0 y MASWE completado y validado por el gate de CI (CI-01 en verde) — hasta entonces AUD-01 no arranca.
+- [x] **T12 — Auditoría OWASP (coordinador + auditores por componente)** — Owner: `owasp-security-coordinator` — Depends: T11, **T14 (prerrequisito bloqueante)** — ✅ **COMPLETADO 2026-12-15** (coordinador + **4 subauditores lanzados por el orquestador** tras el límite de profundidad del coordinador; informe en `security-audit-report.md`: **0 críticos · 7 avisos · 18 sugerencias**; triage en `security-triage.md` con **7 fixes ACCEPTED ejecutados y verificados** — DB-A-01 dual-BD real 2/2 motores, BE-A-03, BE-A-01, MW-A-01 4,77:1, BE-A-02 docs, DB-A-02 opción a, BE-A-05; resultados post-fix: 908/908 offline + dual 55/55+16/16 por motor, móvil 120/120; re-check de hallazgos corregidos completo)
 
 - [ ] ARCH-02 Archivo del cambio (openspec-archive-change) (T13)
   - Owner: development-orchestrator

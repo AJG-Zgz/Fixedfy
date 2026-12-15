@@ -299,7 +299,10 @@ public static class InfrastructureServiceCollectionExtensions
         // referencia Hosting.Abstractions — mismo patrón que el seed).
         services.AddOptions<TwoFactorKeyOptions>()
             .Bind(configuration.GetSection(TwoFactorKeyOptions.SectionName));
-        services.AddSingleton<IValidateOptions<TwoFactorKeyOptions>, TwoFactorKeyOptionsValidator>();
+        // BE-A-03 (AUD-01): el validador recibe el nombre de entorno para rechazar fuera de
+        // sandbox la clave SOLO-DEV petrificada en el repo (deny-list en el propio validador).
+        services.AddSingleton<IValidateOptions<TwoFactorKeyOptions>>(
+            new TwoFactorKeyOptionsValidator(environmentName));
         services.AddSingleton<TwoFactorKeyMaterial>();
 
         // BK-A01 (AUD-01, corrección de comentario): el registro es AddDistributedMemoryCache()

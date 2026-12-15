@@ -66,6 +66,15 @@ public sealed class EfUserRepository(FixedfyDbContext dbContext)
     /// <see cref="EfRefreshTokenStore.SaveChangesAsync"/>). Las entradas pendientes del change
     /// tracker se DESACOPLAN: el contexto compartido con la auditoría del pipeline MediatR no
     /// re-ejecutará el lote perdedor en un <c>SaveChanges</c> posterior.
+    /// <para>
+    /// DB-A-02 (AUD-01): el contexto es COMPARTIDO (auditoría del pipeline, revocaciones del
+    /// <see cref="IRefreshTokenStore"/>), así que el lote puede contener entidades FUERA del
+    /// agregado User. Solo se traduce cuando TODAS las entradas en conflicto pertenecen al
+    /// agregado (<c>Users/TwoFactorChallenges/RecoveryCodes</c>); un conflicto de otra entidad
+    /// (p. ej. <c>RefreshToken.Version</c>, CO-004) re-lanza la excepción ORIGINAL — reclasificarla
+    /// como «estado del usuario» haría que el verify paralelo respondiera el 401 de challenge
+    /// perdido por un conflicto que no lo es.
+    /// </para>
     /// </summary>
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -75,10 +84,24 @@ public sealed class EfUserRepository(FixedfyDbContext dbContext)
         }
         catch (DbUpdateConcurrencyException exception)
         {
+            if (!IsUserAggregateConflict(exception))
+            {
+                throw;
+            }
+
             DetachTrackedEntries();
             throw new UserConcurrencyException(exception);
         }
     }
+
+    /// <summary>
+    /// DB-A-02: <see langword="true"/> solo si el conflicto pertenece ÍNTEGRAMENTE al agregado
+    /// <see cref="User"/> (raíz + sus dos colecciones hijas de 2FA). Un lote mixto (ambiguo)
+    /// se considera FUERA del agregado: la excepción original se propaga sin traducir.
+    /// </summary>
+    private static bool IsUserAggregateConflict(DbUpdateConcurrencyException exception)
+        => exception.Entries.Count > 0
+           && exception.Entries.All(entry => entry.Entity is User or TwoFactorChallenge or RecoveryCode);
 
     private void DetachTrackedEntries()
     {

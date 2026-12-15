@@ -129,6 +129,59 @@ public sealed class UserRepositoryTwoFactorStateTests : IDisposable
         await Assert.ThrowsAsync<UserConcurrencyException>(() => repositoryB.SaveChangesAsync());
     }
 
+    /// <summary>
+    /// DB-A-02 (AUD-01): un conflicto de concurrencia en una entidad FUERA del agregado User
+    /// (p. ej. <c>RefreshToken.Version</c>, CO-004 — el DbContext es compartido con el almacén de
+    /// refresh) NO se traduce a <see cref="UserConcurrencyException"/>: la excepción ORIGINAL
+    /// (<c>DbUpdateConcurrencyException</c>) se re-lanza. Reclasificarla haría que los handlers
+    /// del agregado (verify, tick) reaccionaran a un conflicto que no es suyo.
+    /// </summary>
+    [Fact]
+    public async Task SaveChanges_RefreshTokenConflict_IsNotTranslatedToUserConcurrency()
+    {
+        var (userId, _) = await SeedEnrolledUserAsync("challenge-hash-f");
+
+        // Refresh token para el candidato (el DbContext es compartido: el lote del tick lleva
+        // revocaciones del almacén de refresh junto a los cambios del agregado User).
+        await using (var seed = _database.CreateContext())
+        {
+            var owner = await seed.Users.SingleAsync(
+                candidate => candidate.Id == Fixedfy.Domain.Identity.ValueObjects.UserId.From(userId));
+            var token = RefreshToken.Create(
+                owner.Id,
+                Guid.NewGuid(),
+                Fixedfy.Application.Identity.Security.RefreshTokenSecret.Hash("secreto-opaco"),
+                null,
+                _clock.UtcNow.AddDays(7),
+                _clock);
+            seed.RefreshTokens.Add(token);
+            await seed.SaveChangesAsync();
+        }
+
+        // Dos contextos INDEPENDIENTES sobre la misma BD; ambos cargan el MISMO refresh token.
+        await using var contextA = _database.CreateContext();
+        await using var contextB = _database.CreateContext();
+
+        var tokenA = await contextA.RefreshTokens.SingleAsync(
+            token => token.UserId == Fixedfy.Domain.Identity.ValueObjects.UserId.From(userId));
+        var tokenB = await contextB.RefreshTokens.SingleAsync(
+            token => token.UserId == Fixedfy.Domain.Identity.ValueObjects.UserId.From(userId));
+
+        // El ganador revoca y persiste (Version avanza en BD).
+        tokenA.Revoke("ganador", _clock);
+        await contextA.SaveChangesAsync();
+
+        // El perdedor persiste con su copia obsoleta: cero filas afectadas ⇒
+        // DbUpdateConcurrencyException con la entrada del RefreshToken (NO del agregado User).
+        tokenB.Revoke("perdedor", _clock);
+        var repositoryB = new EfUserRepository(contextB);
+
+        var exception = await Assert.ThrowsAnyAsync<DbUpdateConcurrencyException>(
+            () => repositoryB.SaveChangesAsync());
+
+        Assert.IsNotType<UserConcurrencyException>(exception);
+    }
+
     // ---------- helpers ----------
 
     /// <summary>Usuario enrolado+confirmado (2FA activo) con un challenge y 2 códigos; devuelve

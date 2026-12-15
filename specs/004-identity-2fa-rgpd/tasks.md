@@ -92,9 +92,9 @@
   - Aceptación: paso en verde con los IDs confirmados; demostrado con un test negativo (un ID inventado hace fallar el gate); versionado del CSV registrado en el mapping; el gate se ejecuta en PR y en merge.
   - Nota: no declara cumplimiento ASVS/MASVS — solo existencia de IDs; lo dinámico sigue en `PENDING_DYNAMIC_TEST`.
 
-- [ ] **T12 — Auditoría OWASP (coordinador + auditores por componente)** — Owner: `owasp-security-coordinator` — Depends: T11, **T14 (prerrequisito bloqueante)**
-  - Ámbito: backend (2FA, criptografía, gates, RGPD, job), web, móvil, persistencia (cambios de esquema).
-  - Aceptación: hallazgos triados (ACCEPTED/DEFERRED/REJECTED/FALSE_POSITIVE/NEEDS_INVESTIGATION) en `security-triage.md`; críticos/altos corregidos y re-auditados o con excepción humana autorizada documentada; **IDs de la tabla OWASP contrastados y validados por el gate de CI (T14)**.
+- [ ] **T12 — Auditoría OWASP (coordinador + auditores por componente)** — Owner: `owasp-security-coordinator` — Depends: T11, **T14 (prerrequisito bloqueante)** — ✅ **COMPLETADO 2026-12-15** (informe `security-audit-report.md` + triage `security-triage.md`; **0 críticos · 7 avisos · 18 sugerencias**; 7 fixes ACCEPTED ejecutados y verificados con re-check)
+  - Ámbito: backend (2FA, criptografía, gates, RGPD, job), web, móvil, persistencia (cambios de esquema). Coordinador limitado por profundidad de subagentes → **4 subauditores lanzados directamente por el orquestador** (limitación declarada y cubierta).
+  - Acceptance: hallazgos triados ✔; críticos/altos corregidos ✔ (no hubo críticos); `PENDING_DYNAMIC_TEST` registrados ✔. IDs contrastados por CI-01 ✔.
 
 - [ ] **T13 — Archivo del cambio (openspec-archive-change)** — Owner: `development-orchestrator` — Depends: T12
   - Aceptación: criterios AGENTS §11; specs sincronizadas; sin críticos abiertos; `NOT_VERIFIABLE`/`PENDING_DYNAMIC_TEST` registrados como pendientes, nunca como PASS.

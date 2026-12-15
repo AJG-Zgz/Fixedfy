@@ -113,6 +113,13 @@ public sealed class LoginCommandHandler(
 
         if (!user.IsActive)
         {
+            // BE-A-01 (AUD-01): ecualización temporal para la rama de cuenta INACTIVA — ejecuta
+            // la MISMA verificación Argon2id que las ramas 401 existentes (email inexistente,
+            // contraseña errónea) ANTES del 401 idéntico, para que la latencia corta no delatee
+            // qué cuentas están desactivadas (enumeración parcial del estado). El resultado se
+            // descarta: la respuesta es siempre InvalidCredentials.
+            passwordHasher.Verify(request.Password, DummyHash());
+
             return Result.Failure<AuthTokens>(AuthErrors.InvalidCredentials);
         }
 
@@ -224,10 +231,10 @@ public sealed class LoginCommandHandler(
     }
 
     /// <summary>
-    /// Hash señuelo para la ecualización temporal del login con email inexistente (CO-007).
-    /// Perezoso: solo se deriva la primera vez que un email desconocido llega a esta instancia;
-    /// el secreto es aleatorio por derivación, así que la cadena resultante no es la credencial
-    /// de ninguna cuenta.
+    /// Hash señuelo para la ecualización temporal del login (CO-007 email inexistente + BE-A-01
+    /// cuenta inactiva). Perezoso: solo se deriva la primera vez que una rama 401 lo necesita en
+    /// esta instancia; el secreto es aleatorio por derivación, así que la cadena resultante no
+    /// es la credencial de ninguna cuenta.
     /// </summary>
     private string DummyHash() => _dummyHash ??= passwordHasher.Hash(
         "fixedfy-dummy:" + Guid.NewGuid().ToString("N"));

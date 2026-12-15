@@ -77,7 +77,21 @@ public sealed class RetentionAnonymizationTickCommandHandler(
 
         foreach (var candidate in candidates)
         {
-            var processed = await ProcessCandidateAsync(candidate.UserId, cutoff, now, cancellationToken);
+            bool processed;
+            try
+            {
+                processed = await ProcessCandidateAsync(candidate.UserId, cutoff, now, cancellationToken);
+            }
+            catch (UserConcurrencyException)
+            {
+                // DB-A-02 (AUD-01, opción a): un conflicto de concurrencia de UN candidato
+                // (p. ej. el Version de un refresh token del lote) NO aborta el resto del tick:
+                // el candidato se salta (cuenta como skipped para el log del job) y el
+                // siguiente ciclo lo reintenta (idempotencia). El fallo no se propaga fuera
+                // del tick. Application no conoce EF Core (AGENTS §2): solo traduce el puerto.
+                processed = false;
+            }
+
             if (processed)
             {
                 anonymized++;
@@ -112,7 +126,11 @@ public sealed class RetentionAnonymizationTickCommandHandler(
             return false; // Reactivada entre selección y commit (o umbral no alcanzado): descartada.
         }
 
-        var user = await users.GetByIdAsync(UserId.From(userId), cancellationToken);
+        // DB-A-01 (AUD-01): variante CON Include — el propio EfUserRepository documenta que
+        // la anonimización la EXIGE: sin las colecciones hidratadas, ClearTwoFactorState()
+        // (Anonymize) no vería las filas hijas y EF no emitiría sus DELETE (delete-orphan),
+        // dejando huérfanos recovery codes y challenges tras el tick (V14.2.7/US-8).
+        var user = await users.GetByIdWithTwoFactorStateAsync(UserId.From(userId), cancellationToken);
 
         // Idempotencia + re-validación del estado del usuario (S-03): anonimizado o reactivado
         // desde la selección ⇒ descartado.

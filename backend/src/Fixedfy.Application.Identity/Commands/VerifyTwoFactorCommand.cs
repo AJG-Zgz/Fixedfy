@@ -126,10 +126,13 @@ public sealed class VerifyTwoFactorCommandHandler : IRequestHandler<VerifyTwoFac
 
         // 401 UNIFORME (sin oráculo): token desconocido/ajeno/consumido/expirado; y S-11: 2FA
         // desactivada o enrolamiento sobrescrito entre login y verify (re-validación por BD).
+        // BE-A-05 (AUD-01): la doble comprobación del hash es en TIEMPO CONSTANTE sobre los
+        // bytes decodificados (S-06), no un string.Equals ordinal — una diferencia de longitud
+        // responde false inmediato y el hex no válido es fail-closed.
         var challengeValid =
             user is not null
             && challenge is not null
-            && string.Equals(challenge.TokenHash, tokenHash, StringComparison.Ordinal)
+            && ChallengeHashMatches(challenge.TokenHash, tokenHash)
             && user.TwoFactorEnabled
             && !challenge.IsExpired(_clock);
 
@@ -230,6 +233,37 @@ public sealed class VerifyTwoFactorCommandHandler : IRequestHandler<VerifyTwoFac
     /// el fallo nunca se pierde por concurrencia. La membership no se consulta para el evento
     /// (Guid.Empty = marcador «sin tenant», mismo patrón que <c>RecordLoginSuccess</c> default).
     /// </summary>
+    /// <summary>
+    /// BE-A-05 (AUD-01, S-06): comparación del hash del challenge en TIEMPO CONSTANTE. Ambos
+    /// lados son SHA-256 hex (minúscula, <see cref="ChallengeTokenHasher.Hash"/>), así que se
+    /// decodifican a bytes y se comparan con
+    /// <see cref="System.Security.Cryptography.CryptographicOperations.FixedTimeEquals"/>;
+    /// longitudes distintas devuelven false inmediato (no hay material secreto que filtre por
+    /// longitud: ambos lados son siempre 64 chars si son válidos) y un hash almacenado corrupto
+    /// (hex no decodificable) es fail-closed: challenge no válido, 401 uniforme sin oráculo.
+    /// </summary>
+    private static bool ChallengeHashMatches(string storedHash, string tokenHash)
+    {
+        byte[] storedBytes;
+        byte[] tokenBytes;
+        try
+        {
+            storedBytes = Convert.FromHexString(storedHash);
+            tokenBytes = Convert.FromHexString(tokenHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+
+        return storedBytes.Length == tokenBytes.Length
+               && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(storedBytes, tokenBytes);
+    }
+
     private async Task<Result<AuthTokens>> RecordFailureAndRespondAsync(
         User user,
         string tokenHash,
@@ -251,7 +285,7 @@ public sealed class VerifyTwoFactorCommandHandler : IRequestHandler<VerifyTwoFac
             var current = await _users.FindByChallengeTokenHashAsync(tokenHash, cancellationToken);
             if (current is not null
                 && current.ActiveTwoFactorChallenge is { } retryChallenge
-                && string.Equals(retryChallenge.TokenHash, tokenHash, StringComparison.Ordinal)
+                && ChallengeHashMatches(retryChallenge.TokenHash, tokenHash)
                 && !retryChallenge.IsLocked)
             {
                 current.RecordTwoFactorChallengeFailure(_clock);

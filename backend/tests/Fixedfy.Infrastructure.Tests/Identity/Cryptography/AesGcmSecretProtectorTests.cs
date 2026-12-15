@@ -160,7 +160,7 @@ public sealed class AesGcmSecretProtectorTests
     [Fact]
     public void OptionsValidator_MissingKey_Fails()
     {
-        var validator = new TwoFactorKeyOptionsValidator();
+        var validator = new TwoFactorKeyOptionsValidator("Development");
 
         var result = validator.Validate(null, new TwoFactorKeyOptions { EncryptionKey = null });
 
@@ -171,9 +171,51 @@ public sealed class AesGcmSecretProtectorTests
     [Fact]
     public void OptionsValidator_ValidKey_Succeeds()
     {
-        var validator = new TwoFactorKeyOptionsValidator();
+        var validator = new TwoFactorKeyOptionsValidator("Development");
 
         var result = validator.Validate(null, new TwoFactorKeyOptions { EncryptionKey = TestMasterKeyBase64 });
+
+        Assert.False(result.Failed);
+    }
+
+    /// <summary>BE-A-03 (AUD-01): en SANDBOX la clave SOLO-DEV del repo es válida (quickstart).</summary>
+    [Fact]
+    public void OptionsValidator_DevelopmentRepositoryKey_InSandbox_Succeeds()
+    {
+        var validator = new TwoFactorKeyOptionsValidator("Development");
+
+        var result = validator.Validate(null, new TwoFactorKeyOptions { EncryptionKey = EncryptionKeyParser.DevelopmentRepositoryKey });
+
+        Assert.False(result.Failed);
+    }
+
+    /// <summary>BE-A-03 (AUD-01): FUERA de sandbox la clave EXACTA del repo se RECHAZA con
+    /// mensaje accionable aunque sea criptográficamente válida (fail-closed: entorno nulo o
+    /// desconocido tampoco es sandbox).</summary>
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    [InlineData(null)]
+    [InlineData("entorno-desconocido")]
+    public void OptionsValidator_DevelopmentRepositoryKey_OutsideSandbox_Fails(string? environmentName)
+    {
+        var validator = new TwoFactorKeyOptionsValidator(environmentName);
+
+        var result = validator.Validate(null, new TwoFactorKeyOptions { EncryptionKey = EncryptionKeyParser.DevelopmentRepositoryKey });
+
+        Assert.True(result.Failed);
+        Assert.Contains("no es válida fuera de sandbox", result.FailureMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>BE-A-03: la deny-list es del valor EXACTO del repo — otra clave válida de 32
+    /// bytes fuera de sandbox sigue siendo legítima.</summary>
+    [Fact]
+    public void OptionsValidator_DistinctValidKey_OutsideSandbox_Succeeds()
+    {
+        var distinctKey = Convert.ToBase64String(Enumerable.Range(0, 32).Select(offset => (byte)(0x40 + offset)).ToArray());
+        var validator = new TwoFactorKeyOptionsValidator("Production");
+
+        var result = validator.Validate(null, new TwoFactorKeyOptions { EncryptionKey = distinctKey });
 
         Assert.False(result.Failed);
     }

@@ -28,10 +28,20 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
     /// <summary>
     /// Clave maestra de protección de secretos 2FA (spec 004) SOLO PARA HOSTS DE PRUEBAS: con
     /// <c>ValidateOnStart</c> (fail-fast de H-02) todo host de test necesita una clave válida,
-    /// también los Production (los tests de arranque cubren el PEM, no esta clave). Mismo valor
-    /// SOLO-DEV de appsettings.Development.json; NUNCA usar en despliegues reales.
+    /// también los Production. En SANDBOX los hosts usan la MISMA clave SOLO-DEV de
+    /// appsettings.Development.json; en hosts no-sandbox la factoría usa una clave DISTINTA
+    /// (BE-A-03: la clave del repo está en deny-list fuera de sandbox, con lo cual un host
+    /// Production de pruebas no podría arrancar con ella). NUNCA usar en despliegues reales.
     /// </summary>
     public const string DevelopmentEncryptionKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+    /// <summary>
+    /// Clave de prueba para hosts NO-sandbox (BE-A-03): determinista (bytes 0x40..0x5F, 32 bytes
+    /// base64) y deliberadamente DISTINTA de <see cref="DevelopmentEncryptionKey"/>, que está en
+    /// deny-list fuera de sandbox. NUNCA usar en despliegues reales.
+    /// </summary>
+    public static readonly string NonSandboxTestEncryptionKey =
+        Convert.ToBase64String(Enumerable.Range(0, 32).Select(offset => (byte)(0x40 + offset)).ToArray());
 
     private readonly IReadOnlyDictionary<string, string?> _overrides;
     private readonly string _environment;
@@ -109,8 +119,13 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
             ["Database:Provider"] = "Postgres",
             ["ConnectionStrings:Database"] = UnreachableDatabaseConnectionString,
             ["Database:Seed"] = "false",
-            // Spec 004: clave SOLO de prueba para el fail-fast ValidateOnStart (H-02).
-            ["Identity:TwoFactor:EncryptionKey"] = DevelopmentEncryptionKey,
+            // Spec 004: clave SOLO de prueba para el fail-fast ValidateOnStart (H-02). BE-A-03:
+            // en sandbox la del repo (deny-list solo fuera de sandbox); fuera de sandbox una
+            // clave de prueba DISTINTA (el host Production de pruebas no podría arrancar con la
+            // del repo).
+            ["Identity:TwoFactor:EncryptionKey"] = Fixedfy.Infrastructure.Environments.SandboxEnvironments.IsSandbox(_environment)
+                ? DevelopmentEncryptionKey
+                : NonSandboxTestEncryptionKey,
             ["Serilog:MinimumLevel:Default"] = "Error",
             ["Serilog:MinimumLevel:Override:Microsoft.AspNetCore"] = "Error",
         };

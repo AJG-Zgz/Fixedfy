@@ -465,6 +465,72 @@ public sealed class TwoFactorNegativeDualDatabaseTests
         }
     }
 
+    // ------------------------------------------------ job de retención real (US-8, S-03/S-04/H-14)
+
+    /// <summary>DB-A-01 (AUD-01, US-8/V14.2.7) en motor REAL: el tick usa la variante del
+    /// repositorio CON Include, de modo que el candidato con 2FA activada (bloque de códigos +
+    /// challenge pendiente) queda SIN filas hijas tras la anonimización (delete-orphan emite los
+    /// DELETE reales en BD): cero filas en <c>RecoveryCodes</c> y <c>TwoFactorChallenges</c>,
+    /// usuario anonimizado y el segundo tick NoOp idempotente.</summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task RetentionTick_TwoFactorCandidate_RemovesChildRows_AndIsIdempotent_OnRealEngine(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await AuthEndpointsDualDatabaseTests.DualDatabase.CreateAsync(
+            provider, connectionVariable);
+        var candidateId = await SeedDeactivatedUserWithTwoFactorAsync(
+            database, "retencion-2fa@fixedfy.test", daysAgo: 100);
+
+        // Línea base: las filas hijas EXISTEN en BD antes del tick (el bug DB-A-01 era que el
+        // tick no las veía ni las borraba).
+        await using (var scope = database.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+            var candidate = await db.Users
+                .Include(user => user.TwoFactorChallenges)
+                .Include(user => user.RecoveryCodes)
+                .SingleAsync(user => user.Id == Fixedfy.Domain.Identity.ValueObjects.UserId.From(candidateId));
+            Assert.Single(candidate.TwoFactorChallenges);
+            Assert.Equal(2, candidate.RecoveryCodes.Count);
+        }
+
+        var first = await SendRetentionTickAsync(database);
+        Assert.Equal(1, first.Examined);
+        Assert.Equal(1, first.Anonymized);
+        Assert.Equal(0, first.Skipped);
+
+        await using (var scope = database.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+
+            // Tras recargar SIN estado en memoria: 0 filas hijas por el UserId del candidato.
+            var candidate = await db.Users
+                .Include(user => user.TwoFactorChallenges)
+                .Include(user => user.RecoveryCodes)
+                .SingleAsync(user => user.Id == Fixedfy.Domain.Identity.ValueObjects.UserId.From(candidateId));
+            Assert.True(candidate.IsAnonymized);
+            Assert.False(candidate.IsActive);
+            Assert.False(candidate.TwoFactorEnabled);
+            Assert.Null(candidate.TwoFactorSecret);
+            Assert.Empty(candidate.TwoFactorChallenges);
+            Assert.Empty(candidate.RecoveryCodes);
+
+            var memberships = await db.Memberships.IgnoreQueryFilters().ToListAsync();
+            var membership = Assert.Single(memberships, item => item.UserId.Value == candidateId);
+            Assert.Equal(MembershipStatus.Deactivated.Value, membership.Status.Value);
+        }
+
+        // Idempotencia: el segundo tick NO vuelve a procesar al ya anonimizado.
+        var second = await SendRetentionTickAsync(database);
+        Assert.Equal(0, second.Examined);
+        Assert.Equal(0, second.Anonymized);
+        Assert.Equal(0, second.Skipped);
+    }
+
     /// <summary>S-03 en motor REAL: la membership del candidato se REACTIVA (mutación legítima de
     /// la raíz, en otro contexto) entre la selección del job y su commit; la re-validación del
     /// tick la detecta y el candidato se DESCARTA sin anonimizar (con el decorador
@@ -583,6 +649,66 @@ public sealed class TwoFactorNegativeDualDatabaseTests
         await db.SaveChangesAsync();
 
         return user.Id.Value;
+    }
+
+    /// <summary>
+    /// Siembra un candidato de retención DESACTIVADO con estado 2FA COMPLETO por la ruta de
+    /// dominio (enrolamiento → confirmación → bloque de códigos → challenge pendiente): es el
+    /// estado que la anonimización US-8 debe limpiar de la BD (DB-A-01). Igual retrodata del
+    /// <c>DeactivatedAt</c> con el change tracker (agnóstico de motor).
+    /// </summary>
+    private static async Task<Guid> SeedDeactivatedUserWithTwoFactorAsync(
+        AuthEndpointsDualDatabaseTests.DualDatabase database,
+        string email,
+        int daysAgo)
+    {
+        await using var scope = database.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<FixedfyDbContext>();
+        var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        var agent = User.Create(
+            Email.Create(email).Value,
+            PasswordHash.CreateFromHash("hash"),
+            clock).Value;
+
+        // 2FA activa con SU estado en filas hijas: códigos de recuperación + challenge pendiente.
+        Assert.True(agent
+            .BeginTwoFactorEnrollment(Fixedfy.Domain.Identity.ValueObjects.TwoFactorSecret.Create("cipher-opaca").Value, clock)
+            .IsSuccess);
+        Assert.True(agent.ConfirmTwoFactor(clock).IsSuccess);
+        Assert.True(agent.ReplaceRecoveryCodes(["hash-code-1", "hash-code-2"], clock).IsSuccess);
+        Assert.True(agent.IssueTwoFactorChallenge(
+            Fixedfy.Application.Identity.Security.ChallengeTokenHasher.Hash("token-opaco-pendiente"),
+            TimeSpan.FromMinutes(5),
+            clock).IsSuccess);
+
+        // Admin de control con email ÚNICO (invariante de último admin de la raíz).
+        var control = User.Create(
+            Email.Create($"control-{email}").Value,
+            PasswordHash.CreateFromHash("hash"),
+            clock).Value;
+
+        var organization = await GetOrCreateSeedOrganizationAsync(db, clock);
+        Assert.True(organization
+            .AddMembership(control.Id, Role.TenantAdmin, MembershipStatus.Active, passwordChangeRequired: false, clock)
+            .IsSuccess);
+        Assert.True(organization
+            .AddMembership(agent.Id, Role.Agent, MembershipStatus.Active, passwordChangeRequired: false, clock)
+            .IsSuccess);
+
+        var membership = organization.Memberships.Single(candidate => candidate.UserId == agent.Id);
+        Assert.True(organization.SetStatus(membership.Id, MembershipStatus.Deactivated, clock).IsSuccess);
+        agent.Deactivate();
+
+        db.Users.AddRange(control, agent);
+        await db.SaveChangesAsync();
+
+        db.Entry(membership).Property(nameof(Membership.DeactivatedAt)).CurrentValue =
+            clock.UtcNow.AddDays(-daysAgo);
+        await db.SaveChangesAsync();
+
+        return agent.Id.Value;
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.Text;
 using Fixedfy.Application.Identity.Options;
+using Fixedfy.Infrastructure.Environments;
 using Microsoft.Extensions.Options;
 
 namespace Fixedfy.Infrastructure.Identity.Cryptography;
@@ -29,6 +30,16 @@ public static class EncryptionKeyParser
 {
     /// <summary>Tamaño exacto de la clave maestra AES-256 (bytes).</summary>
     public const int KeySizeBytes = 32;
+
+    /// <summary>
+    /// BE-A-03 (AUD-01): deny-list de la clave SOLO-DESARROLLO petrificada en
+    /// <c>backend/src/Fixedfy.Api/appsettings.Development.json</c> (misma constante en
+    /// <c>FixedfyApiFactory.DevelopmentEncryptionKey</c>). Si un operador copia ese valor a un
+    /// entorno real, la clave pública del repo quedaría protegiendo TODOS los secretos TOTP.
+    /// ⚠️ Sincronizar a mano: si cambia el valor de appsettings.Development.json, cambiar aquí
+    /// (Infrastructure no puede referenciar el proyecto Api para mantener el acoplamiento mínimo).
+    /// </summary>
+    public const string DevelopmentRepositoryKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
     public static byte[] Parse(string? raw, string configurationKey)
     {
@@ -65,17 +76,38 @@ public static class EncryptionKeyParser
 /// <summary>
 /// Validador de opciones (<c>IValidateOptions</c>) registrado en la composición: al resolver
 /// <see cref="TwoFactorKeyOptions"/> la clave se valida (fail-fast con mensaje accionable,
-/// H-02). El registro se hace en <c>AddFixedfyIdentity</c>; el host de Api (BE-04) puede además
-/// invocar <c>ValidateOnStart()</c> para que el fallo sea de ARRANQUE en caliente (Infrastructure
-/// no referencia Hosting.Abstractions, mismo patrón que el seed).
+/// H-02). El registro se hace en <c>AddFixedfyIdentity</c> (que pasa el nombre de entorno);
+/// el host de Api (BE-04) puede además invocar <c>ValidateOnStart()</c> para que el fallo sea de
+/// ARRANQUE en caliente (Infrastructure no referencia Hosting.Abstractions, mismo patrón que el
+/// seed).
+/// <para>
+/// BE-A-03 (AUD-01): FUERA de sandbox (allowlist <see cref="SandboxEnvironments"/>, fail-closed:
+/// nulo/desconocido ⇒ no sandbox) la clave EXACTA del repo (<see
+/// cref="EncryptionKeyParser.DevelopmentRepositoryKey"/>) se RECHAZA aunque sea criptográficamente
+/// válida — un error de operador no puede poner la clave pública del repo a cargo de los secretos
+/// TOTP de producción. En Development/Test sigue siendo válida (quickstart).
+/// </para>
 /// </summary>
-public sealed class TwoFactorKeyOptionsValidator : IValidateOptions<TwoFactorKeyOptions>
+public sealed class TwoFactorKeyOptionsValidator(string? environmentName) : IValidateOptions<TwoFactorKeyOptions>
 {
     public ValidateOptionsResult Validate(string? name, TwoFactorKeyOptions options)
     {
         try
         {
             EncryptionKeyParser.Parse(options.EncryptionKey, TwoFactorKeyOptions.SectionName + ":EncryptionKey");
+
+            if (!SandboxEnvironments.IsSandbox(environmentName)
+                && string.Equals(
+                    options.EncryptionKey,
+                    EncryptionKeyParser.DevelopmentRepositoryKey,
+                    StringComparison.Ordinal))
+            {
+                return ValidateOptionsResult.Fail(
+                    $"La clave '{TwoFactorKeyOptions.SectionName}:EncryptionKey' configurada es la clave " +
+                    "de desarrollo del repo, que NO es válida fuera de sandbox (Development/Test). " +
+                    "Provisiona una clave propia por env/KeyVault (p. ej. `openssl rand -base64 32`).");
+            }
+
             return ValidateOptionsResult.Success;
         }
         catch (InvalidOperationException exception)
