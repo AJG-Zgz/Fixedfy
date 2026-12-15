@@ -25,6 +25,14 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
     public const string UnreachableDatabaseConnectionString =
         "Host=127.0.0.1;Port=1;Database=fixedfy-test;Username=fixedfy;Password=not-a-real-secret;Timeout=1";
 
+    /// <summary>
+    /// Clave maestra de protección de secretos 2FA (spec 004) SOLO PARA HOSTS DE PRUEBAS: con
+    /// <c>ValidateOnStart</c> (fail-fast de H-02) todo host de test necesita una clave válida,
+    /// también los Production (los tests de arranque cubren el PEM, no esta clave). Mismo valor
+    /// SOLO-DEV de appsettings.Development.json; NUNCA usar en despliegues reales.
+    /// </summary>
+    public const string DevelopmentEncryptionKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
     private readonly IReadOnlyDictionary<string, string?> _overrides;
     private readonly string _environment;
     private readonly bool _enableTestFaultEndpoint;
@@ -101,6 +109,8 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
             ["Database:Provider"] = "Postgres",
             ["ConnectionStrings:Database"] = UnreachableDatabaseConnectionString,
             ["Database:Seed"] = "false",
+            // Spec 004: clave SOLO de prueba para el fail-fast ValidateOnStart (H-02).
+            ["Identity:TwoFactor:EncryptionKey"] = DevelopmentEncryptionKey,
             ["Serilog:MinimumLevel:Default"] = "Error",
             ["Serilog:MinimumLevel:Override:Microsoft.AspNetCore"] = "Error",
         };

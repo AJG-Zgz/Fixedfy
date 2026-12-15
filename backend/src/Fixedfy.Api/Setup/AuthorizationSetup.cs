@@ -27,6 +27,14 @@ namespace Fixedfy.Api.Setup;
 /// <see cref="ActiveMembershipRequirement"/> (membership usable resuelta de BD: Active/Invited en
 /// organización activa).
 /// </para>
+/// <para>
+/// <b>Gate de 2FA obligatoria (spec 004, D1/D7/H-03/H-12)</b>: esas mismas políticas añaden
+/// <see cref="TwoFactorGateRequirement"/> (deniega con <c>403 TwoFactorRequired</c> a un
+/// TenantAdmin activo sin 2FA, según el snapshot de BD por petición), con exención por metadata
+/// PROPIA <see cref="SkipTwoFactorGateMetadata"/> según la matriz S-01 (ver
+/// <see cref="SkipTwoFactorGateMetadata"/>). La precedencia password &gt; 2FA la fija
+/// <see cref="TenancyAuthorizationState.RecordFailure"/>.
+/// </para>
 /// </remarks>
 public static class AuthorizationSetup
 {
@@ -71,9 +79,16 @@ public static class AuthorizationSetup
         return services;
     }
 
+    // Spec 004 (H-12): el gate de 2FA obligatoria va en AMBAS políticas — un TenantAdmin activo
+    // sin 2FA queda bloqueado tanto en los endpoints "solo autenticados" (export, me/2fa/*) como
+    // en los de permiso (/users y todo el negocio), con las exenciones de la matriz H-03/S-01 por
+    // metadata (SkipTwoFactorGate / SkipPasswordChangeGate).
     private static AuthorizationPolicy BuildAuthenticatedPolicy() => new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
-        .AddRequirements(new ActiveMembershipRequirement(), new PasswordChangeGateRequirement())
+        .AddRequirements(
+            new ActiveMembershipRequirement(),
+            new PasswordChangeGateRequirement(),
+            new TwoFactorGateRequirement())
         .Build();
 
     private static AuthorizationPolicy BuildPermissionPolicy(string permission) => new AuthorizationPolicyBuilder()
@@ -81,6 +96,7 @@ public static class AuthorizationSetup
         .AddRequirements(
             new ActiveMembershipRequirement(),
             new PasswordChangeGateRequirement(),
+            new TwoFactorGateRequirement(),
             new PermissionRequirement(permission))
         .Build();
 }
