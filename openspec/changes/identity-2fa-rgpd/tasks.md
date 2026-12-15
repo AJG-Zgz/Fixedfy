@@ -19,7 +19,7 @@
 
 ## Persistencia
 
-- [ ] DB-01 Migración aditiva `AddTwoFactorAndRetention` (T2) — ✅ **COMPLETADO 2026-12-14** *(132/132 offline Infrastructure + 506/506 suite completa offline; gate de deriva "No changes"; format limpio; dual-BD `NOT_EXECUTED_DUAL_DB_LOCALLY` — pendiente de CI como el resto del repo; decisiones: converter usa `TwoFactorSecret.Value` nunca `ToString()`; `FailedCount` ES el concurrency token (patrón `RefreshToken.Version`); `UsedAt` concurrency token (`WHERE UsedAt IS NULL`); sin lazy loading → login no hidrata colecciones; FK Cascade en hijos; backfill S-04 con timestamp único por despliegue vía `UpdateData`)*
+- [x] DB-01 Migración aditiva `AddTwoFactorAndRetention` (T2) — ✅ **COMPLETADO 2026-12-14** *(132/132 offline Infrastructure + 506/506 suite completa offline; gate de deriva "No changes"; format limpio; decisiones: converter usa `TwoFactorSecret.Value` nunca `ToString()`; `FailedCount` ES el concurrency token (patrón `RefreshToken.Version`); `UsedAt` concurrency token (`WHERE UsedAt IS NULL`); sin lazy loading → login no hidrata colecciones; FK Cascade en hijos; backfill S-04 con timestamp único por despliegue vía `UpdateData`. **Dual-BD: 16/16 PASS por motor ejecutado REAL en 2026-12-15 (BE-05), incluidos 3 bugs latentes de tests corregidos)***
   - Owner: database-implementer
   - Depends on: BE-01
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` (Configurations, Migrations, DevSeedRunner) + `Fixedfy.Infrastructure.Tests`
@@ -97,7 +97,7 @@
 
 ## Cierre, verificación y auditoría
 
-- [ ] TEST-01 Verificación spec↔código (openspec-verify-change) (T11)
+- [x] TEST-01 Verificación spec↔código (openspec-verify-change) (T11) *(completada 2026-12-15: 9/9 requirements con evidencia, 42/42 escenarios mapeados a suites en verde; informe en `openspec/changes/identity-2fa-rgpd/verification-report.md`; sin críticos de implementación — pendientes AUD-01, ARCH-02 y confirmación CI remoto)*
   - Owner: development-orchestrator
   - Depends on: BE-05, WEB-02, MOB-01, T10 (docs)
   - Acceptance: requirements con evidencia; US-1…US-8 mapeados a tests en verde; informe en `verification-report.md`.
