@@ -10,13 +10,21 @@ namespace Fixedfy.Infrastructure.Tests.TestSupport;
 /// columna no son palabras reservadas y los tipos (Guid, string, bool, int, DateTimeOffset) los
 /// traduce el ADO de cada proveedor (Postgres/SQL Server/Sqlite).
 /// </summary>
+/// <remarks>
+/// BE-05/T6 (dual-BD REAL en motores, hallazgo de la primera ejecución): los identificadores de
+/// TABLA van ENTRECOMILLADOS con comillas dobles — EF crea las tablas con el nombre PascalCase
+/// del modelo en TODOS los proveedores; sin comillas, Postgres los dobla a minúsculas
+/// (<c>relation "organizations" does not exist</c>) mientras SQL Server (colación
+/// case-insensitive) los aceptaba. Las comillas dobles son SQL estándar y válidas en
+/// Postgres, SQL Server (QUOTED_IDENTIFIER ON por defecto en ADO.NET) y SQLite.
+/// </remarks>
 public static class Pre004RawSchemaSeeder
 {
     public static void InsertUser(DbConnection connection, Guid userId, string email)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Users (Id, Email, PasswordHash, IsActive, AccessFailedCount, CreatedAt)
+            INSERT INTO "Users" ("Id", "Email", "PasswordHash", "IsActive", "AccessFailedCount", "CreatedAt")
             VALUES (@Id, @Email, @PasswordHash, @IsActive, @AccessFailedCount, @CreatedAt)
             """;
         AddParameter(command, "@Id", userId);
@@ -32,7 +40,7 @@ public static class Pre004RawSchemaSeeder
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Organizations (Id, Name, Slug, IsActive, CreatedAt)
+            INSERT INTO "Organizations" ("Id", "Name", "Slug", "IsActive", "CreatedAt")
             VALUES (@Id, @Name, @Slug, @IsActive, @CreatedAt)
             """;
         AddParameter(command, "@Id", organizationId);
@@ -56,7 +64,7 @@ public static class Pre004RawSchemaSeeder
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Memberships (Id, OrganizationId, UserId, Role, Status, PasswordChangeRequired, CreatedAt, ActivatedAt)
+            INSERT INTO "Memberships" ("Id", "OrganizationId", "UserId", "Role", "Status", "PasswordChangeRequired", "CreatedAt", "ActivatedAt")
             VALUES (@Id, @OrganizationId, @UserId, @Role, @Status, @PasswordChangeRequired, @CreatedAt, @ActivatedAt)
             """;
         AddParameter(command, "@Id", membershipId);
@@ -75,7 +83,7 @@ public static class Pre004RawSchemaSeeder
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO AuditLogs (Id, TenantId, ActorId, Action, Entity, EntityId, Diff, OccurredAt)
+            INSERT INTO "AuditLogs" ("Id", "TenantId", "ActorId", "Action", "Entity", "EntityId", "Diff", "OccurredAt")
             VALUES (@Id, @TenantId, @ActorId, @Action, @Entity, @EntityId, @Diff, @OccurredAt)
             """;
         AddParameter(command, "@Id", id);

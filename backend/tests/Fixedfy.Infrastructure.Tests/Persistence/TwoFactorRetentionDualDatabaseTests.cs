@@ -157,7 +157,10 @@ public sealed class TwoFactorRetentionDualDatabaseTests
         await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
         await database.MigrateToLatestAsync();
 
-        const string encryptedCipher = "cipher-aesgcm-nonce-ciphertext-tag-base64";
+        // BE-05/T6 (hallazgo de la primera ejecución dual REAL): la constante debe ser la MISMA
+        // que fabrica el helper de dominio (TwoFactorTestUsers usa "cipher-opaca"); el objetivo
+        // del test es el ROUND-TRIP del VO por el converter del motor, no el valor concreto.
+        const string encryptedCipher = "cipher-opaca";
 
         using (var scope = database.CreateScope())
         {

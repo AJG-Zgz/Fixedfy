@@ -56,19 +56,26 @@
   - Acceptance: endpoints de spec §5; gate `TwoFactorRequired` (fallback policy + metadata, matriz D7/S-01, precedencia sobre password-gate); ProblemDetails ES/EN; Swagger con ejemplos; regresión completa de 002/003. ✔
   - Tests: 240/240 Api.Tests; 890/890 offline total.
 
-- [ ] BE-05 Seguridad negativa, aislamiento y job de retención (T6)
+- [x] BE-05 Seguridad negativa, aislamiento y job de retención (T6) *(completado 2026-12-15: offline 896/896; dual-BD REAL 53/53 Api + 16/16 Infrastructure por motor (Postgres 16 + SQL Server 2022); guardián H1 10/10; S-12 PASS sin scrub; cero fixes de producto; 3 bugs latentes de tests duales de T2 corregidos; observación AUD-01: `User.Deactivate()` sin llamador)*
   - Owner: backend-implementer
   - Depends on: BE-04
   - Scope: `backend/tests/Fixedfy.Api.Tests/**`, `Fixedfy.Infrastructure.Tests/**`, hosted service del job
   - Acceptance: verify usado/expirado/ajeno → `401` idéntico; 5 fallos → `403 TwoFactorLocked`; rate-limits smoke; export auto-contenido; anonimización transaccional con rollback forzado; placeholder sin PII; secretos ausentes de logs/auditoría; job con criterio estricto, idempotente y NoOp con flag off; exención H1 del escáner para la ruta del job.
-  - Tests: batería negativa dual-BD en verde; `dotnet format` limpio.
+  - Tests: batería negativa dual-BD en verde **(ejecutada real con contenedores)**; `dotnet format` limpio. ✔
 
 ## Web
 
-- [ ] WEB-01 2FA: setup, challenge y gate (T7)
+- [ ] WEB-00 Design tokens y componentes base (T7a, D10)
   - Owner: web-implementer
   - Depends on: BE-04
-  - Scope: `frontend-web/src/features/auth/**` (+ two-factor), `i18n/locales/{es,en}.json`, `api-client/`
+  - Scope: `frontend-web/src/styles.css` + componentes de estilo reutilizables (sin dependencias nuevas)
+  - Acceptance: identidad visual cohesionada (tokens + componentes botón/input/card/modal/tabla) con a11y §5 (labels, foco, contraste AA); sin estilos inline masivos; consumido por WEB-01/WEB-02.
+  - Tests: Vitest de clases aplicadas; license-check sin cambios.
+
+- [ ] WEB-01 2FA: setup, challenge y gate (T7)
+  - Owner: web-implementer
+  - Depends on: WEB-00
+  - Scope: `frontend-web/src/features/auth/**` (+ two-factor), `i18n/locales/{es,en}.json`, `api-client/`, `styles.css`
   - Acceptance: setup con QR (`qrcode` MIT, declarada en plan), activación, códigos una sola vez, regenerar/desactivar; login en dos pasos; `TwoFactorGate` (403 → redirect); react-hook-form+zod; sin `any`/`fetch` suelto/strings sin `t()`; Vitest ≥70%; i18n-parity; `check:api-client` sincronizado; license-check.
   - Tests: Vitest+RTL del feature y del challenge.
 

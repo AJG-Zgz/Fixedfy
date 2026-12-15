@@ -36,7 +36,14 @@ public static class TwoFactorTestSupport
     /// explícitamente) y el flag del gate D8 por defecto según Development (false); los tests del
     /// gate lo fuerzan a true con overrides.
     /// </summary>
-    public static FixedfyApiFactory CreateFactory(IReadOnlyDictionary<string, string?>? overrides = null)
+    /// <remarks>
+    /// BE-05/T6: parámetro OPCIONAL <paramref name="configureTestServices"/> añadido aditivamente
+    /// (los llamadores existentes no lo pasan y no cambian de comportamiento) para que los tests
+    /// de retención instalen su decorador de carrera S-03 en el contenedor del host real.
+    /// </remarks>
+    public static FixedfyApiFactory CreateFactory(
+        IReadOnlyDictionary<string, string?>? overrides = null,
+        Action<IServiceCollection>? configureTestServices = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), "fixedfy-2fa-tests");
         Directory.CreateDirectory(directory);
@@ -68,7 +75,7 @@ public static class TwoFactorTestSupport
             }
         }
 
-        return new FixedfyApiFactory(settings);
+        return new FixedfyApiFactory(settings, configureTestServices: configureTestServices);
     }
 
     /// <summary>Seed de usuario con rol y membership configurable (patrón AuthEndpointsTests/T4).</summary>
