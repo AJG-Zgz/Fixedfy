@@ -67,7 +67,7 @@ Autenticación obligatoria en todos los accesos salvo `GET /health` y `GET /`.
 
 ### 3.4. Seguridad (prioridad)
 - `JWT access (15 min) + refresh rotativo (7 días, httpOnly)`, hash `Argon2id/BCrypt`.
-- **2FA TOTP** opcional, obligatorio para Admin.
+- **2FA TOTP** opcional, obligatorio para Admin. Ver §7.2 (resumen funcional spec 004).
 - RBAC granular por permiso, auditoría de toda mutación (`who/when/what/tenant`).
 - Cifrado en tránsito (TLS), secretos solo por env/secret manager, rate-limit + lockout.
 - RGPD: derecho olvido, exportación, retención configurable, minimización PII en logs.
@@ -206,6 +206,15 @@ Billing__Provider=Mock             # Mock | Manual | Stripe(roadmap)
 # Smtp__Host=localhost            # mailhog en el stack Docker (localhost:1025)
 # Smtp__Port=1025
 # ExpoPush__Enabled=false
+# --- 2FA y retención RGPD (spec 004) — ver §7.2 ---
+# Identity:TwoFactor:EncryptionKey=...      # base64 de 32 bytes. OBLIGATORIA en Production:
+#                                           # el arranque falla sin ella (validación ValidateOnStart).
+#                                           # En Development el repo trae una clave fija SOLO-DEV en
+#                                           # appsettings.Development.json (nunca reutilizar fuera de dev).
+# Identity:TwoFactor:EnforceForTenantAdmin=true   # default true (D8). En Development está a false para
+#                                                 # no bloquear el quickstart (ver §7.1).
+# Retention:DeactivatedUsers:Enabled=true   # default true: anonimiza desactivados al vencer retención
+# Retention:DeactivatedUsers:Days=90        # default 90; debe ser >= 1
 ```
 
 ### 7.1 Autenticación en dev (spec 002)
@@ -213,6 +222,12 @@ Billing__Provider=Mock             # Mock | Manual | Stripe(roadmap)
 Con `Database__Seed=true` (por defecto en Development) el arranque crea el tenant `test-tenant` y la
 cuenta ficticia **`admin@fixedfy.test` / `Admin123!`**. No son credenciales de producción: el seed
 solo se compone en Development/Test y en Production la API exige `Jwt__SigningKeyPem`.
+
+**2FA para admins (D8):** 2FA TOTP es obligatorio para `TenantAdmin` por defecto
+(`Identity:TwoFactor:EnforceForTenantAdmin=true`), pero en Development está desactivado
+(`false` en `appsettings.Development.json`) para no bloquear el quickstart: el seed
+`admin@fixedfy.test` sigue operativo sin enrolar un segundo factor. Con el login en dos pasos
+(§7.2), si el flag estuviera activo el login devolvería un challenge 2FA en vez de sesión completa.
 
 ```bash
 # Login: devuelve access-token/expires-in y establece la cookie httpOnly refreshToken.
@@ -244,6 +259,29 @@ Notas de contrato:
   IP+email cada 15 min. `dotnet test --filter "Requires!=docker"` cubre estos flujos con SQLite; la
   verificación dual-BD real (Postgres + SQL Server) corre en el job de CI
   `backend-integration-dual-db`.
+
+### 7.2. 2FA y privacidad (spec 004)
+
+Resumen funcional (detalle completo y criterios en `specs/004-identity-2fa-rgpd/spec.md`):
+
+- **Login en dos pasos:** si la cuenta tiene 2FA activado, `POST /api/v1/auth/login` ya no devuelve
+  sesión completa; devuelve `two-factor-required` con un `two-factor-token` de vida corta y el
+  cliente debe completar con `POST /api/v1/auth/2fa/verify` (código TOTP o código de recuperación).
+- **TOTP para admins: obligatorio; para el resto: opcional.** Un `TenantAdmin` sin 2FA no obtiene
+  sesión de administración (flag `Identity:TwoFactor:EnforceForTenantAdmin`, §7.1); cualquier otro
+  usuario puede activarlo voluntariamente vía `POST /api/v1/me/2fa/setup` + `/activate`.
+- **Códigos de recuperación de un solo uso:** al activar 2FA se generan códigos que sustituyen al
+  TOTP si no tienes el autenticador a mano; cada código se consume con un solo uso y se pueden
+  regenerar (`POST /api/v1/me/2fa/recovery-codes/regenerate`).
+- **Derechos RGPD:** `GET /api/v1/me/export` descarga tus datos y `DELETE /api/v1/me` solicita la
+  eliminación (desactivación) de tu cuenta.
+- **Retención configurable:** las cuentas desactivadas se anonimizan al vencer el plazo
+  `Retention:DeactivatedUsers:Days` (90 por defecto, mínimo 1) si
+  `Retention:DeactivatedUsers:Enabled` (true por defecto). Con retención desactivada no hay job.
+
+La clave de cifrado del secreto TOTP (`Identity:TwoFactor:EncryptionKey`, base64 de 32 bytes) es
+obligatoria en Production y se valida al arranque (fail-fast); la clave fija del repo solo vale en
+Development.
 
 Migraciones agnósticas. Spec 001 no definía tablas (decisión P1); **spec 002 añade la migración
 `AddIdentitySchema`** (`Users`, `RefreshTokens`, `AuditLogs`), aplicable tanto a Postgres como a SQL
@@ -285,6 +323,9 @@ Sin spec aprobada no hay código. Ver `AGENTS.md` para reglas DDD/SOLID, convenc
 
 - Cobertura mínima: 80% Domain/Application backend, 70% front web.
 - Backend: xUnit unidad + integración con Testcontainers (Postgres **y** SQL Server en CI).
+  - Estado actual (change `identity-2fa-rgpd`, spec 004): **896 tests offline en verde** en la
+    máquina de desarrollo (`dotnet test --filter "Requires!=docker"`); la verificación dual-BD
+    formal (Postgres + SQL Server) corre en el job de CI `backend-integration-dual-db`.
 - Frontend: Vitest + Testing Library + Playwright (web), Jest + Detox/Maestro (móvil).
 - Lint/format: `dotnet format`, ESLint+Prettier, Husky pre-commit.
 - CI (`ci.yml`): build → test dual-BD → license-check OSS → sonar → docker build → push imagen.
