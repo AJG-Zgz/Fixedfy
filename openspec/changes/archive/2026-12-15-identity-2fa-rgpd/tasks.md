@@ -112,7 +112,7 @@
 
 - [x] **T12 — Auditoría OWASP (coordinador + auditores por componente)** — Owner: `owasp-security-coordinator` — Depends: T11, **T14 (prerrequisito bloqueante)** — ✅ **COMPLETADO 2026-12-15** (coordinador + **4 subauditores lanzados por el orquestador** tras el límite de profundidad del coordinador; informe en `security-audit-report.md`: **0 críticos · 7 avisos · 18 sugerencias**; triage en `security-triage.md` con **7 fixes ACCEPTED ejecutados y verificados** — DB-A-01 dual-BD real 2/2 motores, BE-A-03, BE-A-01, MW-A-01 4,77:1, BE-A-02 docs, DB-A-02 opción a, BE-A-05; resultados post-fix: 908/908 offline + dual 55/55+16/16 por motor, móvil 120/120; re-check de hallazgos corregidos completo)
 
-- [ ] ARCH-02 Archivo del cambio (openspec-archive-change) (T13)
+- [x] ARCH-02 Archivo del cambio (openspec-archive-change) (T13) *(completado 2026-12-15: CI remoto 8/8 en verde (PR #9) — incl. `backend-integration-dual-db` y `owasp-id-gate`; sync de specs: `identity/user-auth` (MODIFIED login + ADDED verify 2º factor), `identity/two-factor` y `identity/privacy` (nuevas, 9/9 `openspec validate --specs`); movido a `archive/2026-12-15-identity-2fa-rgpd/`)*
   - Owner: development-orchestrator
   - Depends on: AUD-01
   - Acceptance: criterios AGENTS §11; specs sincronizadas; sin críticos abiertos.
