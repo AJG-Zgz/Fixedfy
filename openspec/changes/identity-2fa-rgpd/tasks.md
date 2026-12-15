@@ -88,11 +88,11 @@
 
 ## Móvil
 
-- [ ] MOB-01 Challenge de login 2FA (T9)
+- [x] MOB-01 Challenge de login 2FA (T9) *(completado 2026-12-15: 110/110 Jest; typecheck/lint OK; fixture móvil sincronizado con delta 2FA de auth, augmentation eliminada, hash `5d0caa90…`; challenge anti-exposición en estado de pantalla)*
   - Owner: mobile-implementer
   - Depends on: BE-04
   - Scope: `mobile/src/screens/**`, `mobile/src/features/auth/**`, `mobile/src/i18n/locales/{es,en}.json`
-  - Acceptance: `login-screen` maneja `two-factor-required` → `two-factor-challenge-screen` → tokens a `session-store`; challenge no persistido fuera del flujo; sin SecureStore fuera de `session-store`; i18n ES/EN.
+  - Acceptance: `login-screen` maneja `two-factor-required` → `two-factor-challenge-screen` → tokens a `session-store`; challenge no persistido fuera del flujo; sin SecureStore fuera de `session-store`; i18n ES/EN. ✔
   - Tests: Jest del flujo login→challenge→sesión.
 
 ## Cierre, verificación y auditoría

@@ -18,7 +18,12 @@ import {
   toAuthApiError,
   type AuthApiError,
 } from '@/features/auth/auth-errors';
-import { signIn } from '@/features/auth/auth-service';
+import { completeTwoFactorSignIn, signIn } from '@/features/auth/auth-service';
+import { useOptionalSession } from '@/features/auth/session-context';
+import type { LoginResult, TwoFactorChallenge } from '@/features/auth/auth-api';
+
+import { RADIUS, SCREEN_COLORS, SPACING } from './theme';
+import { TwoFactorChallengeScreen } from './two-factor-challenge-screen';
 
 const loginSchema = z.object({
   email: z.email({ error: 'auth.validation.emailInvalid' }),
@@ -32,28 +37,52 @@ const LOGIN_FIELDS = ['email', 'password'] as const;
 export interface LoginScreenProps {
   /**
    * Ejecuta el login. Inyectable en tests; por defecto usa la composición real
-   * (`auth-service` → api-client generado → session-store).
+   * (`session-context` si hay provider, `auth-service` en caso contrario).
+   * Devuelve el resultado discriminado del contrato (spec 004): con 2FA
+   * activado la pantalla abre el challenge; `void`/`undefined` se trata como
+   * login normal (retrocompatible).
    */
-  readonly onSubmit?: (email: string, password: string) => Promise<void>;
-  /** Se invoca solo tras un login correcto (la navegación la hace el gate). */
+  readonly onSubmit?: (email: string, password: string) => Promise<LoginResult | void>;
+  /**
+   * Canjea el desafío por la sesión (segundo paso). Inyectable en tests; por
+   * defecto `session-context.completeTwoFactor` o `auth-service`.
+   */
+  readonly onVerifyTwoFactor?: (twoFactorToken: string, code: string) => Promise<void>;
+  /** Se invoca solo tras una sesión establecida (la navegación la hace el gate). */
   readonly onSuccess?: () => void;
 }
 
-async function defaultSubmit(email: string, password: string): Promise<void> {
-  await signIn({ email, password });
-}
-
 /**
- * Pantalla de acceso (spec 002, tarea 6.3): validación zod + RHF, estados de
- * envío y errores ProblemDetails traducidos por `code` estable. Accesible:
- * labels en los campos, `accessibilityState` en el botón, anuncio del error
- * para lectores de pantalla y foco en el primer campo inválido.
+ * Pantalla de acceso (spec 002 T6.3 + spec 004 MOB-01): validación zod + RHF,
+ * estados de envío y errores ProblemDetails traducidos por `code` estable.
+ * Accesible: labels en los campos, `accessibilityState` en el botón, anuncio
+ * del error para lectores de pantalla y foco en el primer campo inválido.
+ *
+ * Con 2FA (US-2): si el login responde `two-factor-token` sin sesión, la
+ * pantalla cambia a `TwoFactorChallengeScreen` manteniendo el desafío SOLO en
+ * memoria de este estado de flujo — nunca en SecureStore ni en storage
+ * persistente, y sin pasar por parámetros de ruta (evita exponer el token en
+ * URLs/deep links, MASVS-PLATFORM/STORAGE). Cancelar o fallar con 401 uniforme
+ * / 403 Locked descarta el desafío y devuelve al login normal.
  */
-export function LoginScreen({ onSubmit, onSuccess }: LoginScreenProps) {
+export function LoginScreen({ onSubmit, onVerifyTwoFactor, onSuccess }: LoginScreenProps) {
   const { t } = useTranslation();
-  const performLogin = onSubmit ?? defaultSubmit;
+  const session = useOptionalSession();
   const [serverError, setServerError] = useState<AuthApiError | null>(null);
   const [retryAfterSeconds, setRetryAfterSeconds] = useState<number | null>(null);
+  const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null);
+
+  const performLogin =
+    onSubmit ??
+    ((email: string, password: string) =>
+      session !== null ? session.signIn({ email, password }) : signIn({ email, password }));
+
+  const performVerify =
+    onVerifyTwoFactor ??
+    ((twoFactorToken: string, code: string) =>
+      session !== null
+        ? session.completeTwoFactor(twoFactorToken, code)
+        : completeTwoFactorSignIn(twoFactorToken, code));
 
   const {
     control,
@@ -91,7 +120,13 @@ export function LoginScreen({ onSubmit, onSuccess }: LoginScreenProps) {
       setServerError(null);
       setRetryAfterSeconds(null);
       try {
-        await performLogin(values.email, values.password);
+        const result = await performLogin(values.email, values.password);
+        if (result != null && result.kind === 'two-factor-challenge') {
+          // Desafío 2FA: SOLO en memoria del flujo (spec 004, H-05).
+          setChallenge(result.challenge);
+          return;
+        }
+        setChallenge(null);
         onSuccess?.();
       } catch (cause) {
         const error = toAuthApiError(cause);
@@ -108,6 +143,24 @@ export function LoginScreen({ onSubmit, onSuccess }: LoginScreenProps) {
       }
     },
   );
+
+  if (challenge !== null) {
+    return (
+      <TwoFactorChallengeScreen
+        challenge={challenge}
+        onVerify={async (code) => {
+          await performVerify(challenge.twoFactorToken, code);
+          // Sesión establecida por la composición (session-store): el gate
+          // navega. El desafío se descarta de la memoria del flujo.
+          setChallenge(null);
+          onSuccess?.();
+        }}
+        onCancel={() => {
+          setChallenge(null);
+        }}
+      />
+    );
+  }
 
   const waitingForRetry = retryAfterSeconds !== null && retryAfterSeconds > 0;
   const submitDisabled = isSubmitting || waitingForRetry;
@@ -211,7 +264,7 @@ export function LoginScreen({ onSubmit, onSuccess }: LoginScreenProps) {
         ]}
       >
         {isSubmitting ? (
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={SCREEN_COLORS.onPrimary} />
         ) : (
           <Text style={styles.submitText}>{t('auth.submit')}</Text>
         )}
@@ -224,34 +277,34 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: 'center',
-    backgroundColor: '#0B1220',
-    padding: 24,
-    gap: 12,
+    backgroundColor: SCREEN_COLORS.background,
+    padding: SPACING.xl,
+    gap: SPACING.md,
   },
   title: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: SCREEN_COLORS.textPrimary,
   },
   subtitle: {
     fontSize: 15,
-    color: '#94A3B8',
-    marginBottom: 8,
+    color: SCREEN_COLORS.textMuted,
+    marginBottom: SPACING.sm,
   },
   alert: {
     borderWidth: 1,
-    borderColor: '#F87171',
-    backgroundColor: '#3F1D1D',
-    borderRadius: 8,
-    padding: 12,
-    gap: 4,
+    borderColor: SCREEN_COLORS.dangerBorder,
+    backgroundColor: SCREEN_COLORS.dangerBackground,
+    borderRadius: RADIUS,
+    padding: SPACING.md,
+    gap: SPACING.xs,
   },
   alertText: {
-    color: '#FECACA',
+    color: SCREEN_COLORS.dangerText,
     fontSize: 14,
   },
   alertRetry: {
-    color: '#FCA5A5',
+    color: SCREEN_COLORS.dangerTextSoft,
     fontSize: 13,
   },
   field: {
@@ -260,42 +313,42 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#E2E8F0',
+    color: SCREEN_COLORS.textSecondary,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 8,
-    paddingHorizontal: 12,
+    borderColor: SCREEN_COLORS.border,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 10,
     fontSize: 16,
-    color: '#FFFFFF',
-    backgroundColor: '#111827',
+    color: SCREEN_COLORS.textPrimary,
+    backgroundColor: SCREEN_COLORS.surface,
   },
   inputError: {
-    borderColor: '#F87171',
+    borderColor: SCREEN_COLORS.dangerBorder,
   },
   fieldError: {
     fontSize: 13,
-    color: '#FCA5A5',
+    color: SCREEN_COLORS.dangerTextSoft,
   },
   submit: {
-    marginTop: 8,
-    borderRadius: 8,
+    marginTop: SPACING.sm,
+    borderRadius: RADIUS,
     paddingVertical: 14,
     alignItems: 'center',
-    backgroundColor: '#208AEF',
+    backgroundColor: SCREEN_COLORS.primary,
     minHeight: 48,
     justifyContent: 'center',
   },
   submitDisabled: {
-    backgroundColor: '#1E3A5F',
+    backgroundColor: SCREEN_COLORS.primaryDisabled,
   },
   submitPressed: {
     opacity: 0.9,
   },
   submitText: {
-    color: '#FFFFFF',
+    color: SCREEN_COLORS.onPrimary,
     fontSize: 16,
     fontWeight: '700',
   },

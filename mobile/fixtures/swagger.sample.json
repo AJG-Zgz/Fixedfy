@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, GET /health/live, GET /health/ready) con JSON kebab-case del delta api-foundation. Sirve para fijar y verificar el pipeline de generaciÃ³n del api-client mientras el backend estÃ¡ en construcciÃ³n; CI (tarea 9.x) generarÃ¡ contra /swagger/v1/swagger.json real.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, GET /health/live, GET /health/ready), specs/002 (auth) y specs/004 (identity-2fa: rama de login con challenge y auth/2fa/verify; los schemas de me/2fa se espejan del contrato web aunque el movil aun no consuma esos endpoints) con JSON kebab-case del delta api-foundation. Espejo parcial del contrato implementado en backend/src/Fixedfy.Api. Sirve para fijar y verificar el pipeline de generacion del api-client de forma determinista; CI generara contra /swagger/v1/swagger.json real con este mismo pipeline.",
     "version": "v1"
   },
   "servers": [
@@ -91,11 +91,18 @@
         },
         "responses": {
           "200": {
-            "description": "Credenciales validas; el refresh token viaja SOLO en la cookie",
+            "description": "Credenciales validas; el refresh token viaja SOLO en la cookie. Con 2FA habilitada el cuerpo es TwoFactorChallengeResponse (sin access-token ni cookie) segun spec 004 US-2",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TwoFactorChallengeResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -142,6 +149,102 @@
           },
           "429": {
             "description": "Rate limit excedido (cabecera Retry-After)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio de autenticacion no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/2fa/verify": {
+      "post": {
+        "operationId": "authTwoFactorVerify",
+        "summary": "Verifica el desafio de 2FA del login y emite la sesion completa (spec 004 US-2)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Desafio valido; mismo cuerpo que el login normal + cookie refresh httpOnly rotativa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validacion o codigo invalido (ValidationFailed/TwoFactorCodeInvalid; hasta 4 fallos por desafio)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Challenge usado, desconocido, expirado o re-validado en falso (TwoFactorTokenInvalid; respuesta UNIFORME sin oraculo, ARCH-01/H-06)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Desafio bloqueado tras 5 codigos invalidos (TwoFactorLocked; se sale con un login nuevo)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (10/15min por usuario+IP mas techo grueso por IP, spec 004; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -317,7 +420,7 @@
       },
       "AuthResponse": {
         "type": "object",
-        "required": ["access-token", "expires-in"],
+        "required": ["access-token", "expires-in", "two-factor-required"],
         "properties": {
           "access-token": {
             "type": "string"
@@ -325,6 +428,100 @@
           "expires-in": {
             "type": "integer",
             "description": "Vida del access token en segundos"
+          },
+          "two-factor-required": {
+            "type": "boolean",
+            "description": "US-2 (spec 004): SIEMPRE false en este cuerpo (con 2FA habilitada el login emite TwoFactorChallengeResponse sin tokens). Campo aditivo del contrato kebab-case"
+          }
+        }
+      },
+      "TwoFactorChallengeResponse": {
+        "type": "object",
+        "description": "US-2 (spec 004): cuerpo REDUCIDO del primer paso del login con 2FA habilitada. SIN access-token y SIN cookie refresh: la sesion la emite auth/2fa/verify",
+        "required": ["two-factor-required", "two-factor-token", "expires-in"],
+        "properties": {
+          "two-factor-required": {
+            "type": "boolean",
+            "description": "Siempre true en este cuerpo: hay desafio de segundo factor pendiente"
+          },
+          "two-factor-token": {
+            "type": "string",
+            "description": "Challenge opaco de un solo proposito y una sola vista (TTL 300 s, maximo 1 activo; un login nuevo lo invalida). Nunca en logs, auditoria ni persistencia del cliente fuera del flujo"
+          },
+          "expires-in": {
+            "type": "integer",
+            "description": "Vida del desafio en segundos"
+          }
+        }
+      },
+      "TwoFactorVerifyRequest": {
+        "type": "object",
+        "description": "Cuerpo nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace. La identidad sale del challenge, jamas del cuerpo",
+        "properties": {
+          "two-factor-token": {
+            "type": "string",
+            "format": "password",
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "TOTP de 6 digitos (RFC 6238) o codigo de recuperacion xxxxx-xxxxx"
+          }
+        }
+      },
+      "TwoFactorCodeRequest": {
+        "type": "object",
+        "description": "Cuerpo de me/2fa/activate y me/2fa/recovery-codes/regenerate (nullable a proposito, 400 antes que fallo de enlace)",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "TOTP de 6 digitos (o codigo de recuperacion donde el contrato lo admite)"
+          }
+        }
+      },
+      "TwoFactorDisableRequest": {
+        "type": "object",
+        "description": "Cuerpo de me/2fa/disable (US-5) y de DELETE /me (US-7, WEB-02): password + segundo factor",
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "TOTP vigente o codigo de recuperacion no usado"
+          }
+        }
+      },
+      "TwoFactorSetupResponse": {
+        "type": "object",
+        "description": "US-1 (spec 004): secreto Base32 (160 bits) y URI otpauth para el QR. Se muestran UNA sola vez; el servidor solo persiste la cifra AES-256-GCM. Nunca en logs ni estado persistido del cliente",
+        "required": ["secret", "otpauth-uri"],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "Secreto TOTP en Base32 (entrada manual en la app de autenticacion)"
+          },
+          "otpauth-uri": {
+            "type": "string",
+            "description": "URI otpauth://totp/… que el frontend renderiza como QR en memoria (libreria qrcode)"
+          }
+        }
+      },
+      "RecoveryCodesResponse": {
+        "type": "object",
+        "description": "Bloque de 10 codigos de recuperacion en claro (formato xxxxx-xxxxx): se muestran UNA sola vez, en el servidor solo persisten hashes HMAC-SHA256",
+        "required": ["recovery-codes"],
+        "properties": {
+          "recovery-codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

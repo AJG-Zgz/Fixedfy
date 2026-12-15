@@ -68,11 +68,12 @@
 
 ## Móvil
 
-- [ ] **T9 — Mobile: challenge de login 2FA** — Owner: `mobile-implementer` — Depends: T5
+- [x] **T9 — Mobile: challenge de login 2FA** — Owner: `mobile-implementer` — Depends: T5 — ✅ **COMPLETADO 2026-12-15** (110/110 Jest; typecheck/lint OK; check:api-client hash nuevo `5d0caa90…`; fixture móvil espeja el delta 2FA de auth y la augmentation temporal eliminada; tema D10 vía `theme.ts`)
   - Paths: `mobile/src/screens/` (+ `src/features/auth/`), `mobile/src/i18n/locales/{es,en}.json`.
-  - **Prerequisito (ARCH-01/H-13)**: confirmar el patrón real de `login-screen.tsx`/`auth-api`/`session-store` antes de construir el challenge.
+  - **Prerequisito (ARCH-01/H-13)**: confirmar el patrón real de `login-screen.tsx`/`auth-api`/`session-store` antes de construir el challenge. ✔ (patrón documentado en informe)
   - Resultado: `login-screen` maneja `two-factor-required: true` → pantalla `two-factor-challenge-screen` (entrada de código, `POST /auth/2fa/verify` vía `auth-api`, tokens a `session-store` como login normal; el challenge no se persiste más allá del flujo); **tema visual equivalente al design system de T7a en `StyleSheet`** (colores/espaciado coherentes con la app, D10); i18n ES/EN; sin acceso directo a SecureStore fuera de `session-store`.
   - Aceptación: Jest del flujo login→challenge→sesión; paridad i18n; sin regresión de sesión-gate.
+  - **Decisiones verificadas**: challenge en estado de pantalla (NO en params del router — anti exposición deep-link/recientes, MASVS); test de no-persistencia (SecureStore nunca recibe el token); `/auth/2fa/verify` excluido del ciclo refresh a nivel cliente y flujo (0 llamadas a `/auth/refresh`); `PENDING_DYNAMIC_TEST` registrado: render real del teclado `oneTimeCode` (autocompletar TOTP iOS/Android) y contraste en tema oscuro.
 
 ## Cierre del cambio
 

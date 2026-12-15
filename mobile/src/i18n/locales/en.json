@@ -41,5 +41,26 @@
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The operation could not be completed. Please try again."
     }
+  },
+  "twoFactorChallenge": {
+    "title": "Two-step verification",
+    "description": "Enter the code from your authenticator app or a recovery code.",
+    "code": "Verification code",
+    "verify": "Verify",
+    "verifying": "Verifying…",
+    "expiresHint": "This challenge expires in about {{minutes}} minutes.",
+    "cancel": "Cancel and go back",
+    "backToLogin": "Back to sign in",
+    "validation": {
+      "codeRequired": "Enter a verification code.",
+      "codeFormat": "The code must be 6 digits or use the xxxxx-xxxxx format."
+    },
+    "errors": {
+      "invalidCode": "Invalid verification code. Please try again.",
+      "uniform": "The verification link or code is no longer valid. Please sign in again.",
+      "locked": "Too many failed attempts. Sign in again to get a new link.",
+      "rateLimit": "Too many attempts. Wait before trying again.",
+      "retryInSeconds": "You can try again in {{seconds}} s."
+    }
   }
 }

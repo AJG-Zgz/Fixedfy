@@ -47,6 +47,11 @@ export interface ApiClientOptions {
 /** Endpoints de auth que NUNCA entran en el ciclo 401 → refresh → reintento. */
 const AUTH_ENDPOINT_SUFFIXES = [
   '/api/v1/auth/login',
+  // Spec 004 US-2 (MOB-01): `auth/2fa/verify` es PRE-sesión (no hay cookie que
+  // rotar) y su 401 es UNIFORME a propósito (TwoFactorTokenInvalid). Debe llegar
+  // intacto a la pantalla de challenge sin disparar el refresh ni la expiración
+  // de sesión (entrega crítica de WEB-01).
+  '/api/v1/auth/2fa/verify',
   '/api/v1/auth/refresh',
   '/api/v1/auth/logout',
 ] as const;
