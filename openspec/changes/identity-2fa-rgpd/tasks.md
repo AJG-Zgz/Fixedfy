@@ -49,12 +49,12 @@
   - Acceptance: `AesGcmSecretProtector` (clave externa validada al arranque, sin default), `Rfc6238TotpVerifier` (HMAC-SHA1, 6 dígitos, 30 s, ±1, reloj inyectable), Base32 RFC 4648, HMAC-SHA256 de recovery codes, repos EF, rate-limits (5/h, 10/15min, 3/h con partición usuario+IP); **sin dependencias NuGet nuevas**.
   - Tests: vectores RFC 6238, Base32, round-trip del protector. ✔
 
-- [ ] BE-04 Api: endpoints, gate extendido y contratos (T5)
+- [x] BE-04 Api: endpoints, gate extendido y contratos (T5) *(completado 2026-12-15: 890/890 offline incl. Api.Tests 240/240; format limpio; dual-BD pendiente CI; EncryptionKey SOLO-DEV documentada; hallazgo de dominio sobre `ApplyMemberChanges` reportado a T6)*
   - Owner: backend-implementer
   - Depends on: BE-03
   - Scope: `backend/src/Fixedfy.Api/**` (Endpoints, Setup/Authorization, Resources, Contracts) + tests
-  - Acceptance: endpoints de spec §5; gate `TwoFactorRequired` (fallback policy + metadata, allowlist D1, estado por puerto de Application), precedencia sobre password-gate (D7); ProblemDetails ES/EN; Swagger con ejemplos; regresión completa de 002/003.
-  - Tests: integración de endpoints (dual-BD donde toca EF).
+  - Acceptance: endpoints de spec §5; gate `TwoFactorRequired` (fallback policy + metadata, matriz D7/S-01, precedencia sobre password-gate); ProblemDetails ES/EN; Swagger con ejemplos; regresión completa de 002/003. ✔
+  - Tests: 240/240 Api.Tests; 890/890 offline total.
 
 - [ ] BE-05 Seguridad negativa, aislamiento y job de retención (T6)
   - Owner: backend-implementer
