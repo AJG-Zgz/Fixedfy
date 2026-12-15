@@ -1248,3 +1248,22 @@ body {
   flex-direction: column;
   gap: var(--ff-space-3);
 }
+
+/* ===== 11. Privacidad RGPD (features/privacy, spec 004 WEB-02/T8) ===========
+   Reutiliza tarjetas, alertas y modales del sistema (§10); solo aporta el ritmo
+   de la página y el énfasis de la zona de riesgo. Tokens D10: cero valores
+   crudos, cero estilos inline (§5). */
+
+/* Página de privacidad: tarjetas apiladas con el espaciado base. */
+.settings-privacy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+/* Zona de riesgo del borrado: borde de estado peligro para delimitar la acción
+   irreversible dentro de la `.card` estándar. */
+.card--danger {
+  border-color: var(--ff-color-danger);
+}
+

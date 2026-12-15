@@ -11,6 +11,8 @@ import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { SecuritySettingsPage } from '../features/auth/two-factor/pages/SecuritySettingsPage';
 import { TwoFactorChallengePage } from '../features/auth/two-factor/pages/TwoFactorChallengePage';
+import { AccountDeletedPage } from '../features/privacy/pages/AccountDeletedPage';
+import { PrivacySettingsPage } from '../features/privacy/pages/PrivacySettingsPage';
 import { UsersPage } from '../features/users/pages/UsersPage';
 import { createQueryClient } from '../lib/query-client';
 import { HomePage } from '../pages/HomePage';
@@ -29,6 +31,8 @@ import { HomePage } from '../pages/HomePage';
  *   `TwoFactorGate` hace lo propio hacia `/settings/security` (US-3 de 004): la
  *   precedencia UI replica la del backend (password > 2FA), y el destino del
  *   gate 2FA queda exceptuado de su propio guard para no bloquearse a sí mismo.
+ * - WEB-02/T8 añade `/settings/privacy` (export + borrado RGPD) dentro de los
+ *   gates y `/account-deleted` como pantalla pública del ciclo de sesión.
  * - La autoridad sigue siendo el backend (403 por BD cada petición); los guards
  *   son UX, nunca control de autorización.
  */
@@ -56,12 +60,17 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/login/2fa" element={<TwoFactorChallengePage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />
+            {/* WEB-02/T8: confirmación pública post-borrado RGPD — sin sesión que
+                mostrar tras el 204, vive fuera de los gates como el resto de
+                pantallas del ciclo de sesión. */}
+            <Route path="/account-deleted" element={<AccountDeletedPage />} />
             <Route element={<PasswordChangeGate />}>
               <Route element={<TwoFactorGate />}>
                 <Route element={<AppLayout />}>
                   <Route index element={<HomePage />} />
                   <Route path="users" element={<UsersPage />} />
                   <Route path="settings/security" element={<SecuritySettingsPage />} />
+                  <Route path="settings/privacy" element={<PrivacySettingsPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>
               </Route>

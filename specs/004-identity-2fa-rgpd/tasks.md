@@ -59,10 +59,11 @@
   - **Decisiones verificadas**: secretos/challenge/códigos **solo en memoria** (test de Web Storage vacío); 401 uniforme fuera del ciclo refresh; sondeo `setup→409` como estado UI (autoridad BD); precedencia UI password>2FA anidando gates.
   - Aceptación: Vitest+RTL ≥70% del feature (setup, QR render, códigos una vez, challenge, gate, errores por código); i18n-parity verde; `check:api-client` sincronizado; license-check pasa con `qrcode`.
 
-- [ ] **T8 — Web: privacidad RGPD (export + borrar cuenta)** — Owner: `web-implementer` — Depends: T7
+- [x] **T8 — Web: privacidad RGPD (export + borrar cuenta)** — Owner: `web-implementer` — Depends: T7 — ✅ **COMPLETADO 2026-12-15** (28 suites/416 tests, 37 nuevos; feature privacy 100% lines/funcs; lint 0; api-client nuevo hash `918b5f9f…` sincronizado)
   - Paths: `frontend-web/src/features/privacy/` (nuevo), navegación, i18n, `styles.css`.
   - Resultado: página `/settings/privacy` con export (`GET /me/export` descargado como blob con nombre del `Content-Disposition`) y borrado de cuenta (modal de confirmación con password + código si 2FA; `422 LastActiveAdmin` mostrado; `204` → logout local y pantalla de cuenta eliminada); 429 con `Retry-After` traducido.
   - **Criterio de diseño (D10)**: modal de borrado con los componentes de T7a (peligrodestructivo con doble confirmación); estados 422/429 con feedback visual coherente.
+  - **Decisiones verificadas**: `Content-Disposition` tratada como entrada no confiable (`filename*` RFC 5987, basename anti path-traversal, fallback); blob solo en memoria (sin interpretar PII); mapas de errores separados por acción (mismo 401 = mensajes distintos); cierre post-204 reusa `auth-store.logout` + purga de caché; pantalla `/account-deleted` pública sin datos personales; limitación MVP documentada (sin lectura de estado 2FA → código opcional guiado por el 400 del backend).
   - Aceptación: Vitest+RTL del flujo completo; paridad i18n; sin descarga de PII a logs de consola.
 
 ## Móvil

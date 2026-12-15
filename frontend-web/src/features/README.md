@@ -74,4 +74,35 @@ consume **exclusivamente** `src/api-client` (nunca `fetch` suelto).
     sesión autenticada y es el backend quien deniega (`403`). La UI nunca usa el
     filtrado por render como control de autorización (baseline OWASP).
 
+- `privacy/` — autoservicio RGPD (spec 004 US-7, WEB-02/T8; bounded context
+  Identity & Tenancy):
+  - `api/privacy-api.ts`: `exportData` (`GET me/export`, `parseAs: 'blob'` — la
+    PII exportada NUNCA se interpreta ni persiste en el cliente, solo se
+    descarga) y `deleteAccount` (`DELETE /me`, cuerpo `TwoFactorDisableRequest`;
+    `code` omitido si la cuenta no usa factor). Errores ProblemDetails →
+    `AuthApiError` (código + `Retry-After`) sobre el `sessionApiClient` único
+    (cuyas rutas ya están exentas SOLO del gate 2FA, matriz S-01).
+  - `api/privacy-errors.ts`: dos listas de códigos (`privacy.export.errors.*` /
+    `privacy.delete.errors.*`) porque el mismo código significa cosas distintas
+    según la acción (401: sesión inválida al exportar vs. contraseña mala al
+    borrar); `LastActiveAdmin` (422) con explicación propia.
+  - `lib/download.ts`: parseo defensivo de `Content-Disposition` (cabecera NO
+    confiable: basename sin rutas, sin control chars, prioridad `filename*`;
+    fallback `fixedfy-data.json`) y guardado del blob vía `<a download>` con
+    revoke diferido.
+  - `components/`: `DataExportCard` (acción + `aria-busy`) y
+    `DeleteAccountModal` — caso de uso del patrón WEB-01
+    `.modal--danger[data-confirm-step="1|2"]`: paso 1 advertencia de
+    irreversibilidad (sin campos ni llamadas), paso 2 password obligatorio +
+    código opcional. Limitación MVP documentada: el contrato no expone lectura
+    del estado 2FA (visible en `/settings/security`); si hay factor activo y se
+    envía vacío, el `400 TwoFactorCodeInvalid` marca el campo de código.
+  - `pages/PrivacySettingsPage.tsx`: ruta `/settings/privacy` dentro de
+    `PasswordChangeGate → TwoFactorGate → AppLayout`; sin lectura de estado (el
+    export ES la lectura); tras el `204` cierra la sesión local con el patrón
+    `auth-store.logout` (purga de caché vía `session-ended`) y navega a la
+    pantalla pública.
+  - `pages/AccountDeletedPage.tsx`: `/account-deleted`, ruta PÚBLICA fuera de
+    los gates (como `/login`): confirmación de borrado + salida a login.
+
 El shell de la spec 001 sigue en `src/app/`, `src/components/` y `src/pages/`.

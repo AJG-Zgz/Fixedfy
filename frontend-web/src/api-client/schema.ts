@@ -238,6 +238,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exportación RGPD en JSON (spec 004 US-7, WEB-02): perfil, 2FA, memberships, sesiones y auditoría propia; exenta SOLO del gate de 2FA (matriz S-01) */
+        get: operations["exportOwnData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Borrado de cuenta RGPD (spec 004 US-7, WEB-02): verificación fuerte con password + segundo factor si 2FA activo; exenta SOLO del gate de 2FA (matriz S-01), password-gate activo */
+        delete: operations["deleteOwnAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1317,6 +1351,108 @@ export interface operations {
             /** @description Servicio no disponible */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    exportOwnData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Adjunto JSON descargable (Content-Disposition: attachment; filename=fixedfy-data-YYYYMMDD.json). El cliente lo trata como blob: no interpreta el contenido, solo lo guarda */
+            200: {
+                headers: {
+                    /** @description attachment; filename=fixedfy-data-YYYYMMDD.json (nombre del fichero para la descarga) */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteOwnAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorDisableRequest"];
+            };
+        };
+        responses: {
+            /** @description Cuenta eliminada: perfil, credenciales, factores, sesiones y datos personales destruidos según retención; el cliente cierra la sesión local y muestra la pantalla 'cuenta eliminada' */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Codigo invalido o ausente con 2FA activo (TwoFactorCodeInvalid) o validacion (ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Contrasena incorrecta (InvalidCredentials) o access token ausente/invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Ultimo TenantAdmin activo de la organizacion (LastActiveAdmin): debe transferir el rol antes de borrarse */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (3/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

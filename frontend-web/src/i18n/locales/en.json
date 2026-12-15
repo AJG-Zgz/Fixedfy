@@ -5,7 +5,8 @@
   "nav": {
     "label": "Main navigation",
     "home": "Home",
-    "security": "Security"
+    "security": "Security",
+    "privacy": "Privacy"
   },
   "common": {
     "error": {
@@ -183,6 +184,59 @@
       "RateLimitExceeded": "Too many attempts. Wait before retrying.",
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The operation could not be completed. Please try again."
+    }
+  },
+  "privacy": {
+    "title": "Account privacy",
+    "subtitle": "Export your personal data or delete your account under the GDPR.",
+    "retryInSeconds": "You can retry the deletion in {{seconds}} s.",
+    "export": {
+      "title": "Export my data",
+      "intro": "Download a JSON file with your profile, your two-step verification settings, your memberships, your active sessions and the audit entries of your account.",
+      "privacyNote": "The file is saved only on your device; Fixedfy keeps no additional copy of the export.",
+      "action": "Download my data",
+      "working": "Preparing the download…",
+      "started": "The download has started. Check your browser's downloads folder.",
+      "errors": {
+        "InvalidCredentials": "Your session is no longer valid. Sign in again to export your data.",
+        "RateLimitExceeded": "You have requested too many exports recently. Wait before trying again.",
+        "NetworkError": "Could not reach the server. Check your connection.",
+        "Unknown": "Your data could not be exported. Please try again."
+      }
+    },
+    "delete": {
+      "title": "Delete my account",
+      "intro": "You will delete your Fixedfy account and its associated personal data. Before doing so you can download a copy under “Export my data”.",
+      "irreversible": "This action is irreversible: once confirmed you will not be able to recover the account or its data.",
+      "action": "Delete my account…",
+      "modalTitle": "Delete my account",
+      "step1Intro": "You are about to permanently delete your account and all of your personal data.",
+      "step1Warning": "Your profile, credentials and 2FA factors, your sessions and your personal data will be erased. This action cannot be undone.",
+      "continue": "Continue",
+      "cancel": "Cancel",
+      "passwordLabel": "Current password",
+      "codeLabel": "Verification code",
+      "codeHint": "Enter it only if two-step verification is enabled on your account (6-digit or recovery code).",
+      "confirm": "Delete my account permanently",
+      "working": "Deleting account…",
+      "errors": {
+        "InvalidCredentials": "The password is incorrect.",
+        "TwoFactorCodeInvalid": "The code is invalid, already used, or missing because your account has 2FA enabled. Enter a current code or a recovery code.",
+        "ValidationFailed": "Check the form fields and try again.",
+        "LastActiveAdmin": "You cannot delete your account: you are the last active administrator of the organization. Transfer the administrator role to another user first; role transfer is not available yet in this version.",
+        "RateLimitExceeded": "You have tried to delete your account too many times. Wait before trying again.",
+        "NetworkError": "Could not reach the server. Check your connection.",
+        "Unknown": "Your account could not be deleted. Please try again."
+      }
+    },
+    "validation": {
+      "passwordRequired": "Enter your password to confirm the deletion.",
+      "codeFormat": "Enter a 6-digit or recovery code (format XXXXX-XXXXX), or leave it empty if you do not have 2FA."
+    },
+    "deleted": {
+      "title": "Account deleted",
+      "message": "Your Fixedfy account and your personal data have been deleted successfully. Thank you for trusting us.",
+      "loginAction": "Back to sign in"
     }
   },
   "users": {

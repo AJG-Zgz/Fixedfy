@@ -5,7 +5,8 @@
   "nav": {
     "label": "Navegación principal",
     "home": "Inicio",
-    "security": "Seguridad"
+    "security": "Seguridad",
+    "privacy": "Privacidad"
   },
   "common": {
     "error": {
@@ -183,6 +184,59 @@
       "RateLimitExceeded": "Demasiados intentos. Espera antes de reintentar.",
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
       "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
+    }
+  },
+  "privacy": {
+    "title": "Privacidad de la cuenta",
+    "subtitle": "Exporta tus datos personales o elimina tu cuenta según el RGPD.",
+    "retryInSeconds": "Podrás reintentar el borrado en {{seconds}} s.",
+    "export": {
+      "title": "Exportar mis datos",
+      "intro": "Descarga un archivo JSON con tu perfil, tu configuración de verificación en dos pasos, tus memberships, tus sesiones activas y las entradas de auditoría de tu cuenta.",
+      "privacyNote": "El archivo se guarda solo en tu dispositivo; Fixedfy no conserva copias adicionales de la exportación.",
+      "action": "Descargar mis datos",
+      "working": "Preparando la descarga…",
+      "started": "La descarga ha comenzado. Revisa la carpeta de descargas de tu navegador.",
+      "errors": {
+        "InvalidCredentials": "Tu sesión ya no es válida. Inicia sesión de nuevo para exportar tus datos.",
+        "RateLimitExceeded": "Has solicitado demasiadas exportaciones recientemente. Espera antes de volver a intentarlo.",
+        "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+        "Unknown": "No se pudieron exportar tus datos. Inténtalo de nuevo."
+      }
+    },
+    "delete": {
+      "title": "Eliminar mi cuenta",
+      "intro": "Eliminarás tu cuenta de Fixedfy y tus datos personales asociados. Antes de hacerlo puedes descargar una copia con «Exportar mis datos».",
+      "irreversible": "Esta acción es irreversible: después de confirmar no podrás recuperar la cuenta ni sus datos.",
+      "action": "Eliminar mi cuenta…",
+      "modalTitle": "Eliminar mi cuenta",
+      "step1Intro": "Vas a eliminar definitivamente tu cuenta y todos tus datos personales.",
+      "step1Warning": "Se borrarán tu perfil, tus credenciales y factores de 2FA, tus sesiones y tus datos personales. Esta acción no se puede deshacer.",
+      "continue": "Continuar",
+      "cancel": "Cancelar",
+      "passwordLabel": "Contraseña actual",
+      "codeLabel": "Código de verificación",
+      "codeHint": "Introdúcelo solo si tienes la verificación en dos pasos activada (código de 6 dígitos o de recuperación).",
+      "confirm": "Eliminar mi cuenta definitivamente",
+      "working": "Eliminando cuenta…",
+      "errors": {
+        "InvalidCredentials": "La contraseña no es correcta.",
+        "TwoFactorCodeInvalid": "El código no es válido, ya fue usado o falta porque tu cuenta tiene 2FA activado. Introduce un código vigente o de recuperación.",
+        "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+        "LastActiveAdmin": "No puedes eliminar tu cuenta: eres el último administrador activo de la organización. Transfiere antes el rol de administrador a otro usuario; la transferencia de rol todavía no está disponible en esta versión.",
+        "RateLimitExceeded": "Has intentado eliminar tu cuenta demasiadas veces. Espera antes de volver a intentarlo.",
+        "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+        "Unknown": "No se pudo eliminar tu cuenta. Inténtalo de nuevo."
+      }
+    },
+    "validation": {
+      "passwordRequired": "Introduce tu contraseña para confirmar el borrado.",
+      "codeFormat": "Introduce un código de 6 dígitos o de recuperación (formato XXXXX-XXXXX), o déjalo vacío si no tienes 2FA."
+    },
+    "deleted": {
+      "title": "Cuenta eliminada",
+      "message": "Tu cuenta de Fixedfy y tus datos personales se han eliminado correctamente. Gracias por haber confiado en nosotros.",
+      "loginAction": "Volver a iniciar sesión"
     }
   },
   "users": {

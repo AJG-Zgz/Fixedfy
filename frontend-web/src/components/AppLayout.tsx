@@ -36,6 +36,11 @@ export function AppLayout() {
             <NavLink to="/settings/security" className="app-nav__link">
               {t('nav.security')}
             </NavLink>
+            {/* Privacidad RGPD (spec 004 WEB-02): export + borrado de cuenta, mismo
+                patrón self-service; la autoridad de los gates es el backend. */}
+            <NavLink to="/settings/privacy" className="app-nav__link">
+              {t('nav.privacy')}
+            </NavLink>
           </nav>
         )}
         <LanguageSwitcher />

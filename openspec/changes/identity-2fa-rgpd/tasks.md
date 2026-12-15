@@ -79,11 +79,11 @@
   - Acceptance: setup con QR (`qrcode` MIT, declarada en plan), activación, códigos una sola vez, regenerar/desactivar; login en dos pasos; `TwoFactorGate` (403 → redirect); react-hook-form+zod; sin `any`/`fetch` suelto/strings sin `t()`; Vitest ≥70%; i18n-parity; `check:api-client` sincronizado; license-check.
   - Tests: Vitest+RTL del feature y del challenge.
 
-- [ ] WEB-02 Privacidad RGPD: export y borrado (T8)
+- [x] WEB-02 Privacidad RGPD: export y borrado (T8) *(completado 2026-12-15: 28 suites/416 tests, 37 nuevos; feature al 100% lines/funcs; lint 0; Content-Disposition saneada como entrada no confiable)*
   - Owner: web-implementer
   - Depends on: WEB-01
   - Scope: `frontend-web/src/features/privacy/**` (nuevo), navegación, i18n
-  - Acceptance: export descargable (blob, nombre de `Content-Disposition`); borrado con confirmación (password + código si 2FA), `422 LastActiveAdmin` visible, `204` → logout local; 429 con `Retry-After` traducido.
+  - Acceptance: export descargable (blob, nombre de `Content-Disposition`); borrado con confirmación (password + código si 2FA), `422 LastActiveAdmin` visible, `204` → logout local; 429 con `Retry-After` traducido. ✔
   - Tests: Vitest+RTL del flujo completo; paridad i18n.
 
 ## Móvil

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth) y specs/003 (tenancy: users + me/change-password) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api (T1–T6). Sirve para fijar y verificar el pipeline de generación del api-client de forma determinista; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: users + me/change-password) y specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api (T1–T6). Sirve para fijar y verificar el pipeline de generación del api-client de forma determinista; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
     "version": "v1"
   },
   "servers": [
@@ -78,7 +78,7 @@
     "/api/v1/auth/login": {
       "post": {
         "operationId": "authLogin",
-        "summary": "Autentica email/password y devuelve un access token (cookie refresh httpOnly)",
+        "summary": "Autentica email/password; con 2FA habilitada emite un desafio sin tokens (spec 004 US-2)",
         "requestBody": {
           "required": true,
           "content": {
@@ -91,11 +91,18 @@
         },
         "responses": {
           "200": {
-            "description": "Credenciales validas; el refresh token viaja SOLO en la cookie",
+            "description": "Credenciales validas; el refresh token viaja SOLO en la cookie. Con 2FA habilitada el cuerpo es TwoFactorChallengeResponse (sin access-token ni cookie) segun spec 004 US-2",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TwoFactorChallengeResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -233,6 +240,102 @@
           },
           "401": {
             "description": "Access token ausente o invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/2fa/verify": {
+      "post": {
+        "operationId": "authTwoFactorVerify",
+        "summary": "Verifica el desafio de 2FA del login y emite la sesion completa (spec 004 US-2)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Desafio valido; mismo cuerpo que el login normal + cookie refresh httpOnly rotativa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validacion o codigo invalido (ValidationFailed/TwoFactorCodeInvalid; hasta 4 fallos por desafio)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Challenge usado, desconocido, expirado o re-validado en falso (TwoFactorTokenInvalid; respuesta UNIFORME sin oraculo, ARCH-01/H-06)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Desafio bloqueado tras 5 codigos invalidos (TwoFactorLocked; se sale con un login nuevo)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (10/15min por usuario+IP mas techo grueso por IP, spec 004; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio de autenticacion no disponible",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -610,6 +713,537 @@
           }
         }
       }
+    },
+    "/api/v1/me/2fa/setup": {
+      "post": {
+        "operationId": "twoFactorSetup",
+        "summary": "Genera el enrolamiento pendiente: {secret, otpauth-uri} mostrados UNA sola vez (spec 004 US-1)",
+        "responses": {
+          "200": {
+            "description": "Enrolamiento pendiente; el secreto solo se entrega en esta respuesta (persiste cifrado, nunca en logs/auditoria)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSetupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validacion fallida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01): con password pendiente responde 403 PasswordChangeRequired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "2FA ya activada (TwoFactorAlreadyEnabled; para re-enrolar hay que desactivar primero)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (5/h por usuario+IP; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/2fa/activate": {
+      "post": {
+        "operationId": "twoFactorActivate",
+        "summary": "Confirma el enrolamiento con un TOTP valido y emite 10 codigos de recuperacion UNA sola vez (spec 004 US-1)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "2FA activada (TwoFactorEnabled=true); los codigos en claro solo viajan en esta respuesta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Codigo TOTP invalido o validacion (TwoFactorCodeInvalid/ValidationFailed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No hay enrolamiento pendiente (TwoFactorNotPending; vuelve a ejecutar setup)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (10/15min por usuario+IP; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/2fa/recovery-codes/regenerate": {
+      "post": {
+        "operationId": "twoFactorRegenerateRecoveryCodes",
+        "summary": "Emite un nuevo bloque de 10 codigos de recuperacion invalidando el anterior (spec 004 US-4)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Nuevos codigos en claro (UNA sola vez); los anteriores quedan invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Codigo invalido o validacion (TwoFactorCodeInvalid/ValidationFailed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "2FA no activada (TwoFactorNotEnabled)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (5/h por usuario+IP; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/2fa/disable": {
+      "post": {
+        "operationId": "twoFactorDisable",
+        "summary": "Desactiva 2FA verificando password + segundo factor (spec 004 US-5); prohibida al TenantAdmin activo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorDisableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "2FA desactivada: secreto, codigos y desafios pendientes eliminados"
+          },
+          "400": {
+            "description": "Codigo invalido (TwoFactorCodeInvalid) o validacion",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Contrasena incorrecta (InvalidCredentials) o access token ausente/invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Admin activo con organizacion activa (TwoFactorMandatory, regla de dominio H-11) o 2FA no activada (TwoFactorNotEnabled)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (5/h por usuario+IP; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio no disponible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/export": {
+      "get": {
+        "operationId": "exportOwnData",
+        "summary": "Exportación RGPD en JSON (spec 004 US-7, WEB-02): perfil, 2FA, memberships, sesiones y auditoría propia; exenta SOLO del gate de 2FA (matriz S-01)",
+        "responses": {
+          "200": {
+            "description": "Adjunto JSON descargable (Content-Disposition: attachment; filename=fixedfy-data-YYYYMMDD.json). El cliente lo trata como blob: no interpreta el contenido, solo lo guarda",
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=fixedfy-data-YYYYMMDD.json (nombre del fichero para la descarga)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Documento RGPD: perfil, two-factor, memberships, sesiones y audit-entries de la propia cuenta (identidad solo del access token; nunca ids en la URL)"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (5/h por usuario+IP; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "delete": {
+        "operationId": "deleteOwnAccount",
+        "summary": "Borrado de cuenta RGPD (spec 004 US-7, WEB-02): verificación fuerte con password + segundo factor si 2FA activo; exenta SOLO del gate de 2FA (matriz S-01), password-gate activo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorDisableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta eliminada: perfil, credenciales, factores, sesiones y datos personales destruidos según retención; el cliente cierra la sesión local y muestra la pantalla 'cuenta eliminada'"
+          },
+          "400": {
+            "description": "Codigo invalido o ausente con 2FA activo (TwoFactorCodeInvalid) o validacion (ValidationFailed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Contrasena incorrecta (InvalidCredentials) o access token ausente/invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ultimo TenantAdmin activo de la organizacion (LastActiveAdmin): debe transferir el rol antes de borrarse",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit excedido (3/h por usuario+IP; cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -684,7 +1318,7 @@
       },
       "AuthResponse": {
         "type": "object",
-        "required": ["access-token", "expires-in", "password-change-required"],
+        "required": ["access-token", "expires-in", "password-change-required", "two-factor-required"],
         "properties": {
           "access-token": {
             "type": "string"
@@ -696,6 +1330,100 @@
           "password-change-required": {
             "type": "boolean",
             "description": "US-6 (spec 003): mientras sea true, todo endpoint autenticado salvo me/change-password y auth/refresh|logout responde 403 PasswordChangeRequired"
+          },
+          "two-factor-required": {
+            "type": "boolean",
+            "description": "US-2 (spec 004): SIEMPRE false en este cuerpo (con 2FA habilitada el login emite TwoFactorChallengeResponse sin tokens). Campo aditivo del contrato kebab-case"
+          }
+        }
+      },
+      "TwoFactorChallengeResponse": {
+        "type": "object",
+        "description": "US-2 (spec 004): cuerpo REDUCIDO del primer paso del login con 2FA habilitada. SIN access-token y SIN cookie refresh: la sesion la emite auth/2fa/verify",
+        "required": ["two-factor-required", "two-factor-token", "expires-in"],
+        "properties": {
+          "two-factor-required": {
+            "type": "boolean",
+            "description": "Siempre true en este cuerpo: hay desafio de segundo factor pendiente"
+          },
+          "two-factor-token": {
+            "type": "string",
+            "description": "Challenge opaco de un solo proposito y una sola vista (TTL 300 s, maximo 1 activo; un login nuevo lo invalida). Nunca en logs, auditoria ni persistencia del cliente fuera del flujo"
+          },
+          "expires-in": {
+            "type": "integer",
+            "description": "Vida del desafio en segundos"
+          }
+        }
+      },
+      "TwoFactorVerifyRequest": {
+        "type": "object",
+        "description": "Cuerpo nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace. La identidad sale del challenge, jamas del cuerpo",
+        "properties": {
+          "two-factor-token": {
+            "type": "string",
+            "format": "password",
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "TOTP de 6 digitos (RFC 6238) o codigo de recuperacion xxxxx-xxxxx"
+          }
+        }
+      },
+      "TwoFactorCodeRequest": {
+        "type": "object",
+        "description": "Cuerpo de me/2fa/activate y me/2fa/recovery-codes/regenerate (nullable a proposito, 400 antes que fallo de enlace)",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "TOTP de 6 digitos (o codigo de recuperacion donde el contrato lo admite)"
+          }
+        }
+      },
+      "TwoFactorDisableRequest": {
+        "type": "object",
+        "description": "Cuerpo de me/2fa/disable (US-5) y de DELETE /me (US-7, WEB-02): password + segundo factor",
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "TOTP vigente o codigo de recuperacion no usado"
+          }
+        }
+      },
+      "TwoFactorSetupResponse": {
+        "type": "object",
+        "description": "US-1 (spec 004): secreto Base32 (160 bits) y URI otpauth para el QR. Se muestran UNA sola vez; el servidor solo persiste la cifra AES-256-GCM. Nunca en logs ni estado persistido del cliente",
+        "required": ["secret", "otpauth-uri"],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "Secreto TOTP en Base32 (entrada manual en la app de autenticacion)"
+          },
+          "otpauth-uri": {
+            "type": "string",
+            "description": "URI otpauth://totp/… que el frontend renderiza como QR en memoria (libreria qrcode)"
+          }
+        }
+      },
+      "RecoveryCodesResponse": {
+        "type": "object",
+        "description": "Bloque de 10 codigos de recuperacion en claro (formato xxxxx-xxxxx): se muestran UNA sola vez, en el servidor solo persisten hashes HMAC-SHA256",
+        "required": ["recovery-codes"],
+        "properties": {
+          "recovery-codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -846,7 +1574,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired)"
+            "description": "Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory)"
           },
           "retry-after-seconds": {
             "type": "integer",
