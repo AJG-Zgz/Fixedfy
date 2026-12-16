@@ -35,12 +35,13 @@
 
 ## Web
 
-- [ ] T5 Web: pantalla Configuración → Taxonomía (features/taxonomy), api-client regenerado, i18n ES/EN
+- [x] T5 Web: pantalla Configuración → Taxonomía (features/taxonomy), api-client regenerado, i18n ES/EN *(completado 2026-12-16: 449/449 tests (33 nuevos), feature ≥70% en todos los módulos; lint/build/typecheck limpios; D-T5-1 gate de UI por sondeo GET /users RATIFICADO; D-T5-2 api-client desde fixture determinista RATIFICADO — hallazgo H-01 swagger naming ≠ runtime; commits `e59ca3e`+`94850ef`)*
   - Owner: web-implementer
   - Depends on: T4
   - Scope: `frontend-web/src/features/taxonomy/**`, `api-client/**` (regenerado), `i18n/**` (`taxonomy.*`)
-  - Acceptance: CRUD + desactivar/reactivar accesibles (AA); React Query con invalidación; sin `fetch` suelto ni `any`; paridad i18n en test; lint/format limpios.
-  - Tests: Vitest + RTL ≥70% del feature (render, crear, editar, desactivar, errores 409/422 con `t()`).
+  - Acceptance: CRUD + desactivar/reactivar accesibles (AA); React Query con invalidación; sin `fetch` suelto ni `any`; paridad i18n en test; lint/format limpios. ✔
+  - Tests: Vitest + RTL ≥70% del feature (render, crear, editar, desactivar, errores 409/422 con `t()`). ✔
+  - Hallazgo H-01 (para corrección antes de T6): el documento swagger vivo declara schemas camelCase mientras el runtime serializa kebab-case — el filtro de ejemplos de T4 no aplica a las claves kebab; camino `FIXEDFY_SWAGGER_URL` produce cliente incompatible. FIX-01 asignado a backend-implementer.
 
 ## Verificación y cierre
 
