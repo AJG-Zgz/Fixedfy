@@ -55,7 +55,7 @@
   - Depends on: T5
   - Acceptance: requirements/escenarios del delta satisfechos o desviaciones con triage. ✔
 
-- [ ] T7 Cierre: triage de hallazgos, sync de specs y archivo
+- [x] T7 Cierre: triage de hallazgos, sync de specs y archivo *(completado 2026-12-16: H-01 FIXED, H-02 ACCEPTED, H-03/H-05a/H-05b DEFERRED a 006/015, H-06 SUGGESTION, H-04 PASS tras E2E real; sync `openspec/specs/ticketing-taxonomy/`; archivo `2026-12-16-ticketing-taxonomy`; auditoría OWASP de fase pendiente tras 006–008)*
   - Owner: orquestador
   - Depends on: T6
-  - Acceptance: hallazgos con triage justificado; specs sincronizadas; archivo solo con criterios verdes. La auditoría OWASP de puerta de fase (owasp-security-coordinator, ámbito Fase 2) se ejecuta al cerrar 006–008 junto a esta spec.
+  - Acceptance: hallazgos con triage justificado; specs sincronizadas; archivo solo con criterios verdes. ✔
