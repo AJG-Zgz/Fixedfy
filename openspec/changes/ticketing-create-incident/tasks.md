@@ -5,11 +5,11 @@
 
 ## Backend
 
-- [ ] T1 Domain: agregado `Incident`, VOs (`Reference`, `IncidentTitle`, `IncidentDescription`, `IncidentStatus`, `ActorId`), evento `IncidentCreated` y `Reference.Next`
+- [x] T1 Domain: agregado `Incident`, VOs, evento `IncidentCreated` y `Reference.Next` *(completado 2026-12-16: 122/122 Ticketing; 1.196 offline en verde; decisiones aceptadas: Create acepta string reference, IncidentEvents.cs separado, CounterOverflow defensivo, Description sin trim; commit `544aff6`)*
   - Owner: backend-implementer
   - Depends on: none
   - Scope: `backend/src/Fixedfy.Domain.Ticketing/**` + `backend/tests/Fixedfy.Domain.Ticketing.Tests/**`
-  - Acceptance: `Create` con estado `Open` y evento exacto; sin mutaciones de estado; Domain sin Identity/Billing; unit ≥80%; build/format limpios.
+  - Acceptance: `Create` con estado `Open` y evento exacto; sin mutaciones de estado; Domain sin Identity/Billing; unit ≥80%; build/format limpios. ✔
 
 - [ ] T2 Application: `CreateIncident` (guardas forma→taxonomía→cuota→contador con reintento), `ListIncidents` (paginación+total), `GetIncident` (404 uniforme), puertos (`IIncidentRepository`, `IReferenceCounter`, `IUserDirectory`) y validadores
   - Owner: backend-implementer
