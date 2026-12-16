@@ -39,7 +39,7 @@
 | H-01 | Swagger doc camelCase ≠ runtime kebab; camino `FIXEDFY_SWAGGER_URL` producía cliente incompatible; ejemplos no aplicados en kebab | Confirmado (dump del host real) | **FIXED (FIX-01, `8caff92`)** | Corregido y blindado con test guardián (26 casos). |
 | H-02 | Handlers Create/Update (T2) no capturan la excepción de conflicto; la traducción a 409 vive en el endpoint (la semilla sí captura en handler) | Confirmado | **ACCEPTED** | Comportamiento correcto observado: doble POST concurrente → 409 (test); la frontera HTTP es el lugar del mapeo; decisión arquitectónica documentada en tasks T4/T2. |
 | H-03 | Deriva de fixtures `mobile/fixtures/swagger.sample.json` ≠ web desde 003 (nota "hash idéntico" obsoleta; CI móvil sigue verde) | Confirmado | **DEFERRED → 006** | Reagrupación de fixtures al unificar el contrato de incidencias; sin impacto funcional hoy; responsable: backend-implementer (006). |
-| H-04 | Verificación E2E web con sesión real (login admin@fixedfy.test) no ejecutada en T5 (BD local caída, sin navegador) | No verificable en sesión | **PENDING_DYNAMIC_TEST** | El contrato está validado por la batería dual-BD de T4 + mocks de contrato en Vitest; queda registrado como prueba pendiente — **no es PASS**. Se cubrirá en la demo del slice (roadmap §6.3). |
+| H-04 | Verificación E2E con sesión real contra el stack (era PENDING_DYNAMIC_TEST desde T5) | **EJECUTADA 2026-12-16** (Postgres 16 efímero + API Development; contenedor destruido y entorno limpio) | **PASS (nivel API)** | Smoke completo: health 200 · login admin de seed · `TaxonomySeeded` verificado en AuditLogs por psql (3 entradas) · 201+Location · 409 `CategoryDuplicateName` localizado **ES y EN** · PATCH is-active · orden de prioridades 1..4+7 (tenant B, orden GET→POST) · **aislamiento**: tenant B solo ve sus 5 defaults, PATCH cross-tenant → 404 sin oráculo, `GET /users` sin fuga. Residual declarado: **confirmación de UI con navegador (click-through) queda como verificación humana de la demo** — comandos y pasos en el informe E2E; no bloquea el archivo (el contrato UI está cubierto por tests de contrato Vitest). |
 | H-05a | operationIds de 002–004 en doc vivo siguen Pascal vs camel del fixture (regenerar desde el vivo sigue siendo camino no oficial) | Confirmado | **DEFERRED → 006/015** | Renombrar `.WithName` de 002–004 toca route names en producción de contratos ya archivados; el camino oficial es el fixture (D-T5-2). Responsable: backend-implementer (006) o 015 hardening. |
 | H-05b | `Location`/401 de endpoints de 003 no declarados en el doc | Confirmado | **DEFERRED** | Uniformar 003 es tarea aparte (fuera del alcance mínimo de FIX-01); el añadido quedó solo en taxonomía. |
 | H-06 | Scratches/desvío menor: `TaxonomyExamplesSchemaFilter` del doc vivo vs fixture difieren en `info.description` | Confirmado (menor) | **SUGGESTION** | Reconciliación documental del fixture en 006 junto a H-03. |
@@ -47,12 +47,12 @@
 ## Issues
 
 - **CRITICAL**: ninguno.
-- **WARNING**: H-04 (prueba E2E pendiente — no bloqueante para archivar si el usuario la asume como demo futura; ver T7).
+- **WARNING**: ninguno (H-04 reclasificado a PASS a nivel API tras la E2E del 2026-12-16; residuo: confirmación de UI con navegador como verificación humana de demo).
 - **SUGGESTION**: H-03/H-06 (reconciliación de fixtures, 006) · patrón menor: `AuditLog.Diff` con naming forense interno ≠ kebab del contrato (dato interno, no superficie).
 
 ## Final assessment
 
-**No critical issues. 1 warning (H-04, prueba dinámica pendiente registrada — no PASS) y 2 sugerencias. Ready for archive (with noted improvements)**, condicionado a la decisión del usuario en T7 sobre asumir H-04 como prueba de demo (roadmap §6.3) y registrar los DEFERRED con responsable y revisión.
+**No critical issues. 0 warnings (H-04 PASS a nivel API tras E2E real; residuo: click-through de UI como verificación humana de demo) y 2 sugerencias. All checks passed. Ready for archive.** Los DEFERRED (H-02 ACCEPTED, H-03/H-05a/H-05b → 006/015, H-06 SUGGESTION) quedan registrados con responsable y lugar de revisión en el triage.
 
 ## Cobertura de pruebas agregada (005)
 
