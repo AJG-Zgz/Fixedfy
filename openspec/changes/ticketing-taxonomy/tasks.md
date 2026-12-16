@@ -26,12 +26,12 @@
   - Acceptance: índice único `(OrganizationId, NameKey)`; convención de tenant activa por `OrganizationId`; sin SQL de motor; deriva "No changes"; seed dev sin cambios. ✔
   - Tests: dual-BD (Postgres + SQL Server) de migración, unique y filtro global. ✔ (24/24 real)
 
-- [ ] T4 Api: endpoints, políticas (`Authenticated` lectura / `Tenant:Configure` mutación), ProblemDetails ES/EN, Swagger, integración y seguridad negativa
+- [x] T4 Api: endpoints, políticas (`Authenticated` lectura / `Tenant:Configure` mutación), ProblemDetails ES/EN, Swagger, integración y seguridad negativa *(completado 2026-12-16: dual-BD REAL 8/8; Api.Tests 283/283 offline (247+36); regresión completa verde; captura de conflicto en endpoints → 409 RATIFICADA; commit `80d2570`)*
   - Owner: backend-implementer
   - Depends on: T3
   - Scope: `backend/src/Fixedfy.Api/**` + `backend/tests/FixedfyApi.Tests/**` + regeneración de `swagger.json`
-  - Acceptance: US-1…US-4 dual-BD; aislamiento A-no-ve-B y `PATCH` cross-tenant → 404; 403 sin permiso; gates heredados intactos; auditoría de mutaciones/semilla; regresión 002/003/004 en verde; format limpio.
-  - Tests: integración dual-BD + negativos.
+  - Acceptance: US-1…US-4 dual-BD; aislamiento A-no-ve-B y `PATCH` cross-tenant → 404; 403 sin permiso; gates heredados intactos; auditoría de mutaciones/semilla; regresión 002/003/004 en verde; format limpio. ✔
+  - Tests: integración dual-BD + negativos. ✔ (8/8 real)
 
 ## Web
 
