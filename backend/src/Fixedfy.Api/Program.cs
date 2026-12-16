@@ -143,6 +143,10 @@ app.MapUserEndpoints();
 // Spec 004: 2FA del propio usuario (US-1/US-4/US-5) y privacidad RGPD ya mapeada en me/*.
 app.MapTwoFactorEndpoints();
 
+// Spec 005: taxonomía de Ticketing — categorías y prioridades (US-1…US-4).
+app.MapCategoryEndpoints();
+app.MapPriorityEndpoints();
+
 // Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
 // denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita
 // Testing:FaultEndpoint=true. Vive en el pipeline (no inyectable desde WebApplicationFactory antes

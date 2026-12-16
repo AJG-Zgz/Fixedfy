@@ -26,11 +26,13 @@ public static class MessagingSetup
         ArgumentNullException.ThrowIfNull(services);
 
         // Ensamblados analizados: Application (puertos/marcadores), Application.Identity
-        // (comandos/handlers/validadores de auth, spec 002) + Api (seam gated).
+        // (comandos/handlers/validadores de auth, spec 002), Application.Ticketing (comandos/
+        // queries/handlers/validadores de taxonomía, spec 005 — spec 005 T4) + Api (seam gated).
         var assemblies = new[]
         {
             typeof(ICommand<>).Assembly,
             typeof(LoginCommand).Assembly,
+            typeof(Fixedfy.Application.Ticketing.TaxonomyErrors).Assembly,
             typeof(MessagingSetup).Assembly,
         };
 
@@ -52,6 +54,11 @@ public static class MessagingSetup
             // Auditoría de auth (spec 002, tarea 1.6): solo actúa sobre LoginCommand/RefreshCommand/
             // LogoutCommand; el resto de requests lo atraviesa sin registrar nada.
             cfg.AddOpenBehavior(typeof(AuditingBehavior<,>));
+
+            // Auditoría de la taxonomía de Ticketing (spec 005, T2): acciones CategoryCreated/
+            // Updated, PriorityCreated/Updated (+ variantes Failed) y TaxonomySeeded (semilla
+            // perezosa D3, solo si ESTA petición sembró); el resto de requests sin entrada.
+            cfg.AddOpenBehavior(typeof(Fixedfy.Application.Ticketing.Behaviors.TaxonomyAuditingBehavior<,>));
         });
 
         return services;

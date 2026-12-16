@@ -79,6 +79,75 @@ public static class OpenApiSetup
 
         options.OperationFilter<BearerSecurityOperationFilter>();
         options.SchemaFilter<TwoFactorSingleUseSchemaFilter>();
+        // Spec 005 (§5): ejemplos de los cuerpos y respuestas de la taxonomía (kebab-case del
+        // JsonSetup global; se cubren ambas formas de naming como en el filtro de 004).
+        options.SchemaFilter<TaxonomyExamplesSchemaFilter>();
+    }
+
+    /// <summary>
+    /// Spec 005 (T4, §5): documenta en el documento OpenAPI la forma de los cuerpos de la
+    /// taxonomía: <c>sort-order</c> válido 1..100, <c>description</c> opcional ("" limpia), PATCH
+    /// parcial con <c>null</c> = campo no presente y listas completas (activas incluidas).
+    /// Ejemplos con los defaults semilla de D5 como referencia de datos (son datos del tenant,
+    /// no etiquetas de UI).
+    /// </summary>
+    private sealed class TaxonomyExamplesSchemaFilter : ISchemaFilter
+    {
+        public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+        {
+            ArgumentNullException.ThrowIfNull(schema);
+            ArgumentNullException.ThrowIfNull(context);
+
+            switch (context.Type.Name)
+            {
+                case nameof(CreateCategoryRequest):
+                    Annotate(schema, "Name", "Nombre visible de la categoría (1..100; trim; único por organización, sin distinguir mayúsculas)", "Hardware");
+                    Annotate(schema, "Description", "Descripción opcional (≤500; cadena vacía significa sin descripción)", "Averías físicas de equipos");
+                    break;
+                case nameof(UpdateCategoryRequest):
+                    Annotate(schema, "Name", "Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio", "Hardware");
+                    Annotate(schema, "Description", "Descripción a fijar (≤500); \"\" limpia; omitida = sin cambio", "Averías físicas de equipos");
+                    Annotate(schema, "IsActive", "Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra", "true");
+                    break;
+                case nameof(CreatePriorityRequest):
+                    Annotate(schema, "Name", "Nombre visible de la prioridad (1..100; único por organización, sin distinguir mayúsculas)", "Media");
+                    Annotate(schema, "SortOrder", "Orden de presentación 1..100 (empates se rompen por nombre)", "2");
+                    break;
+                case nameof(UpdatePriorityRequest):
+                    Annotate(schema, "Name", "Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio", "Media");
+                    Annotate(schema, "SortOrder", "Nuevo orden 1..100; omitido = sin cambio", "2");
+                    Annotate(schema, "IsActive", "Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra", "true");
+                    break;
+                case nameof(CategoryResponse):
+                    Annotate(schema, "Id", "Identificador de la categoría", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Name", "Nombre visible (dato del tenant, editable)", "Hardware");
+                    Annotate(schema, "Description", "Descripción opcional del tenant", "Averías físicas de equipos");
+                    Annotate(schema, "IsActive", "La lista incluye TAMBIÉN las inactivas (sin borrado físico)", "true");
+                    Annotate(schema, "CreatedAt", "Alta en la organización (UTC)", "2026-12-16T10:00:00Z");
+                    break;
+                case nameof(PriorityResponse):
+                    Annotate(schema, "Id", "Identificador de la prioridad", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Name", "Nombre visible (dato del tenant, editable)", "Media");
+                    Annotate(schema, "SortOrder", "Orden de presentación 1..100", "2");
+                    Annotate(schema, "IsActive", "La lista incluye TAMBIÉN las inactivas (sin borrado físico)", "true");
+                    Annotate(schema, "CreatedAt", "Alta en la organización (UTC)", "2026-12-16T10:00:00Z");
+                    break;
+            }
+        }
+
+        private static void Annotate(OpenApiSchema schema, string propertyName, string description, string example)
+        {
+            // Swashbuckle genera las claves de propiedad con la política de naming aplicable;
+            // se cubren la PascalCase original y la kebab-case de la convención JSON global.
+            foreach (var key in new[] { propertyName, JsonSetup.Naming.ConvertName(propertyName) })
+            {
+                if (schema.Properties.TryGetValue(key, out var property))
+                {
+                    property.Description = description;
+                    property.Example = new OpenApiString(example);
+                }
+            }
+        }
     }
 
     /// <summary>

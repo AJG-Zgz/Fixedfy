@@ -18,6 +18,10 @@
     <ProjectReference Include="..\Fixedfy.Application\Fixedfy.Application.csproj" />
     <ProjectReference Include="..\Fixedfy.Infrastructure\Fixedfy.Infrastructure.csproj" />
     <ProjectReference Include="..\Fixedfy.Domain\Fixedfy.Domain.csproj" />
+    <!-- Spec 005 (T4): casos de uso de la taxonomía (comandos/queries/errores/behavior) y los
+         agregados Category/Priority que Api traduce a contratos HTTP. -->
+    <ProjectReference Include="..\Fixedfy.Application.Ticketing\Fixedfy.Application.Ticketing.csproj" />
+    <ProjectReference Include="..\Fixedfy.Domain.Ticketing\Fixedfy.Domain.Ticketing.csproj" />
   </ItemGroup>
 
   <!-- El vocabulario del contrato de salud es internal: se expone solo al proyecto de ensayos. -->

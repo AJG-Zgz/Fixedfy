@@ -67,7 +67,21 @@ public static class TenancyProblemWriter
         await httpContext.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(context);
     }
 
-    /// <summary>Estado HTTP y código corto del contrato para un error de tenancy/auth/dominio.</summary>
+    /// <summary>
+    /// Estado HTTP y código corto del contrato para un error de tenancy/auth/dominio/taxonomía.
+    /// </summary>
+    /// <remarks>
+    /// Sección Ticketing (spec 005, T4 — contrato entregado por T2/T3 en
+    /// <c>TaxonomyErrors</c>): <c>Category.DuplicateName</c>/<c>Priority.DuplicateName</c> → 409
+    /// con códigos <c>CategoryDuplicateName</c>/<c>PriorityDuplicateName</c>;
+    /// <c>Category.NotFound</c>/<c>Priority.NotFound</c> → 404 IDÉNTICO para id inexistente y
+    /// cross-tenant (sin oráculo); el límite es un error de DOMAIN (<c>Taxonomy.LimitExceeded</c>)
+    /// → 422 <c>TaxonomyLimitExceeded</c>; <c>Ticketing.NoTenantContext</c> es defensa en
+    /// profundidad (la política de sesión nunca deja pasar peticiones sin tenant resuelto) →
+    /// 403 <c>Forbidden</c>. Los 409 de carrera del índice único llegan aquí vía la captura de
+    /// <c>CategoryNameConflictException</c>/<c>PriorityNameConflictException</c> en los endpoints,
+    /// con el MISMO código que la precomprobación (mismo contrato, sin oráculo de carrera).
+    /// </remarks>
     public static (int Status, string Code) Map(Error error)
     {
         // --- Tenancy (Application.Identity.TenancyErrors) ---
@@ -219,6 +233,41 @@ public static class TenancyProblemWriter
             return (StatusCodes.Status503ServiceUnavailable, "RateLimiterUnavailable");
         }
 
+        // ------------------------------------------------------------------ Spec 005 (T4): taxonomía
+        //
+        // Los mapeos repiten el esquema del negocio: 409 de conflicto de datos (duplicado), 404
+        // UNIFORME (inexistente y cross-tenant devuelven el MISMO error — el repo filtra por
+        // organización y devuelve null en ambos casos), 422 de regla de dominio (el límite es
+        // código de DOMAIN Taxonomy.LimitExceeded, fuente única) y 403 de defensa en profundidad.
+        if (error.Code.StartsWith("Category.", StringComparison.Ordinal))
+        {
+            return error.Code == "Category.NotFound"
+                ? (StatusCodes.Status404NotFound, "CategoryNotFound")
+                : error.Code == "Category.DuplicateName"
+                    ? (StatusCodes.Status409Conflict, "CategoryDuplicateName")
+                    : (StatusCodes.Status400BadRequest, "BadRequest"); // forma del VO (defensa: FV la valida antes)
+        }
+
+        if (error.Code.StartsWith("Priority.", StringComparison.Ordinal))
+        {
+            return error.Code == "Priority.NotFound"
+                ? (StatusCodes.Status404NotFound, "PriorityNotFound")
+                : error.Code == "Priority.DuplicateName"
+                    ? (StatusCodes.Status409Conflict, "PriorityDuplicateName")
+                    : (StatusCodes.Status400BadRequest, "BadRequest");
+        }
+
+        if (error.Code == "Taxonomy.LimitExceeded")
+        {
+            return (StatusCodes.Status422UnprocessableEntity, "TaxonomyLimitExceeded");
+        }
+
+        if (error.Code == "Ticketing.NoTenantContext")
+        {
+            // Defensa en profundidad (AGENTS §15): la política de sesión de Api lo impide antes.
+            return (StatusCodes.Status403Forbidden, "Forbidden");
+        }
+
         // Defecto genérico: sin filtrar la clave interna (ni existencia ni causa).
         return (StatusCodes.Status400BadRequest, "BadRequest");
     }
@@ -232,7 +281,9 @@ public static class TenancyProblemWriter
     private static string? LocalizedDetail(string code, HttpContext httpContext)
         => AuthTexts.TryGetDetail(code, AuthTexts.UICultureOf(httpContext), out var detail)
             ? detail
-            : null;
+            : TicketingTexts.TryGetDetail(code, TicketingTexts.UICultureOf(httpContext), out var ticketingDetail)
+                ? ticketingDetail
+                : null;
 
     /// <summary>Ventana de rate limit en segundos para la cabecera <c>Retry-After</c>.</summary>
     public static TimeSpan RetryAfterFrom(AuthOptions options, int windowMinutes)
