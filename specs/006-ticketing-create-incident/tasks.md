@@ -45,10 +45,10 @@
   - Paths: `frontend-web/src/features/incidents/` (nuevo), nav, api-client regenerado, `i18n` (`incident.*`), tests.
   - Resultado: spec §6 (D2 texto plano seguro, D3 board compartido, D7 detalle read-only, selectores de taxonomía solo activos vía feature 005).
   - Aceptación: Vitest+RTL ≥70% del feature; paridad i18n; lint/build/typecheck limpios; sin `fetch`/`any`.
-- [ ] **T6 — Mobile: crear + lista + detalle (online)** — Owner: `mobile-implementer` — Depends: T4
-  - Paths: `mobile/src/features/ticketing/` (nuevo), `mobile/app/(tabs)/` + `app/tickets/[id].tsx`, api-client móvil regenerado, `src/i18n`, tests Jest.
-  - Resultado: spec §7 (D4 online, sin outbox; `session-store` intacto; descripción texto plano).
-  - Aceptación: Jest del patrón existente en verde; paridad i18n; lint/tsc limpios; navegación tipada.
+- [ ] **T6 — Mobile: crear + lista + detalle (online)** — Owner: `mobile-implementer` — Depends: T4 — 🔄 **MUY PARCIAL (parada 2026-12-16, decisión del usuario)** — commit WIP `c3e2dd1`
+  - **Lo único implementado**: `mobile/src/features/ticketing/` con 3 ficheros de utilidades — `ticketing-errors.ts` (normalización de ProblemDetails con códigos backend de 006 + fallbacks locales, patrón auth de 004), `taxonomy.ts`, `pagination.ts`. Sin informe de texto del subagente (completó sin respuesta).
+  - **Pendiente casi todo el alcance de spec §7**: pantallas de lista (`app/(tabs)/tickets.tsx` + tab en `_layout.tsx`), crear (navegación tipada), detalle `app/tickets/[id].tsx` (texto plano seguro, sin WebView), api/hooks del feature (consumo del schema canónico T8 — ya regenerado y commiteado), i18n `incident.*` ES/EN (sin tocar), tests Jest, lint/typecheck.
+  - **Contrato disponible**: schema móvil regenerado por T8 con los contratos de Incident; fixture canónico byte-idéntico al web; backend verificado (1.320 offline + dual-BD real).
 - [ ] **T7 — Verificación spec↔código** — Owner: orquestador (`openspec-verify-change`) — Depends: T6
   - Aceptación: requirements/escenarios del delta satisfechos o con triage; tareas con evidencia.
 - [x] **T8 — Deuda de 005: reconciliación de fixtures y operationIds (H-03/H-05a/b)** — Owner: `backend-implementer` — Depends: T4 — ✅ **COMPLETADO 2026-12-16** (regresión offline **1.320/1.320** (Api 348 = 1.317 + 3 guardián nuevos); web 449/449 con cobertura 92,29%; móvil 120/120; `check:api-client` web y móvil OK; fixtures **byte-idénticos** (SHA256 `9A59E6E7…`); format limpio; commit `9509b61`)

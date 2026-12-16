@@ -44,11 +44,11 @@
   - Scope: `frontend-web/src/features/incidents/**`, api-client, i18n, tests
   - Acceptance: Vitest+RTL ≥70%; paridad i18n; sin `fetch`/`any`; lint/build/typecheck limpios.
 
-- [ ] T6 Mobile: features/ticketing (crear + lista + detalle online), rutas Expo Router, api-client móvil regenerado, i18n
+- [ ] T6 Mobile: features/ticketing (crear + lista + detalle online), rutas Expo Router, api-client móvil regenerado, i18n *(MUY PARCIAL — parada 2026-12-16 por decisión del usuario; commit WIP `c3e2dd1`: solo 3 ficheros de utilidades, sin pantallas/nav/i18n/tests; subagente terminó sin informe)*
   - Owner: mobile-implementer
   - Depends on: T4 y T8
   - Scope: `mobile/src/features/ticketing/**`, `mobile/app/**`, `mobile/src/i18n/**`, tests Jest
-  - Acceptance: Jest del patrón existente en verde; paridad i18n; sin secretos en bundle; navegación tipada.
+  - Acceptance: Jest del patrón existente en verde; paridad i18n; sin secretos en bundle; navegación tipada. → **pendiente casi todo el alcance de spec §7** (inventario exacto en tasks de specs/006)
 
 ## Deuda de 005
 
