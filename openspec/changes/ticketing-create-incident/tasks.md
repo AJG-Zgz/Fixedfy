@@ -1,0 +1,64 @@
+# Tareas: ticketing-create-incident (spec 006)
+
+> Espejo ejecutable de `specs/006-ticketing-create-incident/tasks.md` (T1–T9). Un único Owner por tarea; sin solapamiento de ficheros entre tareas paralelas.
+> Marca `[x]` solo con test en verde (incluida dual-BD y aislamiento de tenant donde toca).
+
+## Backend
+
+- [ ] T1 Domain: agregado `Incident`, VOs (`Reference`, `IncidentTitle`, `IncidentDescription`, `IncidentStatus`, `ActorId`), evento `IncidentCreated` y `Reference.Next`
+  - Owner: backend-implementer
+  - Depends on: none
+  - Scope: `backend/src/Fixedfy.Domain.Ticketing/**` + `backend/tests/Fixedfy.Domain.Ticketing.Tests/**`
+  - Acceptance: `Create` con estado `Open` y evento exacto; sin mutaciones de estado; Domain sin Identity/Billing; unit ≥80%; build/format limpios.
+
+- [ ] T2 Application: `CreateIncident` (guardas forma→taxonomía→cuota→contador con reintento), `ListIncidents` (paginación+total), `GetIncident` (404 uniforme), puertos (`IIncidentRepository`, `IReferenceCounter`, `IUserDirectory`) y validadores
+  - Owner: backend-implementer
+  - Depends on: T1
+  - Scope: `backend/src/Fixedfy.Application.Ticketing/**` + tests
+  - Acceptance: errores tipados sin oráculo; `TenantId` de `ITenantContext`; sin DbContext/Identity/Billing; unit de handlers y guardas.
+
+- [ ] T3 Persistence: configuraciones, repos, contador atómico dual-BD, projection de enriquecimiento, migración `AddIncidents`
+  - Owner: database-implementer
+  - Depends on: T2
+  - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` + Migrations + `Fixedfy.Infrastructure.Tests`
+  - Acceptance: unique `(OrganizationId, Reference)`; convención de tenant; contador con UPDATE condicional + version; **test de concurrencia en Postgres y SQL Server**; sin SQL de motor; deriva "No changes".
+
+- [ ] T4 Api: endpoints (`POST/GET/GET{id}`), ProblemDetails ES/EN, `X-Total-Count`, cuota (provider denegante), swagger kebab + guardián, integración
+  - Owner: backend-implementer
+  - Depends on: T3
+  - Scope: `backend/src/Fixedfy.Api/**` + `backend/tests/FixedfyApi.Tests/**`
+  - Acceptance: US-1…US-3 dual-BD; aislamiento y 403 probados; 422/404/403 según contrato; regresión offline verde; format limpio.
+
+## Web y móvil
+
+- [ ] T5 Web: features/incidents (formulario, lista paginada, detalle read-only; texto plano seguro), nav, api-client regenerado, i18n
+  - Owner: web-implementer
+  - Depends on: T4 y T8 (regeneración sobre contrato final)
+  - Scope: `frontend-web/src/features/incidents/**`, api-client, i18n, tests
+  - Acceptance: Vitest+RTL ≥70%; paridad i18n; sin `fetch`/`any`; lint/build/typecheck limpios.
+
+- [ ] T6 Mobile: features/ticketing (crear + lista + detalle online), rutas Expo Router, api-client móvil regenerado, i18n
+  - Owner: mobile-implementer
+  - Depends on: T4 y T8
+  - Scope: `mobile/src/features/ticketing/**`, `mobile/app/**`, `mobile/src/i18n/**`, tests Jest
+  - Acceptance: Jest del patrón existente en verde; paridad i18n; sin secretos en bundle; navegación tipada.
+
+## Deuda de 005
+
+- [ ] T8 Reconciliación de fixtures web/móvil + operationIds camel de 002–004 en el doc vivo (H-03/H-05a/b)
+  - Owner: backend-implementer
+  - Depends on: T4 (antes de la regeneración de clientes de T5/T6)
+  - Scope: `backend/src/Fixedfy.Api/**` (solo `.WithName` y respuestas declarativas) + `frontend-web/fixtures/swagger.sample.json` + `mobile/fixtures/swagger.sample.json` + guardián ampliado
+  - Acceptance: operationIds camel en todo el doc vivo; fixtures idénticos; `check:api-client` web y móvil en verde; suites backend en verde.
+
+## Verificación y cierre
+
+- [ ] T7 Verificación spec↔código (`openspec-verify-change`)
+  - Owner: orquestador
+  - Depends on: T6
+  - Acceptance: requirements/escenarios del delta satisfechos o con triage.
+
+- [ ] T9 Cierre: triage, auditoría OWASP de puerta de fase (tras fusionar 006–008), sync de specs y archivo
+  - Owner: orquestador
+  - Depends on: T7
+  - Acceptance: hallazgos con triage; specs sincronizadas; archivo con criterios verdes; auditoría de fase registrada cuando corresponda según roadmap §2.4.
