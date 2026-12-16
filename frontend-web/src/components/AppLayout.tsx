@@ -41,6 +41,14 @@ export function AppLayout() {
             <NavLink to="/settings/privacy" className="app-nav__link">
               {t('nav.privacy')}
             </NavLink>
+            {/* Taxonomía (spec 005 T5): administración solo-TenantAdmin. El enlace se
+                muestra con sesión (el JWT no expone rol, D5 de 003); la propia página
+                sondea un endpoint admin-único y, si no es Admin, muestra el panel sin
+                permiso sin renderizar la administración — UX; la autoridad es
+                Tenant:Configure en el backend. */}
+            <NavLink to="/settings/taxonomy" className="app-nav__link">
+              {t('nav.taxonomy')}
+            </NavLink>
           </nav>
         )}
         <LanguageSwitcher />

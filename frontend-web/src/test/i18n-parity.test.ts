@@ -6,6 +6,7 @@ import {
   PRIVACY_DELETE_ERROR_CODES,
   PRIVACY_EXPORT_ERROR_CODES,
 } from '../features/privacy/api/privacy-errors';
+import { TAXONOMY_ERROR_CODES } from '../features/taxonomy/api/taxonomy-errors';
 import { USERS_ERROR_CODES } from '../features/users/api/users-errors';
 import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
@@ -39,8 +40,8 @@ const AUTH_KEYS = [
 ];
 
 // spec 003 (T7): navegación del shell autenticado; spec 004 (WEB-01): entrada de
-// seguridad; (WEB-02): entrada de privacidad RGPD.
-const NAV_KEYS = ['nav.home', 'nav.label', 'nav.security', 'nav.privacy'];
+// seguridad; (WEB-02): entrada de privacidad RGPD; spec 005 (T5): taxonomía.
+const NAV_KEYS = ['nav.home', 'nav.label', 'nav.security', 'nav.privacy', 'nav.taxonomy'];
 
 // Espejo local de la política del VO `Password` (mensajes zod compartidos por
 // invitación y cambio propio).
@@ -229,6 +230,68 @@ const PRIVACY_KEYS = [
   'privacy.deleted.loginAction',
 ];
 
+// spec 005 (T5): taxonomía — pantalla Configuración → Taxonomía (pestañas,
+// crear/editar, desactivar/reactivar con confirmación) y errores por código
+// ProblemDetails del contrato de T4 (paridad ES/EN verificada aquí).
+const TAXONOMY_KEYS = [
+  'taxonomy.title',
+  'taxonomy.subtitle',
+  'taxonomy.accessDenied',
+  'taxonomy.tabs.label',
+  'taxonomy.tabs.categories',
+  'taxonomy.tabs.priorities',
+  'taxonomy.columns.name',
+  'taxonomy.columns.description',
+  'taxonomy.columns.sortOrder',
+  'taxonomy.columns.status',
+  'taxonomy.columns.createdAt',
+  'taxonomy.columns.actions',
+  'taxonomy.status.active',
+  'taxonomy.status.inactive',
+  'taxonomy.noDescription',
+  'taxonomy.unknownDate',
+  'taxonomy.fields.name',
+  'taxonomy.fields.description',
+  'taxonomy.fields.descriptionHint',
+  'taxonomy.fields.sortOrder',
+  'taxonomy.fields.sortOrderHint',
+  'taxonomy.fields.status',
+  'taxonomy.createCategory.title',
+  'taxonomy.createCategory.submit',
+  'taxonomy.createCategory.submitting',
+  'taxonomy.createCategory.success',
+  'taxonomy.createPriority.title',
+  'taxonomy.createPriority.submit',
+  'taxonomy.createPriority.submitting',
+  'taxonomy.createPriority.success',
+  'taxonomy.edit.action',
+  'taxonomy.edit.categoryTitle',
+  'taxonomy.edit.priorityTitle',
+  'taxonomy.edit.save',
+  'taxonomy.edit.saving',
+  'taxonomy.edit.success',
+  'taxonomy.deactivate.action',
+  'taxonomy.deactivate.title',
+  'taxonomy.deactivate.warning',
+  'taxonomy.deactivate.confirm',
+  'taxonomy.deactivate.working',
+  'taxonomy.deactivate.success',
+  'taxonomy.reactivate.action',
+  'taxonomy.reactivate.title',
+  'taxonomy.reactivate.info',
+  'taxonomy.reactivate.confirm',
+  'taxonomy.reactivate.working',
+  'taxonomy.reactivate.success',
+  'taxonomy.cancel',
+  'taxonomy.emptyCategories',
+  'taxonomy.emptyPriorities',
+  'taxonomy.validation.nameRequired',
+  'taxonomy.validation.nameTooLong',
+  'taxonomy.validation.descriptionTooLong',
+  'taxonomy.validation.sortOrderInvalid',
+  ...TAXONOMY_ERROR_CODES.map((code) => `taxonomy.errors.${code}`),
+];
+
 const EXPECTED_KEYS = [
   ...BASE_KEYS,
   ...AUTH_KEYS,
@@ -238,6 +301,7 @@ const EXPECTED_KEYS = [
   ...USERS_KEYS,
   ...TWO_FACTOR_KEYS,
   ...PRIVACY_KEYS,
+  ...TAXONOMY_KEYS,
 ].sort();
 
 type JsonTree = Record<string, unknown>;
@@ -310,6 +374,10 @@ describe('paridad de keys i18n (T7.3, espejo del job CI 9.2)', () => {
     for (const code of PRIVACY_DELETE_ERROR_CODES) {
       expect(es.privacy.delete.errors).toHaveProperty(code);
       expect(en.privacy.delete.errors).toHaveProperty(code);
+    }
+    for (const code of TAXONOMY_ERROR_CODES) {
+      expect(es.taxonomy.errors).toHaveProperty(code);
+      expect(en.taxonomy.errors).toHaveProperty(code);
     }
   });
 

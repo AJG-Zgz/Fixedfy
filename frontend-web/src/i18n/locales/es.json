@@ -6,7 +6,8 @@
     "label": "Navegación principal",
     "home": "Inicio",
     "security": "Seguridad",
-    "privacy": "Privacidad"
+    "privacy": "Privacidad",
+    "taxonomy": "Taxonomía"
   },
   "common": {
     "error": {
@@ -302,6 +303,95 @@
       "InvalidTransition": "Ese cambio de estado no es válido.",
       "InvalidRole": "El rol seleccionado no es válido.",
       "WeakPassword": "La contraseña inicial no cumple la política de seguridad.",
+      "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "NoActiveMembership": "Tu usuario ya no tiene una organización activa.",
+      "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+      "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
+    }
+  },
+  "taxonomy": {
+    "title": "Taxonomía de la organización",
+    "subtitle": "Define las categorías y prioridades que se usarán al crear incidencias.",
+    "accessDenied": "Solo los administradores de la organización pueden configurar la taxonomía.",
+    "tabs": {
+      "label": "Secciones de la taxonomía",
+      "categories": "Categorías",
+      "priorities": "Prioridades"
+    },
+    "columns": {
+      "name": "Nombre",
+      "description": "Descripción",
+      "sortOrder": "Orden",
+      "status": "Estado",
+      "createdAt": "Alta",
+      "actions": "Acciones"
+    },
+    "status": {
+      "active": "Activa",
+      "inactive": "Inactiva"
+    },
+    "noDescription": "Sin descripción",
+    "unknownDate": "Fecha desconocida",
+    "fields": {
+      "name": "Nombre",
+      "description": "Descripción",
+      "descriptionHint": "Opcional, hasta 500 caracteres. Déjalo vacío para no mostrar descripción.",
+      "sortOrder": "Orden de presentación",
+      "sortOrderHint": "Número entero de 1 a 100. Las prioridades se muestran ordenadas por este valor.",
+      "status": "Estado"
+    },
+    "createCategory": {
+      "title": "Añadir categoría",
+      "submit": "Crear categoría",
+      "submitting": "Creando categoría…",
+      "success": "Categoría creada."
+    },
+    "createPriority": {
+      "title": "Añadir prioridad",
+      "submit": "Crear prioridad",
+      "submitting": "Creando prioridad…",
+      "success": "Prioridad creada."
+    },
+    "edit": {
+      "action": "Editar",
+      "categoryTitle": "Editar categoría",
+      "priorityTitle": "Editar prioridad",
+      "save": "Guardar cambios",
+      "saving": "Guardando…",
+      "success": "Cambios guardados."
+    },
+    "deactivate": {
+      "action": "Desactivar",
+      "title": "Desactivar «{{name}}»",
+      "warning": "Desactivar no borra nada: la entrada dejará de estar disponible en los formularios de incidencias, pero seguirá visible aquí con su historial.",
+      "confirm": "Desactivar",
+      "working": "Desactivando…",
+      "success": "Entrada desactivada."
+    },
+    "reactivate": {
+      "action": "Reactivar",
+      "title": "Reactivar «{{name}}»",
+      "info": "La entrada volverá a estar disponible para elegir en las incidencias.",
+      "confirm": "Reactivar",
+      "working": "Reactivando…",
+      "success": "Entrada reactivada."
+    },
+    "cancel": "Cancelar",
+    "emptyCategories": "Todavía no hay categorías en tu organización.",
+    "emptyPriorities": "Todavía no hay prioridades en tu organización.",
+    "validation": {
+      "nameRequired": "Introduce un nombre.",
+      "nameTooLong": "El nombre no puede superar los 100 caracteres.",
+      "descriptionTooLong": "La descripción no puede superar los 500 caracteres.",
+      "sortOrderInvalid": "El orden debe ser un número entero de 1 a 100."
+    },
+    "errors": {
+      "Forbidden": "No tienes permiso para configurar la taxonomía.",
+      "CategoryDuplicateName": "Ya existe una categoría con ese nombre (sin distinguir mayúsculas).",
+      "PriorityDuplicateName": "Ya existe una prioridad con ese nombre (sin distinguir mayúsculas).",
+      "TaxonomyLimitExceeded": "Has alcanzado el máximo de 200 entradas de este tipo. Desactiva alguna en lugar de crear más.",
+      "CategoryNotFound": "La categoría ya no existe o fue actualizada.",
+      "PriorityNotFound": "La prioridad ya no existe o fue actualizada.",
       "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
       "NoActiveMembership": "Tu usuario ya no tiene una organización activa.",
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",

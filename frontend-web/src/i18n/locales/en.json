@@ -6,7 +6,8 @@
     "label": "Main navigation",
     "home": "Home",
     "security": "Security",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "taxonomy": "Taxonomy"
   },
   "common": {
     "error": {
@@ -304,6 +305,95 @@
       "WeakPassword": "The initial password does not meet the security policy.",
       "ValidationFailed": "Check the form fields and try again.",
       "NoActiveMembership": "Your user no longer has an active organization.",
+      "NetworkError": "Could not reach the server. Check your connection.",
+      "Unknown": "The operation could not be completed. Please try again."
+    }
+  },
+  "taxonomy": {
+    "title": "Organization taxonomy",
+    "subtitle": "Define the categories and priorities to be used when creating incidents.",
+    "accessDenied": "Only organization administrators can configure the taxonomy.",
+    "tabs": {
+      "label": "Taxonomy sections",
+      "categories": "Categories",
+      "priorities": "Priorities"
+    },
+    "columns": {
+      "name": "Name",
+      "description": "Description",
+      "sortOrder": "Order",
+      "status": "Status",
+      "createdAt": "Created",
+      "actions": "Actions"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "noDescription": "No description",
+    "unknownDate": "Unknown date",
+    "fields": {
+      "name": "Name",
+      "description": "Description",
+      "descriptionHint": "Optional, up to 500 characters. Leave it empty to show no description.",
+      "sortOrder": "Display order",
+      "sortOrderHint": "Whole number from 1 to 100. Priorities are listed sorted by this value.",
+      "status": "Status"
+    },
+    "createCategory": {
+      "title": "Add category",
+      "submit": "Create category",
+      "submitting": "Creating category…",
+      "success": "Category created."
+    },
+    "createPriority": {
+      "title": "Add priority",
+      "submit": "Create priority",
+      "submitting": "Creating priority…",
+      "success": "Priority created."
+    },
+    "edit": {
+      "action": "Edit",
+      "categoryTitle": "Edit category",
+      "priorityTitle": "Edit priority",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "success": "Changes saved."
+    },
+    "deactivate": {
+      "action": "Deactivate",
+      "title": "Deactivate “{{name}}”",
+      "warning": "Deactivating deletes nothing: the entry will no longer be available in incident forms, but it stays visible here with its history.",
+      "confirm": "Deactivate",
+      "working": "Deactivating…",
+      "success": "Entry deactivated."
+    },
+    "reactivate": {
+      "action": "Reactivate",
+      "title": "Reactivate “{{name}}”",
+      "info": "The entry will be available again for selection in incidents.",
+      "confirm": "Reactivate",
+      "working": "Reactivating…",
+      "success": "Entry reactivated."
+    },
+    "cancel": "Cancel",
+    "emptyCategories": "There are no categories in your organization yet.",
+    "emptyPriorities": "There are no priorities in your organization yet.",
+    "validation": {
+      "nameRequired": "Enter a name.",
+      "nameTooLong": "The name cannot exceed 100 characters.",
+      "descriptionTooLong": "The description cannot exceed 500 characters.",
+      "sortOrderInvalid": "The order must be a whole number from 1 to 100."
+    },
+    "errors": {
+      "Forbidden": "You are not allowed to configure the taxonomy.",
+      "CategoryDuplicateName": "A category with that name already exists (case-insensitive).",
+      "PriorityDuplicateName": "A priority with that name already exists (case-insensitive).",
+      "TaxonomyLimitExceeded": "You have reached the limit of 200 entries of this kind. Deactivate one instead of creating more.",
+      "CategoryNotFound": "The category no longer exists or was updated.",
+      "PriorityNotFound": "The priority no longer exists or was updated.",
+      "ValidationFailed": "Check the form fields and try again.",
+      "NoActiveMembership": "Your user no longer has an active organization membership.",
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The operation could not be completed. Please try again."
     }

@@ -153,8 +153,7 @@ consume **exclusivamente** `src/api-client` (nunca `fetch` suelto).
     filtrado por render como control de autorización (baseline OWASP).
 
 - `privacy/` — autoservicio RGPD (spec 004 US-7, WEB-02/T8; bounded context
-  Identity & Tenancy):
-  - `api/privacy-api.ts`: `exportData` (`GET me/export`, `parseAs: 'blob'` — la
+  Identity & Tenancy):  - `api/privacy-api.ts`: `exportData` (`GET me/export`, `parseAs: 'blob'` — la
     PII exportada NUNCA se interpreta ni persiste en el cliente, solo se
     descarga) y `deleteAccount` (`DELETE /me`, cuerpo `TwoFactorDisableRequest`;
     `code` omitido si la cuenta no usa factor). Errores ProblemDetails →
@@ -182,5 +181,49 @@ consume **exclusivamente** `src/api-client` (nunca `fetch` suelto).
     pantalla pública.
   - `pages/AccountDeletedPage.tsx`: `/account-deleted`, ruta PÚBLICA fuera de
     los gates (como `/login`): confirmación de borrado + salida a login.
+
+- `taxonomy/` — administración de la taxonomía del tenant (spec 005 §6, T5;
+  bounded context Ticketing, primer feature web del contexto):
+  - `api/taxonomy-api.ts`: `listCategories/createCategory/updateCategory` y
+    `listPriorities/createPriority/updatePriority` tipados sobre el cliente
+    generado del contrato de T4 (cuerpo kebab `is-active`/`sort-order`/
+    `created-at`; sin `fetch` suelto). PATCH PARCIAL: `undefined` = ausente
+    (no viaja); `description: ""` viaja para LIMPIAR (en el cable `null` =
+    ausente, decisión T2); nunca se manda `null` de PATCH desde la UI. Errores
+    ProblemDetails → `AuthApiError`. Las listas llegan ORDENADAS por el
+    backend (NameKey / sort-order+nombre): la UI no reordena.
+  - `api/taxonomy-errors.ts`: códigos del contrato (§5): 409
+    `CategoryDuplicateName`/`PriorityDuplicateName`, 422
+    `TaxonomyLimitExceeded`, 404 uniforme `CategoryNotFound`/`PriorityNotFound`,
+    más `Forbidden`/`ValidationFailed`/`NoActiveMembership` de los gates de 003
+    y `NetworkError`/`Unknown` → claves `taxonomy.errors.*` (ES/EN).
+  - `hooks/use-taxonomy.ts`: React Query con keys `['categories', sessionId]` /
+    `['priorities', sessionId]` (patrón WB-01/BK-04 de 003: el tenant NO viaja
+    en la key porque lo deriva el JWT; `sessionId` identifica la sesión y
+    `AuthProvider` purga el caché al cerrarla) e invalidación del prefijo tras
+    crear/editar/desactivar. Semilla perezosa (US-1): el primer `list*` de un
+    tenant vacío SIEMBRA los defaults en el backend; la UI no tiene flujo
+    especial para tenants nuevos.
+  - Gate de UI «solo TenantAdmin» (D-T5-1, pendiente de ratificación del
+    orquestador): el JWT no expone rol (D5 de 003) y no hay endpoint `/me` con
+    permisos en el MVP, así que la pantalla sondea `GET /users` —permiso
+    `User:List`, exclusivo de TenantAdmin en el catálogo de 003—: con 200
+    renderiza la administración y con 403 muestra el panel «sin permiso» SIN
+    consultar la taxonomía. Es UX (como el enlace `/users` de 003); la autoridad
+    es `Tenant:Configure` en cada mutación. Coste: una lectura `pageSize=1`
+    cacheada 60 s bajo `['taxonomy', 'admin-probe', sessionId]`.
+  - `components/`: `TaxonomyTable` (lista COMPLETA con inactivas atenuadas +
+    etiqueta «Inactiva» — la señal no viaja solo en color, WCAG 1.4.1—),
+    `CategoryCreateForm`/`PriorityCreateForm` (RHF + zod espejo local de los
+    VOs; errores 409/422/400 traducidos), `CategoryEditModal`/
+    `PriorityEditModal` (edición parcial: solo viajan los campos modificados),
+    `ToggleActiveModal` (confirmación accesible de desactivar/reactivar sobre
+    la primitiva `ModalDialog` de 004: foco atrapado, `Escape`, devolución del
+    foco; variante `danger` solo para desactivar) y pestañas
+    `tablist/tab/tabpanel` con `aria-selected` y flechas ←/→.
+  - `pages/TaxonomySettingsPage.tsx` (ruta `/settings/taxonomy`, dentro de
+    `PasswordChangeGate → TwoFactorGate → AppLayout`; entrada «Taxonomía» en
+    `nav.taxonomy`): feedback de mutaciones con `role=status/alert` y foco,
+    reintentos ante error de red y estados vacíos traducidos.
 
 El shell de la spec 001 sigue en `src/app/`, `src/components/` y `src/pages/`.
