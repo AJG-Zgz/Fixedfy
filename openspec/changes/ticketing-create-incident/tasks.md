@@ -52,11 +52,11 @@
 
 ## Deuda de 005
 
-- [ ] T8 Reconciliación de fixtures web/móvil + operationIds camel de 002–004 en el doc vivo (H-03/H-05a/b)
+- [x] T8 Reconciliación de fixtures web/móvil + operationIds camel de 002–004 en el doc vivo (H-03/H-05a/b) *(COMPLETADO 2026-12-16: 1.320/1.320 offline; web 449/449; móvil 120/120; fixtures byte-idénticos SHA256 `9A59E6E7…`; barrera anti-Pascal en guardián; deuda 005 CERRADA; residuales SUGGESTION registrados; commit `9509b61`)*
   - Owner: backend-implementer
   - Depends on: T4 (antes de la regeneración de clientes de T5/T6)
   - Scope: `backend/src/Fixedfy.Api/**` (solo `.WithName` y respuestas declarativas) + `frontend-web/fixtures/swagger.sample.json` + `mobile/fixtures/swagger.sample.json` + guardián ampliado
-  - Acceptance: operationIds camel en todo el doc vivo; fixtures idénticos; `check:api-client` web y móvil en verde; suites backend en verde.
+  - Acceptance: operationIds camel en todo el doc vivo; fixtures idénticos; `check:api-client` web y móvil en verde; suites backend en verde. ✔
 
 ## Verificación y cierre
 
