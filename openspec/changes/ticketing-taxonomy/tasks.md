@@ -1,0 +1,55 @@
+# Tareas: ticketing-taxonomy (spec 005)
+
+> Espejo ejecutable de `specs/005-ticketing-taxonomy/tasks.md` (T1–T7). Un único Owner por tarea; sin solapamiento de ficheros entre tareas paralelas.
+> Marca `[x]` solo con test en verde (incluida dual-BD y aislamiento de tenant donde toca).
+
+## Backend
+
+- [ ] T1 Domain: proyectos del contexto, agregados `Category`/`Priority`, VOs, eventos, `TaxonomyDefaults` y reglas (D1/D2/D5)
+  - Owner: backend-implementer
+  - Depends on: none
+  - Scope: `backend/src/Fixedfy.Domain.Ticketing/**` (nuevo) + `backend/tests/Fixedfy.Domain.Ticketing.Tests/**` + `Fixedfy.sln`
+  - Acceptance: invariantes y VOs con unit ≥80%; build 0 warnings; format limpio.
+  - Tests: unit `Method_Scenario_Expected` (crear/renombrar/desactivar/reactivar, `NameKey`, `SortOrder`, límite 200).
+
+- [ ] T2 Application: puertos de repos, queries con semilla perezosa, comandos CRUD y validadores (D3)
+  - Owner: backend-implementer
+  - Depends on: T1
+  - Scope: `backend/src/Fixedfy.Application.Ticketing/**` (nuevo) + tests
+  - Acceptance: handlers con `TenantId` desde `ITenantContext`; sin DbContext/Identity/Billing; errores tipados (`DuplicateName`, `NotFound` uniforme, `TaxonomyLimitExceeded`); semilla todo-o-nada idempotente con repo en memoria.
+  - Tests: unit de handlers y validadores (éxito/errores US-1…US-4).
+
+- [ ] T3 Persistence: configuraciones EF, repos, migración aditiva `AddTicketingTaxonomy`
+  - Owner: database-implementer
+  - Depends on: T2
+  - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` + Migrations + `Fixedfy.Infrastructure.Tests`
+  - Acceptance: índice único `(OrganizationId, NameKey)`; convención de tenant activa por `OrganizationId`; sin SQL de motor; deriva "No changes"; seed dev sin cambios.
+  - Tests: dual-BD (Postgres + SQL Server) de migración, unique y filtro global.
+
+- [ ] T4 Api: endpoints, políticas (`Authenticated` lectura / `Tenant:Configure` mutación), ProblemDetails ES/EN, Swagger, integración y seguridad negativa
+  - Owner: backend-implementer
+  - Depends on: T3
+  - Scope: `backend/src/Fixedfy.Api/**` + `backend/tests/FixedfyApi.Tests/**` + regeneración de `swagger.json`
+  - Acceptance: US-1…US-4 dual-BD; aislamiento A-no-ve-B y `PATCH` cross-tenant → 404; 403 sin permiso; gates heredados intactos; auditoría de mutaciones/semilla; regresión 002/003/004 en verde; format limpio.
+  - Tests: integración dual-BD + negativos.
+
+## Web
+
+- [ ] T5 Web: pantalla Configuración → Taxonomía (features/taxonomy), api-client regenerado, i18n ES/EN
+  - Owner: web-implementer
+  - Depends on: T4
+  - Scope: `frontend-web/src/features/taxonomy/**`, `api-client/**` (regenerado), `i18n/**` (`taxonomy.*`)
+  - Acceptance: CRUD + desactivar/reactivar accesibles (AA); React Query con invalidación; sin `fetch` suelto ni `any`; paridad i18n en test; lint/format limpios.
+  - Tests: Vitest + RTL ≥70% del feature (render, crear, editar, desactivar, errores 409/422 con `t()`).
+
+## Verificación y cierre
+
+- [ ] T6 Verificación spec↔código (`openspec-verify-change`)
+  - Owner: orquestador
+  - Depends on: T5
+  - Acceptance: requirements/escenarios del delta satisfechos o desviaciones con triage.
+
+- [ ] T7 Cierre: triage de hallazgos, sync de specs y archivo
+  - Owner: orquestador
+  - Depends on: T6
+  - Acceptance: hallazgos con triage justificado; specs sincronizadas; archivo solo con criterios verdes. La auditoría OWASP de puerta de fase (owasp-security-coordinator, ámbito Fase 2) se ejecuta al cerrar 006–008 junto a esta spec.
