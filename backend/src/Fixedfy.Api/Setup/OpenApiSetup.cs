@@ -101,6 +101,9 @@ public static class OpenApiSetup
         // arriba el documento declara EXACTAMENTE las claves kebab del runtime, así que el filtro
         // ancla solo en esa forma (sin cabalgata Pascal/camel).
         options.SchemaFilter<TaxonomyExamplesSchemaFilter>();
+        // Spec 006 (§5): ejemplos de los cuerpos y respuestas de incidencias, MISMO patrón y
+        // ancla kebab que el filtro de taxonomía.
+        options.SchemaFilter<IncidentExamplesSchemaFilter>();
         // Spec 005 (H-01): cabecera Location de los 201 y 401 de las mutaciones de taxonomía,
         // que .Produces de minimal APIs no puede declarar. Solo taxonomía (los endpoints de
         // 002–004 tampoco lo declaran; ver informe para el orquestador).
@@ -174,13 +177,90 @@ public static class OpenApiSetup
     }
 
     /// <summary>
+    /// Spec 006 (T4, §5): documenta en el documento OpenAPI la forma de los cuerpos y respuestas
+    /// de INCIDENCIAS con el MISMO patrón y ancla kebab del filtro de taxonomía: cuerpo de
+    /// creación (category-id/priority-id Guids del tenant), respuesta de detalle (description
+    /// Markdown CRUDA — el render seguro texto-plano es de presentación, D2 — y created-by-email
+    /// resuelto por join, D8), item de lista SIN description (US-2) y envoltorio de paginación
+    /// (el total viaja SOLO en la cabecera X-Total-Count, no en el cuerpo). Ejemplos con datos de
+    /// referencia del tenant (son datos, no etiquetas de UI).
+    /// </summary>
+    private sealed class IncidentExamplesSchemaFilter : ISchemaFilter
+    {
+        public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+        {
+            ArgumentNullException.ThrowIfNull(schema);
+            ArgumentNullException.ThrowIfNull(context);
+
+            switch (context.Type.Name)
+            {
+                case nameof(CreateIncidentRequest):
+                    Annotate(schema, "Title", "Título de la incidencia (1..150; trim)", "Impresora atascada en recepción");
+                    Annotate(schema, "Description", "Descripción en Markdown libre (1..10.000); se muestra como texto plano seguro", "El equipo no imprime desde ayer; **probado** con otro cable.");
+                    Annotate(schema, "CategoryId", "Categoría ACTIVA del propio tenant (005); inexistente/ajena/inactiva → 422 InvalidCategory", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "PriorityId", "Prioridad ACTIVA del propio tenant (005); inexistente/ajena/inactiva → 422 InvalidPriority", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    break;
+                case nameof(IncidentResponse):
+                    Annotate(schema, "Id", "Identificador de la incidencia", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Reference", "Referencia humana única por organización (D1)", "INC-000001");
+                    Annotate(schema, "Title", "Título (1..150)", "Impresora atascada en recepción");
+                    Annotate(schema, "Description", "Descripción en Markdown CRUDA (detalle solamente; el render seguro texto-plano es de presentación)", "El equipo no imprime desde ayer.");
+                    Annotate(schema, "Status", "Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)", "Open");
+                    Annotate(schema, "CategoryId", "Identificador de la categoría", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "CategoryName", "Nombre VIVO de la categoría (join en lectura; renombrar actualiza)", "Hardware");
+                    Annotate(schema, "PriorityId", "Identificador de la prioridad", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "PriorityName", "Nombre VIVO de la prioridad (join en lectura)", "Media");
+                    Annotate(schema, "CreatedBy", "Id del creador (dato interno del tenant, D8)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "CreatedByEmail", "Email del creador (join; cadena vacía si el id no se resuelve dentro del tenant)", "reporter@fixedfy.test");
+                    Annotate(schema, "CreatedAt", "Alta (UTC)", "2026-12-16T10:00:00Z");
+                    Annotate(schema, "UpdatedAt", "Última modificación (UTC); null hasta la primera mutación (007)", null);
+                    break;
+                case nameof(IncidentListItemResponse):
+                    Annotate(schema, "Id", "Identificador de la incidencia", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Reference", "Referencia humana única por organización (D1)", "INC-000001");
+                    Annotate(schema, "Title", "Título (1..150)", "Impresora atascada en recepción");
+                    Annotate(schema, "Status", "Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)", "Open");
+                    Annotate(schema, "CategoryId", "Identificador de la categoría", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "CategoryName", "Nombre VIVO de la categoría (join en lectura)", "Hardware");
+                    Annotate(schema, "PriorityId", "Identificador de la prioridad", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "PriorityName", "Nombre VIVO de la prioridad (join en lectura)", "Media");
+                    Annotate(schema, "CreatedBy", "Id del creador (dato interno del tenant, D8)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "CreatedByEmail", "Email del creador (join; cadena vacía si el id no se resuelve dentro del tenant)", "reporter@fixedfy.test");
+                    Annotate(schema, "CreatedAt", "Alta (UTC); la lista va en orden DESC por este campo", "2026-12-16T10:00:00Z");
+                    break;
+                case nameof(IncidentListResponse):
+                    Annotate(schema, "Items", "Página de incidencias SIN description (el Markdown solo en el detalle, US-2)", null);
+                    Annotate(schema, "Page", "Página solicitada (≥1; defecto 1)", "1");
+                    Annotate(schema, "PageSize", "Tamaño de página 1..100 (defecto 20); el total va SOLO en la cabecera X-Total-Count", "20");
+                    break;
+            }
+        }
+
+        private static void Annotate(OpenApiSchema schema, string propertyName, string description, string? example)
+        {
+            // El documento declara las claves kebab de la convención JSON global (ver
+            // AddFixedfyOpenApi): el ancla es EXACTAMENTE esa forma, sin cubrir PascalCase.
+            if (schema.Properties.TryGetValue(JsonSetup.Naming.ConvertName(propertyName), out var property))
+            {
+                property.Description = description;
+                if (example is not null)
+                {
+                    property.Example = new OpenApiString(example);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Spec 005 (hallazgo H-01 de T5): declara en el documento los elementos del contrato de
     /// taxonomía que <c>.Produces</c> de minimal APIs no puede expresar: la cabecera
     /// <c>Location</c> de los 201 (<c>Results.Created</c> a <c>/api/v1/{recurso}/&#123;id&#125;</c>)
     /// y el 401 de las mutaciones (sin Bearer válido el host responde 401 antes del 403). Se
-    /// añade SOLO a taxonomía: los endpoints de 002–004 tampoco lo declaran (no se expande ese
-    /// cambio aquí). Se ancla en ruta+verbo del <see cref="ApiDescription"/>, no en el
-    /// operationId, para no acoplarse al naming de <c>WithName</c>.
+    /// añade SOLO a taxonomía (y, desde spec 006 T4, a la mutación
+    /// <c>POST /api/v1/incidents</c> con el mismo patrón): los endpoints de 002–004 tampoco lo
+    /// declaran (no se expande ese cambio aquí). Se ancla en ruta+verbo del
+    /// <see cref="ApiDescription"/>, no en el operationId, para no acoplarse al naming de
+    /// <c>WithName</c>.
     /// </summary>
     private sealed class TaxonomyResponsesOperationFilter : IOperationFilter
     {
@@ -201,7 +281,7 @@ public static class OpenApiSetup
             var method = context.ApiDescription.HttpMethod;
             var responses = operation.Responses;
 
-            if (method is "POST" && path is "/api/v1/categories" or "/api/v1/priorities")
+            if (method is "POST" && path is "/api/v1/categories" or "/api/v1/priorities" or "/api/v1/incidents")
             {
                 AddLocationHeader(
                     responses[StatusCodes.Status201Created.ToString(CultureInfo.InvariantCulture)],

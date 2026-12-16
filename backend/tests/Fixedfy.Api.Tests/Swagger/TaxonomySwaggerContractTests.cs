@@ -18,7 +18,9 @@ namespace Fixedfy.Api.Tests.Swagger;
 /// </summary>
 public sealed class TaxonomySwaggerContractTests
 {
-    /// <summary>Los 6 contratos del delta ticketing-taxonomy (spec 005 §5).</summary>
+    /// <summary>Los 6 contratos del delta ticketing-taxonomy (spec 005 §5) + los 4 del delta
+    /// ticketing-create-incident (spec 006 T4: cuerpo de creación, detalle, item de lista y
+    /// envoltorio de paginación).</summary>
     private static readonly Type[] TaxonomyContracts =
     [
         typeof(CreateCategoryRequest),
@@ -27,6 +29,10 @@ public sealed class TaxonomySwaggerContractTests
         typeof(CreatePriorityRequest),
         typeof(UpdatePriorityRequest),
         typeof(PriorityResponse),
+        typeof(CreateIncidentRequest),
+        typeof(IncidentResponse),
+        typeof(IncidentListItemResponse),
+        typeof(IncidentListResponse),
     ];
 
     /// <summary>
@@ -102,6 +108,16 @@ public sealed class TaxonomySwaggerContractTests
         AssertExample(schemas, "CreatePriorityRequest", "sort-order", expectedExample: "2");
         AssertExample(schemas, "UpdatePriorityRequest", "sort-order", expectedExample: "2");
         AssertExample(schemas, "PriorityResponse", "sort-order", expectedExample: "2");
+
+        // Spec 006 (T4): los ejemplos de incidencias anclan en la MISMA forma kebab.
+        AssertExample(schemas, "CreateIncidentRequest", "category-id", expectedExample: "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+        AssertExample(schemas, "CreateIncidentRequest", "priority-id", expectedExample: "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+        AssertExample(schemas, "CreateIncidentRequest", "description", expectedExample: "El equipo no imprime desde ayer; **probado** con otro cable.");
+        AssertExample(schemas, "IncidentResponse", "reference", expectedExample: "INC-000001");
+        AssertExample(schemas, "IncidentResponse", "created-by-email", expectedExample: "reporter@fixedfy.test");
+        AssertExample(schemas, "IncidentListItemResponse", "reference", expectedExample: "INC-000001");
+        AssertExample(schemas, "IncidentListItemResponse", "created-by-email", expectedExample: "reporter@fixedfy.test");
+        AssertExample(schemas, "IncidentListResponse", "page-size", expectedExample: "20");
     }
 
     [Fact]
@@ -117,6 +133,11 @@ public sealed class TaxonomySwaggerContractTests
         var createdPriorities = paths.GetProperty("/api/v1/priorities").GetProperty("post");
         AssertLocationHeader(createdPriorities, "/api/v1/priorities/{id}");
         AssertUnauthorized(createdPriorities);
+
+        // Spec 006 (T4): la mutación de incidencias declara el MISMO patrón (201 + Location, 401).
+        var createdIncidents = paths.GetProperty("/api/v1/incidents").GetProperty("post");
+        AssertLocationHeader(createdIncidents, "/api/v1/incidents/{id}");
+        AssertUnauthorized(createdIncidents);
     }
 
     [Fact]
@@ -143,6 +164,7 @@ public sealed class TaxonomySwaggerContractTests
                  {
                      "listCategories", "createCategory", "updateCategory",
                      "listPriorities", "createPriority", "updatePriority",
+                     "listIncidents", "createIncident", "getIncident",
                  })
         {
             Assert.Contains(expected, operationIds);
