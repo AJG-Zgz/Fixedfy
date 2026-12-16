@@ -17,11 +17,11 @@
   - Scope: `backend/src/Fixedfy.Application.Ticketing/**` + tests
   - Acceptance: errores tipados sin oráculo; `TenantId` de `ITenantContext`; sin DbContext/Identity/Billing; unit de handlers y guardas. ✔
 
-- [ ] T3 Persistence: configuraciones, repos, contador atómico dual-BD, projection de enriquecimiento, migración `AddIncidents`
+- [x] T3 Persistence: configuraciones, repos, contador atómico dual-BD, projection de enriquecimiento, migración `AddIncidents` *(completado 2026-12-16: Infra 296/296 offline (326/326 con dual real); Api.Tests 309/309 offline (372/372 completa); dual-BD REAL 6/6 por motor — concurrencia 8 paralelas → INC-000001..8 sin pérdidas; contador con ExecuteUpdate + version token + upsert; commit `13da33b`)*
   - Owner: database-implementer
   - Depends on: T2
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` + Migrations + `Fixedfy.Infrastructure.Tests`
-  - Acceptance: unique `(OrganizationId, Reference)`; convención de tenant; contador con UPDATE condicional + version; **test de concurrencia en Postgres y SQL Server**; sin SQL de motor; deriva "No changes".
+  - Acceptance: unique `(OrganizationId, Reference)`; convención de tenant; contador con UPDATE condicional + version; **test de concurrencia en Postgres y SQL Server**; sin SQL de motor; deriva "No changes". ✔ (6/6 real)
 
 - [ ] T4 Api: endpoints (`POST/GET/GET{id}`), ProblemDetails ES/EN, `X-Total-Count`, cuota (provider denegante), swagger kebab + guardián, integración
   - Owner: backend-implementer
