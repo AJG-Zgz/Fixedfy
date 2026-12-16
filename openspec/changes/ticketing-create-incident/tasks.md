@@ -11,11 +11,11 @@
   - Scope: `backend/src/Fixedfy.Domain.Ticketing/**` + `backend/tests/Fixedfy.Domain.Ticketing.Tests/**`
   - Acceptance: `Create` con estado `Open` y evento exacto; sin mutaciones de estado; Domain sin Identity/Billing; unit ≥80%; build/format limpios. ✔
 
-- [ ] T2 Application: `CreateIncident` (guardas forma→taxonomía→cuota→contador con reintento), `ListIncidents` (paginación+total), `GetIncident` (404 uniforme), puertos (`IIncidentRepository`, `IReferenceCounter`, `IUserDirectory`) y validadores
+- [x] T2 Application: `CreateIncident` (guardas forma→taxonomía→cuota→contador con reintento), `ListIncidents` (paginación+total), `GetIncident` (404 uniforme), puertos y validadores *(completado 2026-12-16: 154/154; cobertura ≥80%; decisiones aceptadas: TryIncrementAsync devuelve número reservado, IUserDirectory(userId, org) por §15, enriquecimiento por puerto único; rotura esperada de Api.Tests offline (DI) cerrada por T3; commit `171ef12`, rebaseado `ead2a31`)*
   - Owner: backend-implementer
   - Depends on: T1
   - Scope: `backend/src/Fixedfy.Application.Ticketing/**` + tests
-  - Acceptance: errores tipados sin oráculo; `TenantId` de `ITenantContext`; sin DbContext/Identity/Billing; unit de handlers y guardas.
+  - Acceptance: errores tipados sin oráculo; `TenantId` de `ITenantContext`; sin DbContext/Identity/Billing; unit de handlers y guardas. ✔
 
 - [ ] T3 Persistence: configuraciones, repos, contador atómico dual-BD, projection de enriquecimiento, migración `AddIncidents`
   - Owner: database-implementer
