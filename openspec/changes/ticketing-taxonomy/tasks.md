@@ -12,12 +12,12 @@
   - Acceptance: invariantes y VOs con unit ≥80%; build 0 warnings; format limpio. ✔
   - Tests: unit `Method_Scenario_Expected` (crear/renombrar/desactivar/reactivar, `NameKey`, `SortOrder`, límite 200). ✔
 
-- [ ] T2 Application: puertos de repos, queries con semilla perezosa, comandos CRUD y validadores (D3)
+- [x] T2 Application: puertos de repos, queries con semilla perezosa, comandos CRUD y validadores (D3) *(completado 2026-12-16: 88/88; cobertura 94.8%/81.5%; build 0/0; regresión 1.063 en verde; decisiones aceptadas: puerto de auditoría propio ITaxonomyAuditLogger sobre AuditLogs, TenantId solo de ITenantContext, autorización en políticas de Api con condición de cableado y test 403 en T4; commit `b6b477c`)*
   - Owner: backend-implementer
   - Depends on: T1
   - Scope: `backend/src/Fixedfy.Application.Ticketing/**` (nuevo) + tests
-  - Acceptance: handlers con `TenantId` desde `ITenantContext`; sin DbContext/Identity/Billing; errores tipados (`DuplicateName`, `NotFound` uniforme, `TaxonomyLimitExceeded`); semilla todo-o-nada idempotente con repo en memoria.
-  - Tests: unit de handlers y validadores (éxito/errores US-1…US-4).
+  - Acceptance: handlers con `TenantId` desde `ITenantContext`; sin DbContext/Identity/Billing; errores tipados (`DuplicateName`, `NotFound` uniforme, `TaxonomyLimitExceeded`); semilla todo-o-nada idempotente con repo en memoria. ✔
+  - Tests: unit de handlers y validadores (éxito/errores US-1…US-4). ✔
 
 - [ ] T3 Persistence: configuraciones EF, repos, migración aditiva `AddTicketingTaxonomy`
   - Owner: database-implementer
