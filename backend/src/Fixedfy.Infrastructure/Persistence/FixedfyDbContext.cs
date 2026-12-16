@@ -1,5 +1,6 @@
 using Fixedfy.Application.Ports;
 using Fixedfy.Domain.Identity;
+using Fixedfy.Domain.Ticketing;
 using Fixedfy.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -58,6 +59,20 @@ public class FixedfyDbContext(
     /// filtro global por <see cref="FixedfyDbContext.CurrentTenantId"/> vía la convención.
     /// </summary>
     public DbSet<Membership> Memberships => Set<Membership>();
+
+    /// <summary>
+    /// Categorías de la taxonomía (spec 005): configurables por tenant. Sujeta al filtro global
+    /// por <see cref="FixedfyDbContext.CurrentTenantId"/> vía la convención (declara
+    /// <c>OrganizationId</c> no nullable) y al índice único <c>(OrganizationId, NameKey)</c>.
+    /// </summary>
+    public DbSet<Category> Categories => Set<Category>();
+
+    /// <summary>
+    /// Prioridades de la taxonomía (spec 005): configurables por tenant. Sujeta al filtro global
+    /// por <see cref="FixedfyDbContext.CurrentTenantId"/> vía la convención (declara
+    /// <c>OrganizationId</c> no nullable) y al índice único <c>(OrganizationId, NameKey)</c>.
+    /// </summary>
+    public DbSet<Priority> Priorities => Set<Priority>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -43,8 +43,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Fixedfy.Application\Fixedfy.Application.csproj" />
     <ProjectReference Include="..\Fixedfy.Application.Identity\Fixedfy.Application.Identity.csproj" />
+    <!-- Spec 005 (T3): puertos de taxonomía (Application.Ticketing) y agregados (Domain.Ticketing). -->
+    <ProjectReference Include="..\Fixedfy.Application.Ticketing\Fixedfy.Application.Ticketing.csproj" />
     <ProjectReference Include="..\Fixedfy.Domain\Fixedfy.Domain.csproj" />
     <ProjectReference Include="..\Fixedfy.Domain.Identity\Fixedfy.Domain.Identity.csproj" />
+    <ProjectReference Include="..\Fixedfy.Domain.Ticketing\Fixedfy.Domain.Ticketing.csproj" />
   </ItemGroup>
 
 </Project>

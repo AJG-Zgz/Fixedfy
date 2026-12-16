@@ -35,6 +35,11 @@
 // 2FA/IsAnonymized de Users, DeactivatedAt + índice de Memberships, metadatos de red de
 // AuditLogs y los tokens de concurrencia (UsedAt/FailedCount). Se validó con
 // `dotnet ef migrations has-pending-model-changes` (sin deriva de esquema).
+//
+// EDICIÓN MANUAL de la migración `AddTicketingTaxonomy` (spec 005, T3, 2026-12-16): entidades
+// Category/Priority (tablas Categories/Priorities) con los índices de la convención de tenant
+// (IX_*_OrganizationId) y los únicos (OrganizationId, NameKey). Validado con
+// `dotnet ef migrations has-pending-model-changes` (sin deriva de esquema).
 using System;
 using Fixedfy.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -302,6 +307,89 @@ namespace Fixedfy.Infrastructure.Migrations
                         .HasDatabaseName("UX_Users_Email");
 
                     b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("Fixedfy.Domain.Ticketing.Category", b =>
+                {
+                    b.Property<Guid>("Id")
+                        ;
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        ;
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        ;
+
+                    b.Property<bool>("IsActive")
+                        ;
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        ;
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        ;
+
+                    b.Property<Guid>("OrganizationId")
+                        ;
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        ;
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("OrganizationId", "NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Categories_OrganizationId_NameKey");
+
+                    b.ToTable("Categories", (string)null);
+                });
+
+            modelBuilder.Entity("Fixedfy.Domain.Ticketing.Priority", b =>
+                {
+                    b.Property<Guid>("Id")
+                        ;
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        ;
+
+                    b.Property<bool>("IsActive")
+                        ;
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        ;
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        ;
+
+                    b.Property<Guid>("OrganizationId")
+                        ;
+
+                    b.Property<int>("SortOrder")
+                        ;
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        ;
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("OrganizationId", "NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Priorities_OrganizationId_NameKey");
+
+                    b.ToTable("Priorities", (string)null);
                 });
 
             modelBuilder.Entity("Fixedfy.Infrastructure.Identity.AuditLogRecord", b =>
