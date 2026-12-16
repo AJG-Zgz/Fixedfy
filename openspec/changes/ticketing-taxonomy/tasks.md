@@ -50,10 +50,10 @@
   - Depends on: T5
   - Acceptance: swagger vivo property a property con runtime (22-caso theory), ejemplos kebab, Location/401 en taxonomía, operationIds camel taxonomía. ✔
 
-- [ ] T6 Verificación spec↔código (`openspec-verify-change`)
+- [x] T6 Verificación spec↔código (`openspec-verify-change`) *(completado 2026-12-16: 4/4 requisitos, 13/13 escenarios; 0 críticos; H-04 warning PENDING_DYNAMIC_TEST; informe en `verification-report.md`; veredicto Ready for archive con condición)*
   - Owner: orquestador
   - Depends on: T5
-  - Acceptance: requirements/escenarios del delta satisfechos o desviaciones con triage.
+  - Acceptance: requirements/escenarios del delta satisfechos o desviaciones con triage. ✔
 
 - [ ] T7 Cierre: triage de hallazgos, sync de specs y archivo
   - Owner: orquestador
