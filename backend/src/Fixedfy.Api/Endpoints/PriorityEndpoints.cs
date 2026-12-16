@@ -41,14 +41,14 @@ public static class PriorityEndpoints
 
         priorities.MapGet("", ListAsync)
             .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
-            .WithName("ListPriorities")
+            .WithName("listPriorities")
             .Produces<IReadOnlyList<PriorityResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         priorities.MapPost("", CreateAsync)
             .RequireAuthorization(Permissions.TenantConfigure)
-            .WithName("CreatePriority")
+            .WithName("createPriority")
             .Accepts<CreatePriorityRequest>("application/json")
             .Produces<PriorityResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -59,7 +59,7 @@ public static class PriorityEndpoints
 
         priorities.MapPatch("/{id:guid}", UpdateAsync)
             .RequireAuthorization(Permissions.TenantConfigure)
-            .WithName("UpdatePriority")
+            .WithName("updatePriority")
             .Accepts<UpdatePriorityRequest>("application/json")
             .Produces<PriorityResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)

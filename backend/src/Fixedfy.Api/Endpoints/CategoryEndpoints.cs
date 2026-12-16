@@ -40,10 +40,11 @@ public static class CategoryEndpoints
 
         // US-1/US-2: lectura con sesión (membership activa); Reporter/Agent necesitan leer para
         // crear incidencias en 006 — NO exige Tenant:Configure. El primer GET de un tenant vacío
-        // siembra los defaults (D3) y la respuesta ya los contiene.
+        // siembra los defaults (D3) y la respuesta ya los contiene. OperationId camel (estilo del
+        // api-client generado; H-01 de T5).
         categories.MapGet("", ListAsync)
             .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
-            .WithName("ListCategories")
+            .WithName("listCategories")
             .Produces<IReadOnlyList<CategoryResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
@@ -51,7 +52,7 @@ public static class CategoryEndpoints
         // US-3: 201 Created + Location /api/v1/categories/{id} con el cuerpo creado.
         categories.MapPost("", CreateAsync)
             .RequireAuthorization(Permissions.TenantConfigure)
-            .WithName("CreateCategory")
+            .WithName("createCategory")
             .Accepts<CreateCategoryRequest>("application/json")
             .Produces<CategoryResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -63,7 +64,7 @@ public static class CategoryEndpoints
         // US-4: PATCH parcial (200 con la entidad actualizada); cuerpo sin campos aplicables ⇒ 400.
         categories.MapPatch("/{id:guid}", UpdateAsync)
             .RequireAuthorization(Permissions.TenantConfigure)
-            .WithName("UpdateCategory")
+            .WithName("updateCategory")
             .Accepts<UpdateCategoryRequest>("application/json")
             .Produces<CategoryResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
