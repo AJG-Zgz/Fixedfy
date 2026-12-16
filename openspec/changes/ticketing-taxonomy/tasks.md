@@ -5,12 +5,12 @@
 
 ## Backend
 
-- [ ] T1 Domain: proyectos del contexto, agregados `Category`/`Priority`, VOs, eventos, `TaxonomyDefaults` y reglas (D1/D2/D5)
+- [x] T1 Domain: proyectos del contexto, agregados `Category`/`Priority`, VOs, eventos, `TaxonomyDefaults` y reglas (D1/D2/D5) *(completado 2026-12-16: 67/67 tests; cobertura 88.9%/91.7%; 0 warnings; format limpio; decisiones aceptadas: OrganizationId propio de Ticketing, límite sobre conteo resultante, Deactivate/Reactivate idempotentes, coverlet 6.0.0 ya presente en repo; commit `ab17050`)*
   - Owner: backend-implementer
   - Depends on: none
   - Scope: `backend/src/Fixedfy.Domain.Ticketing/**` (nuevo) + `backend/tests/Fixedfy.Domain.Ticketing.Tests/**` + `Fixedfy.sln`
-  - Acceptance: invariantes y VOs con unit ≥80%; build 0 warnings; format limpio.
-  - Tests: unit `Method_Scenario_Expected` (crear/renombrar/desactivar/reactivar, `NameKey`, `SortOrder`, límite 200).
+  - Acceptance: invariantes y VOs con unit ≥80%; build 0 warnings; format limpio. ✔
+  - Tests: unit `Method_Scenario_Expected` (crear/renombrar/desactivar/reactivar, `NameKey`, `SortOrder`, límite 200). ✔
 
 - [ ] T2 Application: puertos de repos, queries con semilla perezosa, comandos CRUD y validadores (D3)
   - Owner: backend-implementer
