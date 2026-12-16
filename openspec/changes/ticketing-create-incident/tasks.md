@@ -29,6 +29,13 @@
   - Scope: `backend/src/Fixedfy.Api/**` + `backend/tests/FixedfyApi.Tests/**`
   - Acceptance: US-1…US-3 dual-BD; aislamiento y 403 probados; 422/404/403 según contrato; regresión offline verde; format limpio. ✔ (con F-01 registrado — escenario multi-página de US-2 pendiente de corrección T3b)
 
+## Backend (fix de T4)
+
+- [x] T3b Fix F-01: orden de paginación US-2 *(FIXED 2026-12-16: 1.317/1.317 offline 0 omitidos; dual-BD 6/6 Infra + 4/4 Api por motor; clave SQL `Reference DESC` — desviación ratificada: SQLite/EF no traduce ORDER BY sobre DateTimeOffset, preexistente; commit `b815da9`)*
+  - Owner: database-implementer
+  - Depends on: T4
+  - Acceptance: orden antes de Skip/Take; test multi-página reactivado en verde; regresión completa; format limpio. ✔
+
 ## Web y móvil
 
 - [ ] T5 Web: features/incidents (formulario, lista paginada, detalle read-only; texto plano seguro), nav, api-client regenerado, i18n
