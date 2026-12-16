@@ -27,6 +27,7 @@ Se actualiza en cada PR que añada dependencias; CI license-check es la puerta r
 | openapi-typescript, openapi-fetch | MIT |
 | Vitest, @testing-library/react | MIT |
 | Expo SDK, expo-router, expo-localization | MIT |
+| qrcode (1.5.4, frontend-web — renderizado cliente del QR de enrolamiento TOTP, spec 004; npm `qrcode` © soldair y contribuidores) | MIT |
 
 ## Herramientas (fuera del license-check de producto — decisión P6)
 

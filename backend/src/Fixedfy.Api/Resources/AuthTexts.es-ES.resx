@@ -139,4 +139,28 @@
   <data name="InvalidName" xml:space="preserve">
     <value>El nombre de la organización no es válido</value>
   </data>
+  <data name="TwoFactorRequired" xml:space="preserve">
+    <value>La autenticación en dos pasos es obligatoria para tu rol. Actívala para continuar</value>
+  </data>
+  <data name="TwoFactorMandatory" xml:space="preserve">
+    <value>La autenticación en dos pasos es obligatoria para los administradores y no puede desactivarse</value>
+  </data>
+  <data name="TwoFactorAlreadyEnabled" xml:space="preserve">
+    <value>La autenticación en dos pasos ya está activada. Desactívala antes de reconfigurarla</value>
+  </data>
+  <data name="TwoFactorNotPending" xml:space="preserve">
+    <value>No hay ninguna configuración de autenticación en dos pasos pendiente de confirmar</value>
+  </data>
+  <data name="TwoFactorNotEnabled" xml:space="preserve">
+    <value>La autenticación en dos pasos no está activada</value>
+  </data>
+  <data name="TwoFactorTokenInvalid" xml:space="preserve">
+    <value>El desafío de verificación no es válido o ha caducado. Inicia sesión de nuevo</value>
+  </data>
+  <data name="TwoFactorCodeInvalid" xml:space="preserve">
+    <value>El código de verificación no es válido</value>
+  </data>
+  <data name="TwoFactorLocked" xml:space="preserve">
+    <value>El desafío de verificación se bloqueó tras demasiados intentos fallidos. Inicia sesión de nuevo</value>
+  </data>
 </root>

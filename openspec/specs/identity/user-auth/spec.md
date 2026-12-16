@@ -7,32 +7,23 @@ Define el contrato de autenticación basado en credenciales: login con email/con
 ## Requirements
 
 ### Requirement: Login con credenciales
-El sistema SHALL autenticar usuarios mediante `POST /api/v1/auth/login` con email y contraseña, validando Argon2id y aplicando lockout y rate limiting.
 
-#### Scenario: Login exitoso
-- **GIVEN** un usuario activo en el tenant con credenciales válidas
-- **WHEN** el cliente envía `POST /api/v1/auth/login` con email y contraseña correctos
-- **THEN** responde `200 OK` con `{ accessToken, expiresIn: 900 }` y establece cookie `refreshToken` httpOnly Secure SameSite=Strict (7 días)
+El sistema SHALL autenticar usuarios mediante `POST /api/v1/auth/login` con email y contraseña, validando Argon2id y aplicando lockout y rate limiting; cuando el usuario tiene 2FA activado, SHALL responder con un desafío de segundo factor sin emitir tokens, y en caso contrario SHALL mantener el contrato de 002/003 añadiendo el flag `two-factor-required: false`.
 
-#### Scenario: Contraseña incorrecta
-- **GIVEN** un usuario existente en el tenant
-- **WHEN** el cliente envía contraseña incorrecta
-- **THEN** responde `401 Unauthorized` ProblemDetails `code: InvalidCredentials` sin revelar si el email existe; incrementa contador de fallos
+#### Scenario: Login sin 2FA mantiene contrato
+- **GIVEN** un usuario activo sin 2FA con credenciales válidas
+- **WHEN** envía `POST /api/v1/auth/login` correcto
+- **THEN** responde `200` con `{access-token, expires-in: 900, password-change-required, two-factor-required: false}` y cookie refresh httpOnly (contrato 002/003 intacto, flag nuevo kebab-case)
 
-#### Scenario: Usuario inexistente
-- **GIVEN** un email que no existe en el tenant
-- **WHEN** el cliente envía credenciales
-- **THEN** responde `401 Unauthorized` ProblemDetails `code: InvalidCredentials` (mismo mensaje que contraseña incorrecta)
+#### Scenario: Login con 2FA emite desafío sin tokens
+- **GIVEN** un usuario con 2FA activado y credenciales correctas
+- **WHEN** login
+- **THEN** responde `200` con `{two-factor-required: true, two-factor-token, expires-in: 300}` y **sin** access/refresh token; el token es opaco, de 5 minutos, un solo propósito, ligado al UserId, hash SHA-256 en BD, máx. 1 activo (uno nuevo invalida el anterior); auditado `TwoFactorChallengeIssued` — **nunca** `LoginFailed`
 
-#### Scenario: Cuenta bloqueada por lockout
-- **GIVEN** un usuario con `AccessFailedCount >= 5` y `LockoutEnd` en el futuro
-- **WHEN** el cliente intenta login
-- **THEN** responde `403 Forbidden` ProblemDetails `code: AccountLocked` con `retryAfter` en segundos; no valida contraseña
-
-#### Scenario: Rate limit excedido en login
-- **GIVEN** más de 10 intentos de login desde la misma IP en 15 minutos (ventana deslizante)
-- **WHEN** el cliente envía otra petición de login
-- **THEN** responde `429 Too Many Requests` con cabecera `Retry-After`; no procesa credenciales
+#### Scenario: Errores de credenciales intactos
+- **GIVEN** credenciales inválidas, usuario inexistente o cuenta bloqueada
+- **WHEN** login
+- **THEN** `401 InvalidCredentials` uniforme / `403 AccountLocked` / `429` según 002 (sin cambios)
 
 ### Requirement: Refresh token rotativo
 El sistema SHALL renovar el access token mediante `POST /api/v1/auth/refresh` consumiendo la cookie `refreshToken`, invalidando la usada y emitiendo una nueva (rotación) con access token fresco.
@@ -147,3 +138,47 @@ El sistema SHALL permitir `POST /api/v1/me/change-password` con contraseña actu
 - **GIVEN** una nueva contraseña que no cumple la política
 - **WHEN** se envía
 - **THEN** `400` ProblemDetails `code: WeakPassword` con requisitos localizados ES/EN
+
+### Requirement: Verificación del segundo factor en login
+
+El sistema SHALL emitir la sesión completa (access 15m + cookie refresh rotativo de 002) mediante `POST /api/v1/auth/2fa/verify {two-factor-token, code}` solo cuando el desafío está activo, no expirado, con menos de 5 fallos, y el `code` es un TOTP válido (RFC 6238, ventana ±1) o un código de recuperación no usado.
+
+#### Scenario: Verificación exitosa
+- **GIVEN** un desafío vigente y un código TOTP válido
+- **WHEN** `verify`
+- **THEN** `200` con sesión completa (mismo cuerpo que login sin 2FA) y cookie refresh; auditado `TwoFactorLoginSuccess` sin PII
+
+#### Scenario: Fallo controlado y lockout del desafío
+- **GIVEN** un desafío vigente
+- **WHEN** `verify` con código inválido (hasta 5 veces)
+- **THEN** las 4 primeras → `400 TwoFactorCodeInvalid` (auditado `TwoFactorFailed`); la 5ª → desafío inutilizable y `403 TwoFactorLocked` (requiere login nuevo)
+
+#### Scenario: Desafío inválido sin oráculo
+- **GIVEN** un token usado, expirado, desconocido o de otro usuario
+- **WHEN** `verify`
+- **THEN** `401 TwoFactorTokenInvalid` (respuesta idéntica en todos los casos, sin filtrar existencias)
+
+#### Scenario: Código de recuperación de un solo uso (consumo atómico)
+- **GIVEN** un usuario con 2FA sin dispositivo
+- **WHEN** `verify` con un código de recuperación no usado
+- **THEN** sesión normal y el código queda consumido con **consumo atómico** (concurrency token en `UsedAt`; dos `verify` paralelos con el mismo código → exactamente **1** sesión); auditado `RecoveryCodeUsed`; reusarlo → `400 TwoFactorCodeInvalid`
+
+#### Scenario: Fuerza bruta limitada
+- **GIVEN** más de 10 llamadas a `verify` en 15 minutos desde el mismo usuario+IP (o más de ~100/min desde la misma IP con tokens aleatorios — techo grueso anti-fragmentación de la partición)
+- **WHEN** otra petición
+- **THEN** `429 Too Many Requests` con `Retry-After`, sin procesar el código; ante challenge inválido (sin usuario identificado) la partición es por **IP + hash del token**, sin oráculo
+
+#### Scenario: Contador de fallos a prueba de carreras
+- **GIVEN** dos `verify` paralelos sobre el mismo challenge que fallan
+- **WHEN** ambos resuelven
+- **THEN** `FailedCount` se incrementa de forma atómica (concurrency token); ningún fallo se pierde por carrera
+
+#### Scenario: Estado vigente re-validado
+- **GIVEN** 2FA desactivada (no-admin) o enrolamiento sobrescrito entre el login y el `verify`
+- **WHEN** `verify` con el challenge emitido antes
+- **THEN** `401 TwoFactorTokenInvalid` (re-validación por BD de `TwoFactorEnabled` y del enrolamiento activo)
+
+#### Scenario: Validación de entrada
+- **GIVEN** un cuerpo sin token o sin código (o con formatos inválidos)
+- **WHEN** `verify`
+- **THEN** `400` ProblemDetails localizado ES/EN con `errors` por campo

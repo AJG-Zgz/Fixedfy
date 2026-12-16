@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { authApi, type AuthTokens } from '../features/auth/api/auth-api';
+import { authApi, type LoginResult } from '../features/auth/api/auth-api';
 import { AuthApiError } from '../features/auth/api/auth-errors';
 import { useAuthStore } from '../features/auth/auth-store';
 import { LoginForm } from '../features/auth/components/LoginForm';
@@ -8,6 +8,7 @@ import { LoginForm } from '../features/auth/components/LoginForm';
 vi.mock('../features/auth/api/auth-api', () => ({
   authApi: {
     login: vi.fn(),
+    verifyTwoFactor: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
     changeOwnPassword: vi.fn(),
@@ -36,14 +37,16 @@ describe('LoginForm (tarea 5.3)', () => {
       accessToken: null,
       status: 'anonymous',
       passwordChangeRequired: false,
+      twoFactorRequired: false,
+      twoFactorEnabled: false,
+      twoFactorChallenge: null,
     });
   });
 
   it('un submit válido llama a login y avisa del éxito', async () => {
     loginMock.mockResolvedValue({
-      accessToken: 'jwt',
-      expiresIn: 900,
-      passwordChangeRequired: false,
+      kind: 'session',
+      tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false },
     });
     const onSuccess = vi.fn();
     render(<LoginForm onSuccess={onSuccess} />);
@@ -63,10 +66,10 @@ describe('LoginForm (tarea 5.3)', () => {
   });
 
   it('muestra el estado de envío mientras el login está en curso', async () => {
-    let resolveLogin: ((tokens: AuthTokens) => void) | undefined;
+    let resolveLogin: ((tokens: LoginResult) => void) | undefined;
     loginMock.mockImplementation(
       () =>
-        new Promise<AuthTokens>((resolve) => {
+        new Promise<LoginResult>((resolve) => {
           resolveLogin = resolve;
         }),
     );
@@ -79,7 +82,10 @@ describe('LoginForm (tarea 5.3)', () => {
     expect(pending).toBeDisabled();
 
     act(() => {
-      resolveLogin?.({ accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false });
+      resolveLogin?.({
+        kind: 'session',
+        tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false },
+      });
     });
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled();

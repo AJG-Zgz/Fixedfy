@@ -106,3 +106,53 @@ describe('recursos i18n auth (spec 002 T6.4)', () => {
     );
   });
 });
+
+describe('recursos i18n twoFactorChallenge (spec 004 MOB-01)', () => {
+  const CHALLENGE_KEYS = [
+    'twoFactorChallenge.title',
+    'twoFactorChallenge.description',
+    'twoFactorChallenge.code',
+    'twoFactorChallenge.verify',
+    'twoFactorChallenge.verifying',
+    'twoFactorChallenge.expiresHint',
+    'twoFactorChallenge.cancel',
+    'twoFactorChallenge.backToLogin',
+    'twoFactorChallenge.validation.codeRequired',
+    'twoFactorChallenge.validation.codeFormat',
+    'twoFactorChallenge.errors.invalidCode',
+    'twoFactorChallenge.errors.uniform',
+    'twoFactorChallenge.errors.locked',
+    'twoFactorChallenge.errors.rateLimit',
+    'twoFactorChallenge.errors.retryInSeconds',
+  ];
+
+  it.each(CHALLENGE_KEYS)('la key %p existe y no está vacía en ambos idiomas', (key) => {
+    expect(i18n.getFixedT('es')(key)).toBeTruthy();
+    expect(i18n.getFixedT('en')(key)).toBeTruthy();
+  });
+
+  it('mantiene paridad exacta con el bloque ES (patrón i18n-parity de web)', () => {
+    const flatten = (obj: Record<string, unknown>, prefix = ''): string[] =>
+      Object.entries(obj).flatMap(([k, v]) =>
+        typeof v === 'object' && v !== null
+          ? flatten(v as Record<string, unknown>, `${prefix}${k}.`)
+          : [`${prefix}${k}`],
+      );
+    const challengeBlock = (source: Record<string, unknown>): Record<string, unknown> =>
+      (source['twoFactorChallenge'] as Record<string, unknown> | undefined) ?? {};
+    const esKeys = flatten(challengeBlock(es as Record<string, unknown>));
+    const enKeys = flatten(challengeBlock(en as Record<string, unknown>));
+    expect(esKeys.sort()).toEqual(enKeys.sort());
+    expect(esKeys.length).toBe(CHALLENGE_KEYS.length);
+    expect(CHALLENGE_KEYS.every((key) => key.startsWith('twoFactorChallenge.'))).toBe(true);
+  });
+
+  it('el mensaje uniforme 401 coincide en contenido con el contrato (sin oráculo de causa)', () => {
+    expect(i18n.getFixedT('es')('twoFactorChallenge.errors.uniform')).toBe(
+      'El enlace de verificación o el código ya no son válidos. Vuelve a iniciar sesión.',
+    );
+    expect(i18n.getFixedT('en')('twoFactorChallenge.errors.uniform')).toBe(
+      'The verification link or code is no longer valid. Please sign in again.',
+    );
+  });
+});

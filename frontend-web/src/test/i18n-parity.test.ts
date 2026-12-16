@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AUTH_ERROR_CODES } from '../features/auth/api/auth-errors';
 import { CHANGE_PASSWORD_ERROR_CODES } from '../features/auth/api/change-password-errors';
+import { TWO_FACTOR_ERROR_CODES } from '../features/auth/two-factor/api/two-factor-errors';
+import {
+  PRIVACY_DELETE_ERROR_CODES,
+  PRIVACY_EXPORT_ERROR_CODES,
+} from '../features/privacy/api/privacy-errors';
 import { USERS_ERROR_CODES } from '../features/users/api/users-errors';
 import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
@@ -33,8 +38,9 @@ const AUTH_KEYS = [
   ...AUTH_ERROR_CODES.map((code) => `auth.errors.${code}`),
 ];
 
-// spec 003 (T7): navegación del shell autenticado.
-const NAV_KEYS = ['nav.home', 'nav.label'];
+// spec 003 (T7): navegación del shell autenticado; spec 004 (WEB-01): entrada de
+// seguridad; (WEB-02): entrada de privacidad RGPD.
+const NAV_KEYS = ['nav.home', 'nav.label', 'nav.security', 'nav.privacy'];
 
 // Espejo local de la política del VO `Password` (mensajes zod compartidos por
 // invitación y cambio propio).
@@ -110,6 +116,119 @@ const USERS_KEYS = [
   ...USERS_ERROR_CODES.map((code) => `users.errors.${code}`),
 ];
 
+// spec 004 (WEB-01): 2FA — página de seguridad, challenge de login, códigos de
+// recuperación, regenerar/desactivar, gate y errores por código ProblemDetails.
+const TWO_FACTOR_KEYS = [
+  'twoFactor.retryInSeconds',
+  'twoFactor.modal.close',
+  'twoFactor.settings.title',
+  'twoFactor.settings.subtitle',
+  'twoFactor.settings.stateLabel',
+  'twoFactor.settings.enabled',
+  'twoFactor.settings.disabled',
+  'twoFactor.settings.enabledNote',
+  'twoFactor.settings.disabledNote',
+  'twoFactor.settings.lossWarning',
+  'twoFactor.settings.enableAction',
+  'twoFactor.settings.enabling',
+  'twoFactor.settings.regenerateAction',
+  'twoFactor.settings.disableAction',
+  'twoFactor.settings.activated',
+  'twoFactor.settings.regenerated',
+  'twoFactor.settings.disabledDone',
+  'twoFactor.settings.alreadyEnabled',
+  'twoFactor.settings.setupCancelled',
+  'twoFactor.gate.message',
+  'twoFactor.setup.title',
+  'twoFactor.setup.intro',
+  'twoFactor.setup.qrAlt',
+  'twoFactor.setup.qrFailed',
+  'twoFactor.setup.secretLabel',
+  'twoFactor.setup.copySecret',
+  'twoFactor.setup.secretCopied',
+  'twoFactor.setup.step2Title',
+  'twoFactor.setup.codeLabel',
+  'twoFactor.setup.activate',
+  'twoFactor.setup.activating',
+  'twoFactor.setup.cancel',
+  'twoFactor.challenge.title',
+  'twoFactor.challenge.subtitle',
+  'twoFactor.challenge.codeLabel',
+  'twoFactor.challenge.submit',
+  'twoFactor.challenge.submitting',
+  'twoFactor.challenge.expiresHint',
+  'twoFactor.challenge.expired',
+  'twoFactor.challenge.locked',
+  'twoFactor.challenge.relogin',
+  'twoFactor.recovery.title',
+  'twoFactor.recovery.intro',
+  'twoFactor.recovery.warning',
+  'twoFactor.recovery.listLabel',
+  'twoFactor.recovery.copy',
+  'twoFactor.recovery.copied',
+  'twoFactor.recovery.copyUnavailable',
+  'twoFactor.recovery.savedCheckbox',
+  'twoFactor.recovery.close',
+  'twoFactor.regenerate.title',
+  'twoFactor.regenerate.intro',
+  'twoFactor.regenerate.warning',
+  'twoFactor.regenerate.codeLabel',
+  'twoFactor.regenerate.confirm',
+  'twoFactor.regenerate.working',
+  'twoFactor.regenerate.cancel',
+  'twoFactor.disable.title',
+  'twoFactor.disable.intro',
+  'twoFactor.disable.warning',
+  'twoFactor.disable.continue',
+  'twoFactor.disable.cancel',
+  'twoFactor.disable.passwordLabel',
+  'twoFactor.disable.codeLabel',
+  'twoFactor.disable.confirm',
+  'twoFactor.disable.working',
+  'twoFactor.validation.codeRequired',
+  'twoFactor.validation.totpRequired',
+  'twoFactor.validation.totpFormat',
+  'twoFactor.validation.codeFormat',
+  'twoFactor.validation.passwordRequired',
+  ...TWO_FACTOR_ERROR_CODES.map((code) => `twoFactor.errors.${code}`),
+];
+
+// spec 004 (WEB-02/T8): privacidad RGPD — export descargable, borrado con doble
+// confirmación (password + factor opcional por limitación MVP) y errores por
+// código con texto propio por acción (el mismo código significa cosas distintas).
+const PRIVACY_KEYS = [
+  'privacy.title',
+  'privacy.subtitle',
+  'privacy.retryInSeconds',
+  'privacy.export.title',
+  'privacy.export.intro',
+  'privacy.export.privacyNote',
+  'privacy.export.action',
+  'privacy.export.working',
+  'privacy.export.started',
+  ...PRIVACY_EXPORT_ERROR_CODES.map((code) => `privacy.export.errors.${code}`),
+  'privacy.delete.title',
+  'privacy.delete.intro',
+  'privacy.delete.irreversible',
+  'privacy.delete.action',
+  'privacy.delete.modalTitle',
+  'privacy.delete.step1Intro',
+  'privacy.delete.step1Warning',
+  'privacy.delete.continue',
+  'privacy.delete.cancel',
+  'privacy.delete.passwordLabel',
+  'privacy.delete.codeLabel',
+  'privacy.delete.codeHint',
+  'privacy.delete.confirm',
+  'privacy.delete.working',
+  ...PRIVACY_DELETE_ERROR_CODES.map((code) => `privacy.delete.errors.${code}`),
+  'privacy.validation.passwordRequired',
+  'privacy.validation.codeFormat',
+  'privacy.deleted.title',
+  'privacy.deleted.message',
+  'privacy.deleted.loginAction',
+];
+
 const EXPECTED_KEYS = [
   ...BASE_KEYS,
   ...AUTH_KEYS,
@@ -117,6 +236,8 @@ const EXPECTED_KEYS = [
   ...PASSWORD_POLICY_KEYS,
   ...CHANGE_PASSWORD_KEYS,
   ...USERS_KEYS,
+  ...TWO_FACTOR_KEYS,
+  ...PRIVACY_KEYS,
 ].sort();
 
 type JsonTree = Record<string, unknown>;
@@ -177,6 +298,18 @@ describe('paridad de keys i18n (T7.3, espejo del job CI 9.2)', () => {
     for (const code of USERS_ERROR_CODES) {
       expect(es.users.errors).toHaveProperty(code);
       expect(en.users.errors).toHaveProperty(code);
+    }
+    for (const code of TWO_FACTOR_ERROR_CODES) {
+      expect(es.twoFactor.errors).toHaveProperty(code);
+      expect(en.twoFactor.errors).toHaveProperty(code);
+    }
+    for (const code of PRIVACY_EXPORT_ERROR_CODES) {
+      expect(es.privacy.export.errors).toHaveProperty(code);
+      expect(en.privacy.export.errors).toHaveProperty(code);
+    }
+    for (const code of PRIVACY_DELETE_ERROR_CODES) {
+      expect(es.privacy.delete.errors).toHaveProperty(code);
+      expect(en.privacy.delete.errors).toHaveProperty(code);
     }
   });
 

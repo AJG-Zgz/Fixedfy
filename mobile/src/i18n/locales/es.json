@@ -41,5 +41,26 @@
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
       "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
     }
+  },
+  "twoFactorChallenge": {
+    "title": "Verificación en dos pasos",
+    "description": "Introduce el código de tu aplicación de autenticación o un código de recuperación.",
+    "code": "Código de verificación",
+    "verify": "Verificar",
+    "verifying": "Verificando…",
+    "expiresHint": "Este desafío caduca en unos {{minutes}} minutos.",
+    "cancel": "Cancelar y volver",
+    "backToLogin": "Volver a iniciar sesión",
+    "validation": {
+      "codeRequired": "Introduce un código de verificación.",
+      "codeFormat": "El código debe tener 6 dígitos o tener el formato xxxxx-xxxxx."
+    },
+    "errors": {
+      "invalidCode": "Código de verificación no válido. Vuelve a intentarlo.",
+      "uniform": "El enlace de verificación o el código ya no son válidos. Vuelve a iniciar sesión.",
+      "locked": "Demasiados intentos fallidos. Vuelve a iniciar sesión para recibir un enlace nuevo.",
+      "rateLimit": "Demasiados intentos. Espera antes de volver a intentarlo.",
+      "retryInSeconds": "Podrás reintentar en {{seconds}} s."
+    }
   }
 }

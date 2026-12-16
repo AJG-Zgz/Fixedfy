@@ -80,7 +80,7 @@ Una organización nueva se provisiona; un **Reporter** crea una incidencia con a
 | **011** | `reporting-views` | Reporting | 007 | M |
 | **012** | `reporting-metrics` | Reporting | 010 | M |
 
-- **011 `reporting-views`**: read models CQRS: Kanban por estado, lista con filtros (estado, prioridad, categoría, asignado, fechas, texto) y paginación con `X-Total-Count`. Web: tablero Kanban + filtros; móvil: lista filtrada.
+- **011 `reporting-views`**: read models CQRS: Kanban por estado, lista con filtros (estado, prioridad, categoría, asignado, fechas, texto) y paginación con `X-Total-Count`. Web: tablero Kanban + filtros; móvil: lista filtrada. **Consolida el design system iniciado en 004** (D10: tokens + componentes propios en CSS; sin dependencias de UI).
 - **012 `reporting-metrics`**: MTTR, MTBF por categoría, SLA compliance %, backlog por agente. API: `GET /api/v1/reports/...`. Web: panel de métricas con rango de fechas.
 
 ### Fase 5 — Móvil offline, Billing opcional y endurecimiento

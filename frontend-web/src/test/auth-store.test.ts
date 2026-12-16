@@ -6,6 +6,7 @@ import { useAuthStore } from '../features/auth/auth-store';
 vi.mock('../features/auth/api/auth-api', () => ({
   authApi: {
     login: vi.fn(),
+    verifyTwoFactor: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
     changeOwnPassword: vi.fn(),
@@ -31,6 +32,9 @@ describe('auth-store (tarea 5.2)', () => {
       status: 'anonymous',
       sessionId: null,
       passwordChangeRequired: false,
+      twoFactorRequired: false,
+      twoFactorEnabled: false,
+      twoFactorChallenge: null,
     });
     localStorage.clear();
     sessionStorage.clear();
@@ -38,9 +42,8 @@ describe('auth-store (tarea 5.2)', () => {
 
   it('login guarda el access token en memoria y marca authenticated', async () => {
     loginMock.mockResolvedValue({
-      accessToken: 'jwt-en-memoria',
-      expiresIn: 900,
-      passwordChangeRequired: false,
+      kind: 'session',
+      tokens: { accessToken: 'jwt-en-memoria', expiresIn: 900, passwordChangeRequired: false },
     });
 
     await useAuthStore.getState().login('admin@fixedfy.test', 'Admin123!');
@@ -123,9 +126,8 @@ describe('auth-store (tarea 5.2)', () => {
 
   it('login con password-change-required fija el flag del gate', async () => {
     loginMock.mockResolvedValue({
-      accessToken: 'jwt',
-      expiresIn: 900,
-      passwordChangeRequired: true,
+      kind: 'session',
+      tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: true },
     });
 
     await useAuthStore.getState().login('invited@acme.test', 'Temporal9$');
@@ -182,9 +184,8 @@ describe('auth-store (tarea 5.2)', () => {
 describe('auth-store — identidad de sesión (WB-01/BK-04)', () => {
   it('login arranca una sesión nueva con sessionId no nulo', async () => {
     loginMock.mockResolvedValue({
-      accessToken: 'jwt',
-      expiresIn: 900,
-      passwordChangeRequired: false,
+      kind: 'session',
+      tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false },
     });
 
     await useAuthStore.getState().login('ana@acme.test', 'S3gura!2026');
@@ -194,9 +195,8 @@ describe('auth-store — identidad de sesión (WB-01/BK-04)', () => {
 
   it('logout anula el sessionId y un login posterior genera uno distinto', async () => {
     loginMock.mockResolvedValue({
-      accessToken: 'jwt',
-      expiresIn: 900,
-      passwordChangeRequired: false,
+      kind: 'session',
+      tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false },
     });
     logoutMock.mockResolvedValue(undefined);
 
@@ -228,9 +228,8 @@ describe('auth-store — identidad de sesión (WB-01/BK-04)', () => {
 
   it('el refresh silencioso intra-sesión conserva el sessionId (no invalida la caché)', async () => {
     loginMock.mockResolvedValue({
-      accessToken: 'jwt',
-      expiresIn: 900,
-      passwordChangeRequired: false,
+      kind: 'session',
+      tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: false },
     });
     await useAuthStore.getState().login('ana@acme.test', 'S3gura!2026');
     const before = useAuthStore.getState().sessionId;
@@ -254,5 +253,161 @@ describe('auth-store — identidad de sesión (WB-01/BK-04)', () => {
     useAuthStore.setState({ accessToken: 'jwt', status: 'authenticated', sessionId: 'prev' });
     useAuthStore.getState().expireSession();
     expect(useAuthStore.getState().sessionId).toBeNull();
+  });
+});
+
+// --- spec 004 (WEB-01): desafío de login 2FA y flags de gate/estado en memoria ---
+describe('auth-store — 2FA (spec 004 US-2/US-3)', () => {
+  const verifyMock = vi.mocked(authApi.verifyTwoFactor);
+
+  beforeEach(() => {
+    loginMock.mockReset();
+    verifyMock.mockReset();
+    useAuthStore.setState({
+      accessToken: null,
+      status: 'anonymous',
+      sessionId: null,
+      passwordChangeRequired: false,
+      twoFactorRequired: false,
+      twoFactorEnabled: false,
+      twoFactorChallenge: null,
+    });
+  });
+
+  it('login con desafío deja la sesión anónima y guarda el token SOLO en memoria', async () => {
+    loginMock.mockResolvedValue({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-1', expiresIn: 300 },
+    });
+
+    await useAuthStore.getState().login('admin@fixedfy.test', 'Admin123!');
+
+    const state = useAuthStore.getState();
+    expect(state.status).toBe('anonymous');
+    expect(state.accessToken).toBeNull();
+    expect(state.twoFactorChallenge?.twoFactorToken).toBe('chal-1');
+    expect(state.twoFactorEnabled).toBe(true);
+    // Nunca Web Storage (mismo criterio ASVS que el access token).
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('un login nuevo reemplaza el desafío anterior (máx. 1 activo)', async () => {
+    loginMock.mockResolvedValue({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-viejo', expiresIn: 300 },
+    });
+    await useAuthStore.getState().login('a@b.test', 'x');
+    loginMock.mockResolvedValue({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-nuevo', expiresIn: 300 },
+    });
+    await useAuthStore.getState().login('a@b.test', 'x');
+
+    expect(useAuthStore.getState().twoFactorChallenge?.twoFactorToken).toBe('chal-nuevo');
+  });
+
+  it('verifyTwoFactorLogin abre la sesión, consume el desafío y marca 2FA activada', async () => {
+    loginMock.mockResolvedValue({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-1', expiresIn: 300 },
+    });
+    await useAuthStore.getState().login('admin@fixedfy.test', 'Admin123!');
+    verifyMock.mockResolvedValue({
+      accessToken: 'jwt-2fa',
+      expiresIn: 900,
+      passwordChangeRequired: false,
+    });
+
+    await useAuthStore.getState().verifyTwoFactorLogin('123456');
+
+    expect(verifyMock).toHaveBeenCalledWith('chal-1', '123456');
+    const state = useAuthStore.getState();
+    expect(state).toMatchObject({
+      accessToken: 'jwt-2fa',
+      status: 'authenticated',
+      twoFactorChallenge: null,
+      twoFactorEnabled: true,
+      twoFactorRequired: false,
+    });
+    expect(state.sessionId).toBeTruthy();
+  });
+
+  it('verify sin desafío lanza 401 uniforme y no llama al backend', async () => {
+    await expect(useAuthStore.getState().verifyTwoFactorLogin('123456')).rejects.toMatchObject({
+      code: 'TwoFactorTokenInvalid',
+      status: 401,
+    });
+    expect(verifyMock).not.toHaveBeenCalled();
+  });
+
+  it('verify fallido conserva el desafío (400 reintentable; el usuario decide salir)', async () => {
+    loginMock.mockResolvedValue({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-1', expiresIn: 300 },
+    });
+    await useAuthStore.getState().login('a@b.test', 'x');
+    verifyMock.mockRejectedValue(new AuthApiError({ code: 'TwoFactorCodeInvalid', status: 400 }));
+
+    await expect(useAuthStore.getState().verifyTwoFactorLogin('000000')).rejects.toMatchObject({
+      code: 'TwoFactorCodeInvalid',
+    });
+    expect(useAuthStore.getState().twoFactorChallenge).not.toBeNull();
+    expect(useAuthStore.getState().status).toBe('anonymous');
+  });
+
+  it('cancelTwoFactorChallenge descarta el desafío', async () => {
+    loginMock.mockResolvedValue({
+      kind: 'two-factor-challenge',
+      challenge: { twoFactorToken: 'chal-1', expiresIn: 300 },
+    });
+    await useAuthStore.getState().login('a@b.test', 'x');
+
+    useAuthStore.getState().cancelTwoFactorChallenge();
+    expect(useAuthStore.getState().twoFactorChallenge).toBeNull();
+  });
+
+  it('markTwoFactorRequired abre el gate y completeTwoFactorSetup lo libera', () => {
+    useAuthStore.setState({ accessToken: 'jwt', status: 'authenticated', twoFactorEnabled: true });
+
+    useAuthStore.getState().markTwoFactorRequired();
+    expect(useAuthStore.getState()).toMatchObject({
+      twoFactorRequired: true,
+      twoFactorEnabled: false,
+    });
+
+    useAuthStore.getState().completeTwoFactorSetup();
+    expect(useAuthStore.getState()).toMatchObject({
+      twoFactorRequired: false,
+      twoFactorEnabled: true,
+    });
+  });
+
+  it('logout y expiración reinician desafío y flags 2FA (sin sesión no hay gate)', async () => {
+    logoutMock.mockReset();
+    logoutMock.mockResolvedValue(undefined);
+    useAuthStore.setState({
+      accessToken: 'jwt',
+      status: 'authenticated',
+      twoFactorChallenge: { twoFactorToken: 'chal', expiresIn: 300, expiresAt: Date.now() },
+      twoFactorRequired: true,
+      twoFactorEnabled: true,
+    });
+
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState()).toMatchObject({
+      twoFactorChallenge: null,
+      twoFactorRequired: false,
+      twoFactorEnabled: false,
+    });
+
+    useAuthStore.setState({
+      accessToken: 'jwt',
+      status: 'authenticated',
+      twoFactorRequired: true,
+      twoFactorEnabled: false,
+    });
+    useAuthStore.getState().expireSession();
+    expect(useAuthStore.getState().twoFactorRequired).toBe(false);
   });
 });

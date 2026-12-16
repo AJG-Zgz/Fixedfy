@@ -37,6 +37,11 @@ builder.Services.AddFixedfyDevSeed(builder.Environment.EnvironmentName);
 // en el composition root: Application define contratos; solo Api conoce los ensamblados cableados.
 builder.Services.AddFixedfyMessaging();
 
+// Spec 004 (S-02): adaptador Api del puerto IIpContext (replego de IP/UA para la auditoría de
+// Application, que no toca HttpContext). AddHttpContextAccessor habilita el acceso por petición.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<Fixedfy.Application.Identity.Ports.IIpContext, Fixedfy.Api.Tenancy.HttpContextIpContext>();
+
 // 9.4: CORS por allowlist desde configuración (ASVS V-5.3; AGENTS §3). Sin orígenes = sin política
 // registrada: cero ACA, cross-origin denegado (defecto seguro; el producto no inventa orígenes).
 builder.Services.AddFixedfyCors(builder.Configuration);
@@ -50,6 +55,19 @@ builder.Services.AddFixedfyAuthentication(builder.Environment.EnvironmentName);
 // NEGACIÓN POR DEFECTO estructural (fallback policy del host) y gate del primer cambio de
 // contraseña con exención por metadata. Debe registrarse antes de Build().
 builder.Services.AddFixedfyAuthorization();
+
+// Spec 004 (H-02, recomendación de BE-03): fail-fast de la clave maestra de protección de
+// secretos (Identity:TwoFactor:EncryptionKey) EN EL ARRANQUE del host — sin ella el host no
+// levanta (Production exige env/KeyVault; Development aporta la clave SOLO-DEV de
+// appsettings.Development.json). El validador (TwoFactorKeyOptionsValidator, Infrastructure) es
+// la autoridad del formato: base64 de exactamente 32 bytes.
+builder.Services
+    .AddOptions<Fixedfy.Infrastructure.Identity.Cryptography.TwoFactorKeyOptions>()
+    .ValidateOnStart();
+
+// Spec 004 (US-8/H-10): job de retención de usuarios desactivados, registrado SIEMPRE (el NoOp
+// por configuración lo decide el runner en cada tick, H-14).
+builder.Services.AddFixedfyRetentionJob();
 
 var app = builder.Build();
 
@@ -121,6 +139,9 @@ app.MapAuthEndpoints();
 // Spec 003: tenancy self-service (US-1) y gestión de usuarios por el Admin (US-5/US-6).
 app.MapOrganizationEndpoints();
 app.MapUserEndpoints();
+
+// Spec 004: 2FA del propio usuario (US-1/US-4/US-5) y privacidad RGPD ya mapeada en me/*.
+app.MapTwoFactorEndpoints();
 
 // Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
 // denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita

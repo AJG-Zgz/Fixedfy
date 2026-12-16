@@ -21,16 +21,22 @@ public static class TenancyAuthorizationState
     /// <summary>Clave de <c>HttpContext.Items</c> con el MOTIVO del 403 (código corto de contrato).</summary>
     public const string FailureItemKey = "Fixedfy.Authorization.FailureCode";
 
-    /// <summary>Registra el motivo del 403 respetando la prioridad de contratos:
-    /// <c>PasswordChangeRequired</c> &gt; <c>NoActiveMembership</c> &gt; <c>Forbidden</c>.</summary>
+    /// <summary>
+    /// Registra el motivo del 403 respetando la prioridad de contratos (spec 004, D7/H-03):
+    /// <c>PasswordChangeRequired</c> &gt; <c>TwoFactorRequired</c> &gt; <c>NoActiveMembership</c> &gt;
+    /// <c>Forbidden</c>. Numeración interna (T5): password=4, 2FA=3, membership=2, permiso=1 — el
+    /// ORDEN RELATIVO es el contrato: cambiar contraseña precede al enrolamiento de 2FA (S-01), el
+    /// gate de 2FA domina sobre la ausencia de membership usable y sobre el permiso genérico.
+    /// </summary>
     public static void RecordFailure(HttpContext httpContext, string code)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
 
         var current = httpContext.Items.TryGetValue(FailureItemKey, out var stored) ? stored as string : null;
 
-        // Un mismo endpoint puede fallar varios requirements (p. ej. un Invited contra /users
-        // falla gate Y permiso): el contrato del gate (US-6) domina y no se sobreescribe.
+        // Un mismo endpoint puede fallar varios requirements (p. ej. un Invited sin 2FA contra
+        // /users falla gate de contraseña, gate de 2FA y permiso): el contrato de MAYOR prioridad
+        // domina y no se sobreescribe (US-6 de 003 + precedencia D7 de 004).
         if (Priority(code) > Priority(current))
         {
             httpContext.Items[FailureItemKey] = code;
@@ -39,7 +45,8 @@ public static class TenancyAuthorizationState
 
     private static int Priority(string? code) => code switch
     {
-        FailureCodes.PasswordChangeRequired => 3,
+        FailureCodes.PasswordChangeRequired => 4,
+        FailureCodes.TwoFactorRequired => 3,
         FailureCodes.NoActiveMembership => 2,
         FailureCodes.Forbidden => 1,
         _ => 0,
@@ -51,6 +58,7 @@ public static class FailureCodes
 {
     public const string Forbidden = "Forbidden";
     public const string PasswordChangeRequired = "PasswordChangeRequired";
+    public const string TwoFactorRequired = "TwoFactorRequired";
     public const string NoActiveMembership = "NoActiveMembership";
 }
 
@@ -93,6 +101,7 @@ public sealed class TenancyAuthorizationHandler(
         var pending = context.PendingRequirements.ToArray();
         var needsSnapshot = pending.OfType<ActiveMembershipRequirement>().Any()
             || pending.OfType<PasswordChangeGateRequirement>().Any()
+            || pending.OfType<TwoFactorGateRequirement>().Any()
             || pending.OfType<PermissionRequirement>().Any();
 
         MembershipSnapshot? snapshot = null;
@@ -155,6 +164,25 @@ public sealed class TenancyAuthorizationHandler(
                     else
                     {
                         TenancyAuthorizationState.RecordFailure(httpContext, FailureCodes.PasswordChangeRequired);
+                        context.Fail();
+                    }
+
+                    break;
+
+                case TwoFactorGateRequirement:
+                    // Spec 004 (H-03): el flag del snapshot lo proyecta Application por petición con
+                    // el estado 2FA REAL de BD (TwoFactorGateEvaluator); la exención es metadata
+                    // PROPIA del endpoint (nunca la del password-gate). Un endpoint sin exención ni
+                    // política ni este requisito ya queda denegado por el fallback (C-01/C-02).
+                    var twoFactorExempt = httpContext.GetEndpoint()?.Metadata
+                        .GetMetadata<SkipTwoFactorGateMetadata>() is not null;
+                    if (twoFactorExempt || snapshot is { TwoFactorRequired: false })
+                    {
+                        context.Succeed(requirement);
+                    }
+                    else
+                    {
+                        TenancyAuthorizationState.RecordFailure(httpContext, FailureCodes.TwoFactorRequired);
                         context.Fail();
                     }
 

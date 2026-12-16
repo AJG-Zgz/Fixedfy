@@ -5,7 +5,7 @@ import {
   type SessionData,
 } from '@/session-store';
 
-import { authApi, type LoginCredentials } from './auth-api';
+import { authApi, type LoginCredentials, type LoginResult } from './auth-api';
 import { decodeAccessTokenClaims } from './decode-access-token';
 import { notifySessionExpired } from './session-events';
 
@@ -22,9 +22,34 @@ function toSession(accessToken: string): SessionData {
   return { accessToken, tenantId: claims.tenantId, userId: claims.userId };
 }
 
-/** Login email/password; propaga `AuthApiError` para que la UI traduzca el código. */
-export async function signIn(credentials: LoginCredentials): Promise<void> {
-  const tokens = await authApi.login(credentials);
+/**
+ * Login email/password; propaga `AuthApiError` para que la UI traduzca el
+ * código. Con 2FA activado (spec 004 US-2) devuelve el desafío SIN tocar el
+ * session-store: el `two-factor-token` vive solo en memoria del flujo de login
+ * (nunca se persiste).
+ */
+export async function signIn(credentials: LoginCredentials): Promise<LoginResult> {
+  const result = await authApi.login(credentials);
+  if (result.kind === 'two-factor-challenge') {
+    return result;
+  }
+  await sessionStore.set(toSession(result.tokens.accessToken));
+  currentAccessToken = result.tokens.accessToken;
+  return result;
+}
+
+/**
+ * Segundo paso del login con 2FA (spec 004 US-2): canjea el desafío en memoria
+ * por la sesión completa. Idéntico al final de `signIn` (access token + claims
+ * + cookie de refresh que ya gestiona el cliente HTTP). Los fallos
+ * (400/401 uniforme/403 Locked/429) se propagan como `AuthApiError` sin
+ * alterar la sesión: `auth/2fa/verify` está excluido del ciclo 401→refresh.
+ */
+export async function completeTwoFactorSignIn(
+  twoFactorToken: string,
+  code: string,
+): Promise<void> {
+  const tokens = await authApi.verifyTwoFactor(twoFactorToken, code);
   await sessionStore.set(toSession(tokens.accessToken));
   currentAccessToken = tokens.accessToken;
 }

@@ -920,7 +920,8 @@ public sealed class AuthEndpointsDualDatabaseTests
         public static async Task<DualDatabase> CreateAsync(
             string provider,
             string connectionVariable,
-            IReadOnlyDictionary<string, string?>? overrides = null)
+            IReadOnlyDictionary<string, string?>? overrides = null,
+            Action<IServiceCollection>? configureTestServices = null)
         {
             var configuredConnectionString = Environment.GetEnvironmentVariable(connectionVariable);
             if (string.IsNullOrWhiteSpace(configuredConnectionString))
@@ -932,7 +933,9 @@ public sealed class AuthEndpointsDualDatabaseTests
 
             var databaseName = "fixedfy_auth_" + Guid.NewGuid().ToString("N");
             var connectionString = WithDatabaseName(provider, configuredConnectionString, databaseName);
-            var factory = new FixedfyApiFactory(TestSettings(provider, connectionString, overrides));
+            var factory = new FixedfyApiFactory(
+                TestSettings(provider, connectionString, overrides),
+                configureTestServices: configureTestServices);
 
             try
             {

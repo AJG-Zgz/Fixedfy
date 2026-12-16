@@ -28,6 +28,7 @@ import { AppLayout } from '../components/AppLayout';
 vi.mock('../features/auth/api/auth-api', () => ({
   authApi: {
     login: vi.fn(),
+    verifyTwoFactor: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
     changeOwnPassword: vi.fn(),
@@ -72,6 +73,9 @@ beforeEach(() => {
     status: 'anonymous',
     sessionId: null,
     passwordChangeRequired: false,
+    twoFactorRequired: false,
+    twoFactorEnabled: false,
+    twoFactorChallenge: null,
   });
 });
 
@@ -118,9 +122,8 @@ describe('PasswordChangeGate — bloqueo de navegación (T7/H6)', () => {
     // El login se gestiona vía LoginPage; aquí se simula su efecto en el store y
     // se comprueba que el gate atrapa la navegación a `/`.
     loginMock.mockResolvedValue({
-      accessToken: 'jwt',
-      expiresIn: 900,
-      passwordChangeRequired: true,
+      kind: 'session',
+      tokens: { accessToken: 'jwt', expiresIn: 900, passwordChangeRequired: true },
     });
 
     await useAuthStore.getState().login('invited@acme.test', 'Temporal9$');

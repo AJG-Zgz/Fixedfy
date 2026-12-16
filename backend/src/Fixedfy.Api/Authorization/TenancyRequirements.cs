@@ -56,3 +56,37 @@ public static class SkipPasswordChangeGateExtensions
         where TBuilder : IEndpointConventionBuilder
         => builder.WithMetadata(new SkipPasswordChangeGateMetadata());
 }
+
+/// <summary>
+/// Spec 004 (D1/D7/H-03/H-12): gate de 2FA OBLIGATORIA para <c>TenantAdmin</c> activo sin 2FA.
+/// Deniega con <c>403 TwoFactorRequired</c> cuando el snapshot por petición (H-04, calculado por
+/// Application con el estado 2FA REAL de BD y el flag D8) marca <c>TwoFactorRequired=true</c>,
+/// salvo exención por metadata (<see cref="SkipTwoFactorGateMetadata"/>). El requisito va en
+/// AMBAS políticas (<c>AuthenticatedPolicy</c> y las de permiso) para que también los endpoints
+/// de negocio (p. ej. <c>/users</c>) bloqueen al admin sin 2FA (H-12).
+/// </summary>
+/// <remarks>
+/// La fuente es el snapshot de BD por petición: activar o desactivar 2FA cambia el resultado al
+/// instante, sin caché ni claims envejecidos (H-04; el flag D8 vive en
+/// <c>Identity:TwoFactor:EnforceForTenantAdmin</c> y solo alimenta este cálculo).
+/// </remarks>
+public sealed record TwoFactorGateRequirement : IAuthorizationRequirement;
+
+/// <summary>
+/// Metadata de EXENCIÓN del gate de 2FA (H-03, corregida por SEC-01/S-01): el endpoint declara su
+/// postura con <see cref="SkipTwoFactorGate"/>, jamás por ruta. Matriz de exenciones (spec 004
+/// US-3/S-01): <c>/me/2fa/*</c>, <c>/me/export</c> y <c>DELETE /me</c> exentos SOLO de este gate
+/// (el de contraseña los sigue bloqueando con password pendiente); <c>/auth/refresh</c>,
+/// <c>/auth/logout</c> y <c>/me/change-password</c> exentos de AMBOS gates. Este metadata es
+/// INDEPENDIENTE de <see cref="SkipPasswordChangeGateMetadata"/>: un endpoint puede llevar uno,
+/// ambos o ninguno (la omisión es el defecto, C-02).
+/// </summary>
+public sealed class SkipTwoFactorGateMetadata;
+
+public static class SkipTwoFactorGateExtensions
+{
+    /// <summary>Marca el endpoint como EXENTO del gate de 2FA obligatoria (H-03/S-01).</summary>
+    public static TBuilder SkipTwoFactorGate<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+        => builder.WithMetadata(new SkipTwoFactorGateMetadata());
+}

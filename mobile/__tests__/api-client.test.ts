@@ -243,6 +243,29 @@ describe('createApiClient — sesión y refresh (spec 002 T6.1)', () => {
     expect(impl).toHaveBeenCalledTimes(2);
   });
 
+  // Spec 004 / MOB-01 (entrega crítica de WEB-01): el 401 UNIFORME de
+  // auth/2fa/verify es pre-sesión y debe llegar intacto al challenge: ni
+  // refresh, ni expiración de sesión, ni reintentos.
+  it('auth/2fa/verify queda fuera del ciclo: su 401 uniforme no refresca ni expira la sesión', async () => {
+    const bridge = createBridge();
+    const impl = sequenceFetch(() => ({ status: 401, body: { code: 'TwoFactorTokenInvalid' } }));
+    const client = createApiClient({
+      baseUrl: 'https://api.test',
+      fetch: impl as unknown as typeof fetch,
+      getSession: () => bridge,
+    });
+
+    const { error, response } = await client.POST('/api/v1/auth/2fa/verify', {
+      body: { 'two-factor-token': 'reto-opaco', code: '123456' },
+    });
+
+    expect(response.status).toBe(401);
+    expect(error?.code).toBe('TwoFactorTokenInvalid');
+    expect(bridge.refresh).not.toHaveBeenCalled();
+    expect(bridge.onSessionExpired).not.toHaveBeenCalled();
+    expect(impl).toHaveBeenCalledTimes(1);
+  });
+
   it('sin sesión registrada un 401 no intenta refrescar', async () => {
     const impl = sequenceFetch(() => ({ status: 401, body: { code: 'Unauthorized' } }));
     const client = createApiClient({

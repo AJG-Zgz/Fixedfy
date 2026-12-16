@@ -6,24 +6,35 @@ import { AppLayout } from '../components/AppLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { PasswordChangeGate } from '../features/auth/PasswordChangeGate';
+import { TwoFactorGate } from '../features/auth/TwoFactorGate';
 import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
+import { SecuritySettingsPage } from '../features/auth/two-factor/pages/SecuritySettingsPage';
+import { TwoFactorChallengePage } from '../features/auth/two-factor/pages/TwoFactorChallengePage';
+import { AccountDeletedPage } from '../features/privacy/pages/AccountDeletedPage';
+import { PrivacySettingsPage } from '../features/privacy/pages/PrivacySettingsPage';
 import { UsersPage } from '../features/users/pages/UsersPage';
 import { createQueryClient } from '../lib/query-client';
 import { HomePage } from '../pages/HomePage';
 
 /**
- * Composición del shell (T7.1 + spec 003 T7): providers (React Query), error
- * boundary y rutas. El router (BrowserRouter) lo aporta main.tsx; los tests usan
- * MemoryRouter alrededor de este componente.
+ * Composición del shell (T7.1 + spec 003 T7 + spec 004 WEB-01): providers (React
+ * Query), error boundary y rutas. El router (BrowserRouter) lo aporta main.tsx;
+ * los tests usan MemoryRouter alrededor de este componente.
  *
- * - `/login` y `/change-password` viven FUERA del gate: son las pantallas del
- *   propio flujo de sesión (el backend exime `me/change-password` y
- *   `auth/refresh|logout` del `403 PasswordChangeRequired`).
+ * - `/login`, `/login/2fa` y `/change-password` viven FUERA de los gates: son las
+ *   pantallas del propio flujo de sesión (el backend exime `auth/*` +
+ *   `me/change-password` de ambos gates, matriz S-01; el desafío 2FA además es
+ *   pre-sesión: no hay cookie que refrescar).
  * - `PasswordChangeGate` envuelve el shell autenticado: con el flag activo,
- *   CUALQUIER ruta hija redirige a `/change-password` (navegación bloqueada
- *   hasta completar el cambio, H6/US-6). La autoridad sigue siendo el backend;
- *   el guard es UX.
+ *   CUALQUIER ruta hija redirige a `/change-password` (H6/US-6). Anidado dentro,
+ *   `TwoFactorGate` hace lo propio hacia `/settings/security` (US-3 de 004): la
+ *   precedencia UI replica la del backend (password > 2FA), y el destino del
+ *   gate 2FA queda exceptuado de su propio guard para no bloquearse a sí mismo.
+ * - WEB-02/T8 añade `/settings/privacy` (export + borrado RGPD) dentro de los
+ *   gates y `/account-deleted` como pantalla pública del ciclo de sesión.
+ * - La autoridad sigue siendo el backend (403 por BD cada petición); los guards
+ *   son UX, nunca control de autorización.
  */
 export function App() {
   const [queryClient] = useState(createQueryClient);
@@ -47,12 +58,21 @@ export function App() {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/login/2fa" element={<TwoFactorChallengePage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />
+            {/* WEB-02/T8: confirmación pública post-borrado RGPD — sin sesión que
+                mostrar tras el 204, vive fuera de los gates como el resto de
+                pantallas del ciclo de sesión. */}
+            <Route path="/account-deleted" element={<AccountDeletedPage />} />
             <Route element={<PasswordChangeGate />}>
-              <Route element={<AppLayout />}>
-                <Route index element={<HomePage />} />
-                <Route path="users" element={<UsersPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+              <Route element={<TwoFactorGate />}>
+                <Route element={<AppLayout />}>
+                  <Route index element={<HomePage />} />
+                  <Route path="users" element={<UsersPage />} />
+                  <Route path="settings/security" element={<SecuritySettingsPage />} />
+                  <Route path="settings/privacy" element={<PrivacySettingsPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
               </Route>
             </Route>
           </Routes>

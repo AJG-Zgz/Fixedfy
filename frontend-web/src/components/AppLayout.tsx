@@ -31,6 +31,16 @@ export function AppLayout() {
             <NavLink to="/users" className="app-nav__link">
               {t('users.title')}
             </NavLink>
+            {/* Seguridad (spec 004 WEB-01): self-service, visible a toda sesión; la
+                autoridad del gate 2FA la tiene el backend (403 por BD). */}
+            <NavLink to="/settings/security" className="app-nav__link">
+              {t('nav.security')}
+            </NavLink>
+            {/* Privacidad RGPD (spec 004 WEB-02): export + borrado de cuenta, mismo
+                patrón self-service; la autoridad de los gates es el backend. */}
+            <NavLink to="/settings/privacy" className="app-nav__link">
+              {t('nav.privacy')}
+            </NavLink>
           </nav>
         )}
         <LanguageSwitcher />

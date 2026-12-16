@@ -29,6 +29,12 @@
 //
 // (Este comentario se perderá si el fichero se regenera; la restricción también está
 // documentada en AuditLogConfiguration y FixedfyDbContext.)
+//
+// EDICIÓN MANUAL de la migración `AddTwoFactorAndRetention` (spec 004, DB-01, 2026-12-14):
+// mismas reglas — el snapshot registra entidades RecoveryCode/TwoFactorChallenge, columnas
+// 2FA/IsAnonymized de Users, DeactivatedAt + índice de Memberships, metadatos de red de
+// AuditLogs y los tokens de concurrencia (UsedAt/FailedCount). Se validó con
+// `dotnet ef migrations has-pending-model-changes` (sin deriva de esquema).
 using System;
 using Fixedfy.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -59,6 +65,9 @@ namespace Fixedfy.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         ;
 
+                    b.Property<DateTimeOffset?>("DeactivatedAt")
+                        ;
+
                     b.Property<Guid>("OrganizationId")
                         ;
 
@@ -81,6 +90,9 @@ namespace Fixedfy.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrganizationId");
+
+                    b.HasIndex("Status", "DeactivatedAt")
+                        .HasDatabaseName("IX_Memberships_Status_DeactivatedAt");
 
                     b.HasIndex("UserId")
                         .IsUnique()
@@ -117,6 +129,34 @@ namespace Fixedfy.Infrastructure.Migrations
                         .HasDatabaseName("UX_Organizations_Slug");
 
                     b.ToTable("Organizations", (string)null);
+                });
+
+            modelBuilder.Entity("Fixedfy.Domain.Identity.RecoveryCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        ;
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        ;
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        ;
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .IsConcurrencyToken()
+                        ;
+
+                    b.Property<Guid>("UserId")
+                        ;
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_RecoveryCodes_UserId");
+
+                    b.ToTable("RecoveryCodes", (string)null);
                 });
 
             modelBuilder.Entity("Fixedfy.Domain.Identity.RefreshToken", b =>
@@ -176,6 +216,41 @@ namespace Fixedfy.Infrastructure.Migrations
                     b.ToTable("RefreshTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Fixedfy.Domain.Identity.TwoFactorChallenge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        ;
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        ;
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        ;
+
+                    b.Property<int>("FailedCount")
+                        .IsConcurrencyToken()
+                        ;
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        ;
+
+                    b.Property<Guid>("UserId")
+                        ;
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TwoFactorChallenges_TokenHash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_TwoFactorChallenges_UserId");
+
+                    b.ToTable("TwoFactorChallenges", (string)null);
+                });
+
             modelBuilder.Entity("Fixedfy.Domain.Identity.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -195,6 +270,9 @@ namespace Fixedfy.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         ;
 
+                    b.Property<bool>("IsAnonymized")
+                        ;
+
                     b.Property<DateTimeOffset?>("LastLoginAt")
                         ;
 
@@ -204,6 +282,17 @@ namespace Fixedfy.Infrastructure.Migrations
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(512)
+                        ;
+
+                    b.Property<DateTimeOffset?>("TwoFactorConfirmedAt")
+                        ;
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        ;
+
+                    b.Property<string>("TwoFactorSecret")
+                        .HasMaxLength(512)
+                        .HasColumnName("TwoFactorSecretCipher")
                         ;
 
                     b.HasKey("Id");
@@ -242,10 +331,18 @@ namespace Fixedfy.Infrastructure.Migrations
                         .HasMaxLength(64)
                         ;
 
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        ;
+
                     b.Property<DateTimeOffset>("OccurredAt")
                         ;
 
                     b.Property<Guid?>("TenantId")
+                        ;
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
                         ;
 
                     b.HasKey("Id");
@@ -271,6 +368,15 @@ namespace Fixedfy.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fixedfy.Domain.Identity.RecoveryCode", b =>
+                {
+                    b.HasOne("Fixedfy.Domain.Identity.User", null)
+                        .WithMany("RecoveryCodes")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fixedfy.Domain.Identity.RefreshToken", b =>
                 {
                     b.HasOne("Fixedfy.Domain.Identity.User", null)
@@ -280,9 +386,25 @@ namespace Fixedfy.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fixedfy.Domain.Identity.TwoFactorChallenge", b =>
+                {
+                    b.HasOne("Fixedfy.Domain.Identity.User", null)
+                        .WithMany("TwoFactorChallenges")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fixedfy.Domain.Identity.Organization", b =>
                 {
                     b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("Fixedfy.Domain.Identity.User", b =>
+                {
+                    b.Navigation("RecoveryCodes");
+
+                    b.Navigation("TwoFactorChallenges");
                 });
 #pragma warning restore 612, 618
         }

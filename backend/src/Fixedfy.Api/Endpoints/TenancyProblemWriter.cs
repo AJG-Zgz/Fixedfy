@@ -169,6 +169,46 @@ public static class TenancyProblemWriter
             return (StatusCodes.Status403Forbidden, "NoActiveMembership");
         }
 
+        // ------------------------------------------------------------------ Spec 004 (T5/H-12): 2FA
+        //
+        // Los 409 de conflicto de estado 2FA y el 422 del dominio van por aquí (TenancyProblemWriter
+        // soporta más códigos y Retry-After); los 401 del challenge son UNIFORMES: usado/expirado/
+        // ajeno/2FA desactivada ⇒ el mismo TwoFactorTokenInvalid (S-11, sin oráculo). El 403 del
+        // gate (TwoFactorRequired) lo escribe TenancyAuthorizationResultHandler con el mismo recurso.
+
+        if (error == AuthErrors.TwoFactorAlreadyEnabled || error == AuthErrors.TwoFactorNotPending)
+        {
+            return (StatusCodes.Status409Conflict, Short(error));
+        }
+
+        if (error == AuthErrors.TwoFactorNotEnabled || error == AuthErrors.TwoFactorMandatory)
+        {
+            return (StatusCodes.Status409Conflict, Short(error));
+        }
+
+        // El código TOTP/recuperación incorrecto es 400 en TODOS los comandos (activate,
+        // regenerate, disable, delete y verify); el challenge inválido es 401 (credencial, no forma).
+        if (error == AuthErrors.TwoFactorCodeInvalid)
+        {
+            return (StatusCodes.Status400BadRequest, "TwoFactorCodeInvalid");
+        }
+
+        if (error == AuthErrors.TwoFactorTokenInvalid)
+        {
+            return (StatusCodes.Status401Unauthorized, "TwoFactorTokenInvalid");
+        }
+
+        if (error == AuthErrors.TwoFactorLocked)
+        {
+            return (StatusCodes.Status403Forbidden, "TwoFactorLocked");
+        }
+
+        // El gate es 403; si algún comando lo devolviera (defensivo) la semántica es la misma.
+        if (error == AuthErrors.TwoFactorRequired)
+        {
+            return (StatusCodes.Status403Forbidden, "TwoFactorRequired");
+        }
+
         if (error == AuthErrors.RateLimitExceeded)
         {
             return (StatusCodes.Status429TooManyRequests, "RateLimitExceeded");
@@ -182,6 +222,12 @@ public static class TenancyProblemWriter
         // Defecto genérico: sin filtrar la clave interna (ni existencia ni causa).
         return (StatusCodes.Status400BadRequest, "BadRequest");
     }
+
+    /// <summary>Código corto del contrato (<c>Auth.X</c> → <c>X</c>).</summary>
+    private static string Short(Error error)
+        => error.Code.StartsWith("Auth.", StringComparison.Ordinal)
+            ? error.Code["Auth.".Length..]
+            : error.Code;
 
     private static string? LocalizedDetail(string code, HttpContext httpContext)
         => AuthTexts.TryGetDetail(code, AuthTexts.UICultureOf(httpContext), out var detail)

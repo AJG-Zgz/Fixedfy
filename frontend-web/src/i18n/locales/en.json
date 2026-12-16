@@ -4,7 +4,9 @@
   },
   "nav": {
     "label": "Main navigation",
-    "home": "Home"
+    "home": "Home",
+    "security": "Security",
+    "privacy": "Privacy"
   },
   "common": {
     "error": {
@@ -76,6 +78,165 @@
       "RateLimitExceeded": "Too many attempts. Wait before retrying the password change.",
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The password could not be changed. Please try again."
+    }
+  },
+  "twoFactor": {
+    "retryInSeconds": "You can try again in {{seconds}} s.",
+    "modal": {
+      "close": "Close dialog"
+    },
+    "settings": {
+      "title": "Account security",
+      "subtitle": "Turn on two-step verification and manage your recovery codes.",
+      "stateLabel": "Two-step verification",
+      "enabled": "Enabled",
+      "disabled": "Not enabled",
+      "enabledNote": "Your account requires a second factor at sign-in and for sensitive operations.",
+      "disabledNote": "Your account only uses a password. Enable a second factor to protect it better.",
+      "lossWarning": "Save your recovery codes: without the device and without the codes you will be locked out and must contact support.",
+      "enableAction": "Turn on 2FA",
+      "enabling": "Preparing 2FA…",
+      "regenerateAction": "Regenerate codes",
+      "disableAction": "Turn off 2FA",
+      "activated": "Two-step verification enabled successfully.",
+      "regenerated": "New recovery codes generated; the previous ones no longer work.",
+      "disabledDone": "Two-step verification turned off.",
+      "alreadyEnabled": "Two-step verification is already enabled on your account.",
+      "setupCancelled": "The pending setup has been cancelled."
+    },
+    "gate": {
+      "message": "You must enable two-step verification to use your administrator account. Continue on the security screen."
+    },
+    "setup": {
+      "title": "Set up your authenticator app",
+      "intro": "Scan this QR code with your app or enter the key manually. It is shown only once.",
+      "qrAlt": "QR code with the authenticator app configuration",
+      "qrFailed": "The QR code could not be rendered. Enter the key manually in your app.",
+      "secretLabel": "Secret key",
+      "copySecret": "Copy key",
+      "secretCopied": "Key copied to the clipboard.",
+      "step2Title": "Confirm with a code",
+      "codeLabel": "6-digit code",
+      "activate": "Confirm and activate",
+      "activating": "Turning on…",
+      "cancel": "Cancel setup"
+    },
+    "challenge": {
+      "title": "Two-step verification",
+      "subtitle": "Enter the code from your app or a recovery code.",
+      "codeLabel": "Verification code",
+      "submit": "Verify",
+      "submitting": "Verifying…",
+      "expiresHint": "This verification link expires in about {{minutes}} minutes.",
+      "expired": "The verification link or the code is no longer valid. Please sign in again.",
+      "locked": "Too many failed attempts. Sign in again to get a new link.",
+      "relogin": "Back to sign in"
+    },
+    "recovery": {
+      "title": "Recovery codes",
+      "intro": "Store these codes in a safe place. Each code can be used only once.",
+      "warning": "These codes are shown ONE time only and cannot be retrieved later. Save them before continuing.",
+      "listLabel": "Recovery codes list",
+      "copy": "Copy codes",
+      "copied": "Codes copied to the clipboard.",
+      "copyUnavailable": "Your browser does not allow copying. Write the codes down manually.",
+      "savedCheckbox": "I have stored my recovery codes in a safe place",
+      "close": "Got it, close"
+    },
+    "regenerate": {
+      "title": "Regenerate recovery codes",
+      "intro": "A new set of codes will be created and the current ones will stop working.",
+      "warning": "The current codes will be invalidated. You need a valid code to confirm.",
+      "codeLabel": "Current code (6 digits or recovery)",
+      "confirm": "Generate new codes",
+      "working": "Regenerating…",
+      "cancel": "Cancel"
+    },
+    "disable": {
+      "title": "Turn off two-step verification",
+      "intro": "You are about to remove the second factor from your account.",
+      "warning": "Turning off 2FA lowers your account security. Enter your password and a valid code.",
+      "continue": "Continue",
+      "cancel": "Cancel",
+      "passwordLabel": "Current password",
+      "codeLabel": "Verification code",
+      "confirm": "Confirm disable",
+      "working": "Turning off…"
+    },
+    "validation": {
+      "codeRequired": "Enter a verification code.",
+      "totpRequired": "Enter the code from your app.",
+      "totpFormat": "The code must have 6 digits.",
+      "codeFormat": "Enter a 6-digit code or a recovery code (format XXXXX-XXXXX).",
+      "passwordRequired": "Enter your password."
+    },
+    "errors": {
+      "TwoFactorCodeInvalid": "The code is invalid or has already been used.",
+      "TwoFactorTokenInvalid": "The link or code is no longer valid. Please sign in again.",
+      "TwoFactorLocked": "Too many failed attempts. Please sign in again.",
+      "TwoFactorAlreadyEnabled": "Two-step verification is already enabled on your account.",
+      "TwoFactorNotPending": "There is no pending setup. Start the activation again.",
+      "TwoFactorNotEnabled": "Two-step verification is not enabled on your account yet.",
+      "TwoFactorMandatory": "Administrators cannot turn off two-step verification.",
+      "InvalidCredentials": "The password is incorrect.",
+      "NoActiveMembership": "You have no active organization. Contact your administrator.",
+      "ValidationFailed": "Check the form fields and try again.",
+      "RateLimitExceeded": "Too many attempts. Wait before retrying.",
+      "NetworkError": "Could not reach the server. Check your connection.",
+      "Unknown": "The operation could not be completed. Please try again."
+    }
+  },
+  "privacy": {
+    "title": "Account privacy",
+    "subtitle": "Export your personal data or delete your account under the GDPR.",
+    "retryInSeconds": "You can retry the deletion in {{seconds}} s.",
+    "export": {
+      "title": "Export my data",
+      "intro": "Download a JSON file with your profile, your two-step verification settings, your memberships, your active sessions and the audit entries of your account.",
+      "privacyNote": "The file is saved only on your device; Fixedfy keeps no additional copy of the export.",
+      "action": "Download my data",
+      "working": "Preparing the download…",
+      "started": "The download has started. Check your browser's downloads folder.",
+      "errors": {
+        "InvalidCredentials": "Your session is no longer valid. Sign in again to export your data.",
+        "RateLimitExceeded": "You have requested too many exports recently. Wait before trying again.",
+        "NetworkError": "Could not reach the server. Check your connection.",
+        "Unknown": "Your data could not be exported. Please try again."
+      }
+    },
+    "delete": {
+      "title": "Delete my account",
+      "intro": "You will delete your Fixedfy account and its associated personal data. Before doing so you can download a copy under “Export my data”.",
+      "irreversible": "This action is irreversible: once confirmed you will not be able to recover the account or its data.",
+      "action": "Delete my account…",
+      "modalTitle": "Delete my account",
+      "step1Intro": "You are about to permanently delete your account and all of your personal data.",
+      "step1Warning": "Your profile, credentials and 2FA factors, your sessions and your personal data will be erased. This action cannot be undone.",
+      "continue": "Continue",
+      "cancel": "Cancel",
+      "passwordLabel": "Current password",
+      "codeLabel": "Verification code",
+      "codeHint": "Enter it only if two-step verification is enabled on your account (6-digit or recovery code).",
+      "confirm": "Delete my account permanently",
+      "working": "Deleting account…",
+      "errors": {
+        "InvalidCredentials": "The password is incorrect.",
+        "TwoFactorCodeInvalid": "The code is invalid, already used, or missing because your account has 2FA enabled. Enter a current code or a recovery code.",
+        "ValidationFailed": "Check the form fields and try again.",
+        "LastActiveAdmin": "You cannot delete your account: you are the last active administrator of the organization. Transfer the administrator role to another user first; role transfer is not available yet in this version.",
+        "RateLimitExceeded": "You have tried to delete your account too many times. Wait before trying again.",
+        "NetworkError": "Could not reach the server. Check your connection.",
+        "Unknown": "Your account could not be deleted. Please try again."
+      }
+    },
+    "validation": {
+      "passwordRequired": "Enter your password to confirm the deletion.",
+      "codeFormat": "Enter a 6-digit or recovery code (format XXXXX-XXXXX), or leave it empty if you do not have 2FA."
+    },
+    "deleted": {
+      "title": "Account deleted",
+      "message": "Your Fixedfy account and your personal data have been deleted successfully. Thank you for trusting us.",
+      "loginAction": "Back to sign in"
     }
   },
   "users": {

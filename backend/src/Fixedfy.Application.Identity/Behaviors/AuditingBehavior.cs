@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fixedfy.Application.Identity.Commands;
 using Fixedfy.Application.Identity.Ports;
+using Fixedfy.Application.Identity.Security;
 using Fixedfy.Application.Identity.Tokens;
 using Fixedfy.Domain.Abstractions;
 using Fixedfy.Domain.Common;
@@ -17,6 +18,18 @@ namespace Fixedfy.Application.Identity.Behaviors;
 /// (límite de la columna <c>AuditLogs.Diff</c>). Tarea S02: en login fallido con usuario
 /// EXISTENTE, el audit lleva actor/tenant; email inexistente ⇒ null. H7 (spec 003): el tenant del
 /// audit sale de la MEMBERSHIP resuelta, nunca de <c>User.TenantId</c> (F-02).
+/// <para>
+/// <b>Spec 004</b>: acciones nuevas de 2FA/privacidad
+/// (<c>TwoFactorSetup</c>, <c>TwoFactorActivated</c>, <c>TwoFactorDisabled</c>,
+/// <c>TwoFactorLoginSuccess</c>, <c>TwoFactorChallengeIssued</c> — login con challenge pendiente,
+/// NUNCA <c>LoginFailed</c> —, <c>TwoFactorFailed</c>, <c>RecoveryCodesRegenerated</c>,
+/// <c>AccountExported</c>, <c>AccountDeleted</c>); el tick de retención NO audita por este
+/// pipeline (H-14: su auditoría por usuario la escribe directamente el handler con IAuditLogger).
+/// Los diff de 2FA jamás incluyen el secreto, la URI otpauth, códigos de recuperación ni el token
+/// de challenge (H14; solo ip/ua/failureReason). S-02: las columnas
+/// <c>AuditLogs.IpAddress/UserAgent</c> se capturan del comando (o del puerto
+/// <see cref="IIpContext"/> como replego; entradas de sistema quedan NULL).
+/// </para>
 /// </summary>
 /// <remarks>
 /// Los comandos de tenancy auditan SUCCESO con las acciones canónicas de US-8
@@ -30,11 +43,18 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
     IAuditLogger auditLogger,
     IUserRepository users,
     IMembershipResolver membershipResolver,
-    IDateTimeProvider clock) : IPipelineBehavior<TRequest, TResponse>
+    IDateTimeProvider clock,
+    IIpContext? ipContext = null) : IPipelineBehavior<TRequest, TResponse>
     where TRequest : notnull
 {
     /// <summary>Límite de la columna <c>AuditLogs.Diff</c> (migración <c>AddIdentitySchema</c>).</summary>
     public const int MaxDiffLength = 2048;
+
+    /// <summary>Límite de la columna <c>AuditLogs.IpAddress</c> (S-02, DB-01).</summary>
+    private const int MaxIpAddressLength = 64;
+
+    /// <summary>Límite de la columna <c>AuditLogs.UserAgent</c> (S-02, DB-01).</summary>
+    private const int MaxUserAgentLength = 512;
 
     public async Task<TResponse> Handle(
         TRequest request,
@@ -49,6 +69,11 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
             return response;
         }
 
+        // S-02: prioridad del valor del comando (patrón 002/003); replego al puerto de la
+        // petición cuando el comando no lo trae; comandos de sistema quedan NULL.
+        var ipAddress = ClipColumnValue(description.IpAddress ?? ipContext?.Snapshot.IpAddress, MaxIpAddressLength);
+        var userAgent = ClipColumnValue(description.UserAgent ?? ipContext?.Snapshot.UserAgent, MaxUserAgentLength);
+
         await auditLogger.LogAsync(
             new AuditLogEntry(
                 description.TenantId,
@@ -57,11 +82,16 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                 description.Entity,
                 description.EntityId,
                 description.Diff,
-                clock.UtcNow),
+                clock.UtcNow,
+                ipAddress,
+                userAgent),
             cancellationToken);
 
         return response;
     }
+
+    private static string? ClipColumnValue(string? value, int maxLength) =>
+        value is null || value.Length <= maxLength ? value : value[..maxLength];
 
     private async Task<AuditDescription> DescribeAsync(
         TRequest request,
@@ -74,10 +104,14 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                 {
                     var result = response as Result<AuthTokens>;
                     var success = result is { IsSuccess: true };
+
+                    // H-05 (spec 004): éxito con challenge pendiente = TwoFactorChallengeIssued,
+                    // NUNCA LoginFailed ni LoginSuccess (el login aún no terminó y no falló).
                     var action = success
-                        ? "LoginSuccess"
+                        ? result!.Value.TwoFactorRequired ? "TwoFactorChallengeIssued" : "LoginSuccess"
                         : result?.Error.Code == AuthErrors.AccountLocked.Code ? "AccountLocked" : "LoginFailed";
 
+                    // El diff JAMÁS incluye el token de challenge (H14): solo ip/ua/motivo.
                     var diff = Truncate(Serialize(new
                     {
                         ip = login.IpAddress,
@@ -112,7 +146,8 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                         entityId = user?.Id.Value.ToString();
                     }
 
-                    return new AuditDescription(action, tenantId, actorId, "User", entityId, diff);
+                    return new AuditDescription(
+                        action, tenantId, actorId, "User", entityId, diff, login.IpAddress, login.UserAgent);
                 }
 
             case RefreshCommand refresh:
@@ -136,7 +171,9 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                         success ? result!.Value.UserId : null,
                         "User",
                         success ? result!.Value.UserId.ToString() : null,
-                        diff);
+                        diff,
+                        refresh.IpAddress,
+                        refresh.UserAgent);
                 }
 
             case LogoutCommand logout:
@@ -146,7 +183,9 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                     logout.UserId,
                     "User",
                     logout.UserId?.ToString(),
-                    Truncate(Serialize(new { ip = logout.IpAddress, allDevices = logout.AllDevices }), MaxDiffLength));
+                    Truncate(Serialize(new { ip = logout.IpAddress, allDevices = logout.AllDevices }), MaxDiffLength),
+                    logout.IpAddress,
+                    UserAgent: null);
 
             case ProvisionOrganizationCommand provision:
                 {
@@ -167,7 +206,9 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                         success ? result!.Value.AdminUserId : null,
                         "Organization",
                         success ? result!.Value.OrganizationId.ToString() : null,
-                        diff);
+                        diff,
+                        provision.IpAddress,
+                        provision.UserAgent);
                 }
 
             case InviteUserCommand invite:
@@ -188,7 +229,9 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                         invite.ActorId,
                         "Membership",
                         success ? result!.Value.UserId.ToString() : null,
-                        diff);
+                        diff,
+                        invite.IpAddress,
+                        UserAgent: null);
                 }
 
             case ManageUserCommand manage:
@@ -234,7 +277,9 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                         manage.ActorId,
                         "Membership",
                         success ? value!.UserId.ToString() : manage.TargetUserId.ToString(),
-                        diff);
+                        diff,
+                        manage.IpAddress,
+                        UserAgent: null);
                 }
 
             case ChangeOwnPasswordCommand changePassword:
@@ -271,12 +316,227 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
                         entityId = actorId?.ToString();
                     }
 
-                    return new AuditDescription(action, tenantId, actorId, "Membership", entityId, diff);
+                    return new AuditDescription(action, tenantId, actorId, "Membership", entityId, diff,
+                        changePassword.IpAddress, UserAgent: null);
                 }
+
+            // ------------------------------------------------------------------ Spec 004: 2FA/privacidad
+
+            case BeginTwoFactorSetupCommand setup:
+                {
+                    var result = response as Result<TwoFactorSetupStarted>;
+                    var success = result is { IsSuccess: true };
+
+                    // El diff JAMÁS incluye el secreto ni la URI otpauth (H14): solo metadatos.
+                    var diff = Truncate(Serialize(new
+                    {
+                        ip = setup.IpAddress,
+                        userAgent = setup.UserAgent,
+                        failureReason = success ? null : result?.Error.Code,
+                    }), MaxDiffLength);
+
+                    var (tenantId, actorId) = await ResolveSelfServiceContextAsync(
+                        setup.ActorId, result?.Error, cancellationToken);
+
+                    return new AuditDescription(
+                        success ? "TwoFactorSetup" : "TwoFactorSetupFailed",
+                        tenantId, actorId, "User", setup.ActorId.ToString(), diff,
+                        setup.IpAddress, setup.UserAgent);
+                }
+
+            case ActivateTwoFactorCommand activate:
+                {
+                    var result = response as Result<RecoveryCodesIssued>;
+                    var success = result is { IsSuccess: true };
+
+                    // Jamás códigos de recuperación en el diff (H14).
+                    var diff = Truncate(Serialize(new
+                    {
+                        ip = activate.IpAddress,
+                        userAgent = activate.UserAgent,
+                        failureReason = success ? null : result?.Error.Code,
+                    }), MaxDiffLength);
+
+                    var (tenantId, actorId) = await ResolveSelfServiceContextAsync(
+                        activate.ActorId, result?.Error, cancellationToken);
+
+                    return new AuditDescription(
+                        success ? "TwoFactorActivated" : "TwoFactorActivatedFailed",
+                        tenantId, actorId, "User", activate.ActorId.ToString(), diff,
+                        activate.IpAddress, activate.UserAgent);
+                }
+
+            case RegenerateRecoveryCodesCommand regenerate:
+                {
+                    var result = response as Result<RecoveryCodesIssued>;
+                    var success = result is { IsSuccess: true };
+
+                    var diff = Truncate(Serialize(new
+                    {
+                        ip = regenerate.IpAddress,
+                        userAgent = regenerate.UserAgent,
+                        failureReason = success ? null : result?.Error.Code,
+                    }), MaxDiffLength);
+
+                    var (tenantId, actorId) = await ResolveSelfServiceContextAsync(
+                        regenerate.ActorId, result?.Error, cancellationToken);
+
+                    return new AuditDescription(
+                        success ? "RecoveryCodesRegenerated" : "RecoveryCodesRegeneratedFailed",
+                        tenantId, actorId, "User", regenerate.ActorId.ToString(), diff,
+                        regenerate.IpAddress, regenerate.UserAgent);
+                }
+
+            case DisableTwoFactorCommand disable:
+                {
+                    var result = response as Result<TwoFactorDeactivated>;
+                    var success = result is { IsSuccess: true };
+
+                    // TwoFactorMandatory (409, H-11) también audita como fallo (valor forense).
+                    var diff = Truncate(Serialize(new
+                    {
+                        ip = disable.IpAddress,
+                        userAgent = disable.UserAgent,
+                        failureReason = success ? null : result?.Error.Code,
+                    }), MaxDiffLength);
+
+                    var (tenantId, actorId) = await ResolveSelfServiceContextAsync(
+                        disable.ActorId, result?.Error, cancellationToken);
+
+                    return new AuditDescription(
+                        success ? "TwoFactorDisabled" : "TwoFactorDisabledFailed",
+                        tenantId, actorId, "User", disable.ActorId.ToString(), diff,
+                        disable.IpAddress, disable.UserAgent);
+                }
+
+            case VerifyTwoFactorCommand verify:
+                {
+                    var result = response as Result<AuthTokens>;
+                    var success = result is { IsSuccess: true };
+
+                    // Éxito = sesión emitida (TwoFactorLoginSuccess); cualquier fallo = TwoFactorFailed
+                    // (incluye token inválido y TwoFactorLocked).
+                    var action = success ? "TwoFactorLoginSuccess" : "TwoFactorFailed";
+
+                    // El diff JAMÁS incluye el token ni el código (H14): solo ip/ua/motivo.
+                    var diff = Truncate(Serialize(new
+                    {
+                        ip = verify.IpAddress,
+                        userAgent = verify.UserAgent,
+                        failureReason = success ? null : result?.Error.Code,
+                    }), MaxDiffLength);
+
+                    Guid? tenantId;
+                    Guid? actorId;
+                    string? entityId;
+                    if (success)
+                    {
+                        tenantId = result!.Value.TenantId;
+                        actorId = result.Value.UserId;
+                        entityId = result.Value.UserId.ToString();
+                    }
+                    else
+                    {
+                        // El comando no lleva usuario: el challenge lo identifica por hash
+                        // (challenge válido pero código erróneo ⇒ actor conocido; token inválido
+                        // ⇒ null, sin filtrar existencias).
+                        var challengeUser = await users.FindByChallengeTokenHashAsync(
+                            ChallengeTokenHasher.Hash(verify.TwoFactorToken), cancellationToken);
+                        var membership = challengeUser is null
+                            ? null
+                            : await membershipResolver.ResolveAsync(challengeUser.Id, cancellationToken);
+
+                        tenantId = membership?.OrganizationId;
+                        actorId = challengeUser?.Id.Value;
+                        entityId = challengeUser?.Id.Value.ToString();
+                    }
+
+                    return new AuditDescription(
+                        action, tenantId, actorId, "User", entityId, diff,
+                        verify.IpAddress, verify.UserAgent);
+                }
+
+            case ExportMyDataCommand export:
+                {
+                    var result = response as Result<PersonalDataExport>;
+                    var success = result is { IsSuccess: true };
+
+                    // El contenido del export JAMÁS va al diff (H14): solo metadatos.
+                    var diff = Truncate(Serialize(new
+                    {
+                        ip = export.IpAddress,
+                        userAgent = export.UserAgent,
+                        failureReason = success ? null : result?.Error.Code,
+                    }), MaxDiffLength);
+
+                    var (tenantId, actorId) = await ResolveSelfServiceContextAsync(
+                        export.ActorId, result?.Error, cancellationToken);
+
+                    return new AuditDescription(
+                        success ? "AccountExported" : "AccountExportFailed",
+                        tenantId, actorId, "User", export.ActorId.ToString(), diff,
+                        export.IpAddress, export.UserAgent);
+                }
+
+            case DeleteMyAccountCommand delete:
+                {
+                    var result = response as Result<DeletedAccount>;
+                    var success = result is { IsSuccess: true };
+
+                    var diff = Truncate(Serialize(new
+                    {
+                        ip = delete.IpAddress,
+                        userAgent = delete.UserAgent,
+                        failureReason = success ? null : result?.Error.Code,
+                    }), MaxDiffLength);
+
+                    var (tenantId, actorId) = await ResolveSelfServiceContextAsync(
+                        delete.ActorId, result?.Error, cancellationToken);
+
+                    return new AuditDescription(
+                        success ? "AccountDeleted" : "AccountDeleteFailed",
+                        tenantId, actorId, "User", delete.ActorId.ToString(), diff,
+                        delete.IpAddress, delete.UserAgent);
+                }
+
+            // H-14: el tick de retención NO audita por este pipeline (NoOp sin candidatos no
+            // audita; por cada usuario anonimizado el handler escribe directamente
+            // RetentionAnonymized con actor sistema).
+            case RetentionAnonymizationTickCommand:
+                return default;
 
             default:
                 return default;
         }
+    }
+
+    /// <summary>
+    /// Contexto actor/tenant de los comandos self-service de 004: el actor viene del comando
+    /// (token); el tenant sale SIEMPRE de la membership resuelta en BD (H7/F-02). En fallo con
+    /// <c>InvalidCredentials</c> sin membership (actor inexistente) el actor queda null: no se
+    /// filtran existencias (patrón S02 del login de 002).
+    /// </summary>
+    private async Task<(Guid? TenantId, Guid? ActorId)> ResolveSelfServiceContextAsync(
+        Guid actorId,
+        Error? failureError,
+        CancellationToken cancellationToken)
+    {
+        if (actorId == Guid.Empty)
+        {
+            return (null, null);
+        }
+
+        var membership = await membershipResolver.ResolveAsync(
+            Domain.Identity.ValueObjects.UserId.From(actorId), cancellationToken);
+
+        // Contratos self-service: un actor inexistente responde 401 InvalidCredentials — mismo
+        // tratamiento que el login de 002 (actor/tenant null, sin revelar existencias).
+        if (membership is null && failureError?.Code == AuthErrors.InvalidCredentials.Code)
+        {
+            return (null, null);
+        }
+
+        return (membership?.OrganizationId, actorId);
     }
 
     /// <summary>
@@ -377,11 +637,14 @@ public sealed class AuditingBehavior<TRequest, TResponse>(
 
     private static string Serialize(object value) => JsonSerializer.Serialize(value);
 
+    /// <summary>Contexto de audit resuelto (con IP/UA para las columnas nuevas de S-02).</summary>
     private readonly record struct AuditDescription(
         string? Action,
         Guid? TenantId,
         Guid? ActorId,
         string Entity,
         string? EntityId,
-        string? Diff);
+        string? Diff,
+        string? IpAddress = null,
+        string? UserAgent = null);
 }

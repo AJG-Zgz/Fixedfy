@@ -8,6 +8,7 @@ using Fixedfy.Application.Identity.Commands;
 using Fixedfy.Application.Identity.Options;
 using Fixedfy.Application.Identity.Queries;
 using Fixedfy.Application.Messaging;
+using Fixedfy.Domain.Abstractions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -83,7 +84,10 @@ public static class UserEndpoints
         // autenticado sin exención ni política queda bloqueado mientras el flag siga en true).
         me.MapPost("/change-password", ChangeOwnPasswordAsync)
             .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
+            // Matriz de exenciones (spec 004, S-01): exento de AMBOS gates — cambiar la contraseña
+            // precede al enrolamiento de 2FA (evita el deadlock del admin invitado).
             .SkipPasswordChangeGate()
+            .SkipTwoFactorGate()
             .WithName("ChangeOwnPassword")
             .Accepts<ChangeOwnPasswordRequest>("application/json")
             .Produces(StatusCodes.Status204NoContent)
@@ -91,6 +95,34 @@ public static class UserEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // US-6 (spec 004): export RGPD del propio titular. Exento SOLO del gate de 2FA (S-01):
+        // con password pendiente el gate de contraseña responde 403 PasswordChangeRequired.
+        me.MapGet("/export", ExportMyDataAsync)
+            .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
+            .SkipTwoFactorGate()
+            .WithName("ExportMyData")
+            .Produces<PersonalDataExport>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // US-7 (spec 004): supresión de la cuenta del propio actor (RGPD). Exento SOLO del gate de
+        // 2FA (S-01); 422 LastActiveAdmin protege al último administrador activo (H-17).
+        me.MapDelete("", DeleteMyAccountAsync)
+            .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
+            .SkipTwoFactorGate()
+            .WithName("DeleteMyAccount")
+            .Accepts<TwoFactorDisableRequest>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
@@ -255,6 +287,100 @@ public static class UserEndpoints
             return Results.Empty;
         }
 
+        return Results.NoContent();
+    }
+
+    /// <summary>
+    /// US-6 (spec 004): exporta los datos personales del PROPIO titular. El comando compone el
+    /// modelo (Application) y Api monta la DESCARGA: <c>Content-Disposition: attachment;
+    /// filename=fixedfy-data-YYYYMMDD.json</c> con la fecha UTC del reloj del host (IDateTimeProvider,
+    /// AGENTS §4). S-09: el único efecto observable es el audit <c>AccountExported</c> (sin el
+    /// contenido, AuditingBehavior); sin secretos ni hashes en el cuerpo (H-16).
+    /// </summary>
+    private static async Task<IResult> ExportMyDataAsync(
+        HttpContext httpContext,
+        ISender sender,
+        IOptions<AuthOptions> authOptions,
+        IDateTimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(httpContext.User.FindFirst(AuthEndpoints.UserIdClaim)?.Value, out var userId)
+            || userId == Guid.Empty)
+        {
+            await TenancyProblemWriter.WriteAsync(httpContext, AuthErrors.InvalidCredentials);
+            return Results.Empty;
+        }
+
+        var result = await sender.Send(
+            new ExportMyDataCommand(
+                userId,
+                httpContext.Connection.RemoteIpAddress?.ToString()),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            await TenancyProblemWriter.WriteAsync(
+                httpContext,
+                result.Error,
+                result.Error == AuthErrors.RateLimitExceeded
+                    ? TenancyProblemWriter.RetryAfterFrom(
+                        authOptions.Value, authOptions.Value.RateLimitExportWindowMinutes)
+                    : null);
+
+            return Results.Empty;
+        }
+
+        // Descarga como adjunto con nombre determinista por día UTC (contrato US-6).
+        httpContext.Response.Headers.ContentDisposition =
+            $"attachment; filename=fixedfy-data-{clock.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.json";
+
+        return Results.Ok(result.Value);
+    }
+
+    /// <summary>
+    /// US-7 (spec 004): supresión RGPD de la cuenta PROPIA. El actor sale SOLO del token
+    /// (self-service estricto: no existe parámetro de usuario, AGENTS §15); el 422 LastActiveAdmin
+    /// (invariante H-17, resuelto en Application por BD) llega SIN mutar nada. En 204 se revocan las
+    /// sesiones y se limpia la cookie de refresh residual (el token no debe quedarse en el cliente).
+    /// </summary>
+    private static async Task<IResult> DeleteMyAccountAsync(
+        // DELETE no infiere cuerpo (RequestDelegateFactory solo infiere POST/PUT/PATCH): marcado
+        // explícito para que la construcción de rutas no rompa el arranque del host.
+        [FromBody] TwoFactorDisableRequest request,
+        HttpContext httpContext,
+        ISender sender,
+        IOptions<AuthOptions> authOptions,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(httpContext.User.FindFirst(AuthEndpoints.UserIdClaim)?.Value, out var userId)
+            || userId == Guid.Empty)
+        {
+            await TenancyProblemWriter.WriteAsync(httpContext, AuthErrors.InvalidCredentials);
+            return Results.Empty;
+        }
+
+        var result = await sender.Send(
+            new DeleteMyAccountCommand(
+                userId,
+                request.Password ?? string.Empty,
+                request.Code,
+                httpContext.Connection.RemoteIpAddress?.ToString()),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            await TenancyProblemWriter.WriteAsync(
+                httpContext,
+                result.Error,
+                result.Error == AuthErrors.RateLimitExceeded
+                    ? TenancyProblemWriter.RetryAfterFrom(
+                        authOptions.Value, authOptions.Value.RateLimitDeleteAccountWindowMinutes)
+                    : null);
+
+            return Results.Empty;
+        }
+
+        AuthEndpoints.DeleteRefreshCookie(httpContext);
         return Results.NoContent();
     }
 

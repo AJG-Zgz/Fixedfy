@@ -32,6 +32,21 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up 
 - El seam de pruebas `/__test-only` está muerto: requiere `Testing:FaultEndpoint=true` **y** entorno no Production (no se activa aquí).
 - **D6 (resuelta, tarea 9.4):** la CSP de las respuestas de la API la emite `Fixedfy.Api` (`SecurityHeadersSetup`). La CSP del **bundle web estático** NO la sirve la API: la emitirá el servidor de estáticos que sirva `frontend-web/dist` en el change correspondiente (spec 015/release-hardening; en 001 la web solo corre bajo `vite dev`, sin superficie servida). Base: separación de responsabilidades — cada servidor declara la política del contenido que sirve; nada de `AddHeader` cruzado desde la API hacia un origen que no controla.
 
+## Variables de despliegue (spec 004 — 2FA y retención RGPD)
+
+En Production/Staging hay que provisionar (env/KeyVault, **sin valor por defecto**):
+
+| Variable | Obligatoria | Descripción |
+|---|---|---|
+| `Identity__TwoFactor__EncryptionKey` | **Sí** — el host **no arranca** sin ella (validación fail-fast `ValidateOnStart`) | Clave AES-GCM del secreto TOTP cifrado en BD. Base64 de 32 bytes aleatorios (ej.: `openssl rand -base64 32`). Jamás el valor dev-only del repo. |
+| `Identity__TwoFactor__EnforceForTenantAdmin` | No (default `true`) | 2FA obligatorio para TenantAdmin (decisión D8). En Development, `appsettings.Development.json` lo pone a `false` para no bloquear el quickstart. |
+| `Retention__DeactivatedUsers__Enabled` | No (default `true`) | Job que anonimiza usuarios desactivados al vencer la retención. |
+| `Retention__DeactivatedUsers__Days` | No (default `90`, mínimo `1`) | Días que se conservan los datos de un usuario desactivado antes de anonimizar. |
+
+> El stack Docker de esta carpeta corre con `ASPNETCORE_ENVIRONMENT=Development`: por eso funciona
+> sin provisionar la clave (usa la clave fija **SOLO-DEV** de `appsettings.Development.json`, que
+> nunca debe llegar a Staging/Production — allí rige la tabla anterior).
+
 ## Producción
 
 Imagen Docker + guía viven en spec 015 (release-hardening). Esta fase fija los cimientos verificados por `spec 001 / bootstrap-monorepo-platform`.

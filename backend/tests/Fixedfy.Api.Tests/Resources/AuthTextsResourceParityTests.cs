@@ -37,6 +37,15 @@ public sealed class AuthTextsResourceParityTests
         "ProvisionRateLimited",
         "InvalidRole",
         "InvalidName",
+        // Spec 004: códigos de 2FA (gate H-03 + TenancyProblemWriter + verify, T5).
+        "TwoFactorRequired",
+        "TwoFactorMandatory",
+        "TwoFactorAlreadyEnabled",
+        "TwoFactorNotPending",
+        "TwoFactorNotEnabled",
+        "TwoFactorTokenInvalid",
+        "TwoFactorCodeInvalid",
+        "TwoFactorLocked",
     ];
 
     private static readonly string[] ResourceFiles =

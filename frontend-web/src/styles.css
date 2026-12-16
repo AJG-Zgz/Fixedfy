@@ -1,273 +1,237 @@
-/* Estilos base del shell (sin estilos inline masivos — AGENTS.md §5).
-   Contraste AA y focus visible (requisito a11y de tests AGENTS §5). */
+/* ============================================================================
+   Fixedfy — Design system web (T7a / D10, spec 004)
+   CSS puro, SIN dependencias de UI (AGENTS §5, §9). Importado en main.tsx.
+   El sistema completo se consolida en la spec 011; este fichero es la base.
+
+   ── INVENTARIO DE TOKENS (`:root`) ─────────────────────────────────────────
+   Paleta (semánticos, con override en `prefers-color-scheme: dark`):
+     --ff-color-bg / -bg-subtle / -bg-hover / -bg-raised   (superficies)
+     --ff-color-text / -text-muted                          (texto)
+     --ff-color-primary / -primary-hover / -on-primary / -primary-soft
+     --ff-color-secondary / -on-secondary                   (neutro sólido)
+     --ff-color-success / -on-success / -success-soft
+     --ff-color-warning / -on-warning / -warning-soft
+     --ff-color-danger / -danger-hover / -on-danger / -danger-soft  (destructivo)
+     --ff-color-border / -border-strong / -focus-ring
+   Tipografía (fuentes = stack de sistema OSS; cero assets, cero licencias):
+     --ff-font-family-sans / --ff-font-family-mono (códigos TOTP, confirmación)
+     --ff-text-xs|sm|base|lg|xl|2xl|3xl  (escala 12→30 px aprox.)
+     --ff-font-weight-normal|medium|semibold|bold
+     --ff-line-height-none|tight|normal|relaxed
+   Espaciado (escala 4/8/12/16/24/32/48/64 px):
+     --ff-space-1 … --ff-space-8
+   Forma y profundidad:
+     --ff-radius-sm|md|lg|full · --ff-shadow-sm|md|lg
+   Movimiento y foco:
+     --ff-transition-fast|base · --ff-focus-ring-width/-offset
+   Capas y layout:
+     --ff-z-dropdown|modal|skip-link · --ff-layout-max-width (960px)
+   Aliasing legacy (NO borrar — markup de specs 001-003 los usa):
+     --ff-bg · --ff-fg · --ff-accent · --ff-muted · --ff-ok · --ff-warn
+
+   ── GUÍA PARA WEB-01 / WEB-02 (qué clase usar para qué) ────────────────────
+   Botón ............ <button class="btn btn-primary|secondary|danger">
+                      tamaño .btn--sm/.btn--lg, ancho .btn--block;
+                      ocupado: disabled + aria-busy="true"; spinner hijo
+                      con clase .spinner.
+   Campo de form ... <div class="field"><label class="field__label">
+                      <input class="input"> (.select/.textarea idénticas)
+                      <p class="field__hint"> · <p class="field__error">
+                      error: aria-invalid="true" + aria-describedby al error.
+                      (Las clases legacy .form-field/.form-hint/.field-error
+                      siguen vivas y unificadas bajo los mismos tokens.)
+   Código 2FA ...... <input class="input input--otp"> (mono, centrado, tracking).
+   Tarjeta ......... <section class="card"><header class="card__header">
+                      <div class="card__body"> · <footer class="card__footer">.
+   Alerta/callout .. <div class="alert alert--info|success|warning|danger"
+                      role="alert|status">; nota lateral: .callout.
+   Badge/etiqueta .. <span class="badge badge--success|warning|danger|neutral|
+                      info">; estados de usuario: data-status="active|invited|
+                      deactivated" (ya mapeados). Etiqueta neutra: .tag.
+   Tabla ........... <table class="table"> (+caption .visually-hidden),
+                      acciones de fila en <div class="table__actions">,
+                      fila atenuada .is-pending, seleccionada .is-selected,
+                      cebra opcional .table--zebra.
+   Modal ........... ver contrato en la sección «Modal» más abajo.
+                      Variante destructiva: .modal--danger con doble
+                      confirmación (data-confirm-step="1|2").
+   Carga/vacío ..... .spinner (+ --sm/--lg) con role="status";
+                      bloque de carga: .loading-state; vacío: .empty-state.
+   Accesibilidad ... foco visible global (:focus-visible, anillo 3px);
+                      .skip-link como PRIMER elemento del body → #main;
+                      .visually-hidden para nombres accesibles ocultos;
+                      prefers-reduced-motion respeta las animaciones.
+
+   ── CONTRASTE (WCAG AA ≥4.5:1 en pares texto/fondo, verificado en
+      src/test/design-system.test.ts sobre los hex de `:root` y del dark) ────
+   Light: text/bg ≈15.9 · on-primary/primary ≈5.1 · on-secondary/secondary
+          ≈6.4 · on-danger/danger ≈5.4 · success/bg ≈5.1 · warning/bg ≈4.8 ·
+          danger/bg ≈5.4 · muted/bg ≈6.4 · muted/bg-subtle ≈6.1
+   Dark:  text/bg ≈14.6 · muted/bg ≈6.2 · on-primary/primary ≈7.5 ·
+          on-danger/danger ≈5.7 · success/bg ≈7.4 · warning/bg ≈7.5 ·
+          danger/bg ≈5.7
+   Las variantes «-soft» son fondos tintados al 12-15%: el texto que llevan
+   es siempre --ff-color-text (≥13:1 sobre tintes claros).
+
+   ── TEMA EQUIVALENTE PARA MÓVIL (MOB-01, spec 004 T9) ─────────────────────
+   Exportar a `StyleSheet` los valores light de la paleta y la escala de
+   espaciado: primary #0b5fff, success #1a7f37, warning #b35900,
+   danger #cf222e, bg #ffffff, bg-subtle #f6f8fa, text #1f2328,
+   muted #57606a, border ≈ 20% de text, radio 8, space 4/8/12/16/24.
+   ========================================================================= */
+
+/* ===== 1. Design tokens ====================================================
+   Dos niveles: primitivas de paleta (se redefinen en dark) + tokens de
+   sistema (tipografía, espaciado, radios, sombras, motion) que son
+   independentes del esquema. El bloque final «legacy» enlaza los nombres
+   históricos (--ff-bg, --ff-fg, …) con los semánticos: una sola fuente de
+   verdad cromática sin romper el markup existente. */
 :root {
-  --ff-bg: #ffffff;
-  --ff-fg: #1f2328;
-  --ff-accent: #0b5fff;
-  --ff-muted: #57606a;
-  --ff-ok: #1a7f37;
-  --ff-warn: #b35900;
+  /* — Paleta (light) — primitivas cromáticas */
+  --ff-color-bg: #ffffff;
+  --ff-color-bg-subtle: #f6f8fa;
+  --ff-color-bg-hover: #eaeef2;
+  --ff-color-bg-raised: #ffffff;
+  --ff-color-text: #1f2328;
+  --ff-color-text-muted: #57606a;
+  --ff-color-primary: #0b5fff;
+  --ff-color-primary-hover: #0950d0;
+  --ff-color-on-primary: #ffffff;
+  --ff-color-secondary: #57606a;
+  --ff-color-on-secondary: #ffffff;
+  --ff-color-success: #1a7f37;
+  --ff-color-on-success: #ffffff;
+  --ff-color-warning: #b35900;
+  --ff-color-on-warning: #ffffff;
+  --ff-color-danger: #cf222e;
+  --ff-color-danger-hover: #a41e22;
+  --ff-color-on-danger: #ffffff;
+
+  /* — Bordes y anillo de foco (el strong cumple ≥3:1 UI no textual AA) — */
+  --ff-color-border: color-mix(in srgb, var(--ff-color-text) 20%, transparent);
+  --ff-color-border-strong: var(--ff-color-text-muted);
+  --ff-color-focus-ring: var(--ff-color-primary);
+
+  /* — Tintes suaves para alertas/badges (texto encima: --ff-color-text) — */
+  --ff-color-primary-soft: color-mix(in srgb, var(--ff-color-primary) 15%, transparent);
+  --ff-color-success-soft: color-mix(in srgb, var(--ff-color-success) 12%, transparent);
+  --ff-color-warning-soft: color-mix(in srgb, var(--ff-color-warning) 12%, transparent);
+  --ff-color-danger-soft: color-mix(in srgb, var(--ff-color-danger) 12%, transparent);
+
+  /* — Tipografía — */
+  --ff-font-family-sans: system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --ff-font-family-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono',
+    Consolas, 'Liberation Mono', monospace;
+  --ff-text-xs: 0.75rem;
+  --ff-text-sm: 0.875rem;
+  --ff-text-base: 1rem;
+  --ff-text-lg: 1.125rem;
+  --ff-text-xl: 1.25rem;
+  --ff-text-2xl: 1.5rem;
+  --ff-text-3xl: 1.875rem;
+  --ff-font-weight-normal: 400;
+  --ff-font-weight-medium: 500;
+  --ff-font-weight-semibold: 600;
+  --ff-font-weight-bold: 700;
+  --ff-line-height-none: 1;
+  --ff-line-height-tight: 1.25;
+  --ff-line-height-normal: 1.5;
+  --ff-line-height-relaxed: 1.75;
+
+  /* — Espaciado (escala 4/8/12/16/24/32/48/64 px) — */
+  --ff-space-1: 0.25rem;
+  --ff-space-2: 0.5rem;
+  --ff-space-3: 0.75rem;
+  --ff-space-4: 1rem;
+  --ff-space-5: 1.5rem;
+  --ff-space-6: 2rem;
+  --ff-space-7: 3rem;
+  --ff-space-8: 4rem;
+
+  /* — Radios y elevación — */
+  --ff-radius-sm: 6px;
+  --ff-radius-md: 8px;
+  --ff-radius-lg: 12px;
+  --ff-radius-full: 999px;
+  --ff-shadow-sm: 0 1px 2px rgba(31, 35, 40, 0.08);
+  --ff-shadow-md: 0 4px 12px rgba(31, 35, 40, 0.12);
+  --ff-shadow-lg: 0 12px 32px rgba(31, 35, 40, 0.2);
+
+  /* — Movimiento y foco — */
+  --ff-transition-fast: 120ms ease-out;
+  --ff-transition-base: 200ms ease;
+  --ff-focus-ring-width: 3px;
+  --ff-focus-ring-offset: 2px;
+
+  /* — Capas y layout — */
+  --ff-z-dropdown: 900;
+  --ff-z-modal: 1000;
+  --ff-z-skip-link: 1100;
+  --ff-layout-max-width: 960px;
+
+  /* — Aliasing legacy (specs 001-003): NO eliminar — */
+  --ff-bg: var(--ff-color-bg);
+  --ff-fg: var(--ff-color-text);
+  --ff-accent: var(--ff-color-primary);
+  --ff-muted: var(--ff-color-text-muted);
+  --ff-ok: var(--ff-color-success);
+  --ff-warn: var(--ff-color-warning);
+
   color-scheme: light dark;
 }
 
+/* Dark: se redefinen SOLO las primitivas cromáticas; los tokens semánticos
+   de sistema y el aliasing legacy cascatean automáticamente. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --ff-bg: #0d1117;
-    --ff-fg: #e6edf3;
-    --ff-accent: #58a6ff;
-    --ff-muted: #8b949e;
-    --ff-ok: #3fb950;
-    --ff-warn: #d29922;
+    --ff-color-bg: #0d1117;
+    --ff-color-bg-subtle: #161b22;
+    --ff-color-bg-hover: #21262d;
+    --ff-color-bg-raised: #161b22;
+    --ff-color-text: #e6edf3;
+    --ff-color-text-muted: #8b949e;
+    --ff-color-primary: #58a6ff;
+    --ff-color-primary-hover: #79c0ff;
+    --ff-color-on-primary: #0d1117;
+    --ff-color-secondary: #30363d;
+    --ff-color-on-secondary: #e6edf3;
+    --ff-color-success: #3fb950;
+    --ff-color-on-success: #0d1117;
+    --ff-color-warning: #d29922;
+    --ff-color-on-warning: #0d1117;
+    --ff-color-danger: #f85149;
+    --ff-color-danger-hover: #ff7b72;
+    --ff-color-on-danger: #0d1117;
+    --ff-shadow-sm: 0 1px 2px rgba(1, 4, 9, 0.4);
+    --ff-shadow-md: 0 4px 12px rgba(1, 4, 9, 0.5);
+    --ff-shadow-lg: 0 12px 32px rgba(1, 4, 9, 0.6);
   }
 }
 
+/* ===== 2. Base / reset ===================================================== */
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  background: var(--ff-bg);
-  color: var(--ff-fg);
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  line-height: 1.5;
+  background: var(--ff-color-bg);
+  color: var(--ff-color-text);
+  font-family: var(--ff-font-family-sans);
+  font-size: var(--ff-text-base);
+  line-height: var(--ff-line-height-normal);
 }
 
-.app-shell {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 0 1rem 3rem;
+/* ===== 3. Accesibilidad: foco visible y utilidades =========================
+   Un único anillo de foco para todo elemento interactivable (:where no añade
+   especificidad; los componentes pueden afinarlo si hace falta). */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: var(--ff-focus-ring-width) solid var(--ff-color-focus-ring);
+  outline-offset: var(--ff-focus-ring-offset);
 }
 
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--ff-fg) 15%, transparent);
-}
-
-.app-header h1 {
-  font-size: 1.4rem;
-  margin: 0;
-}
-
-.language-switcher {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.language-switcher button {
-  border: 1px solid var(--ff-muted);
-  background: transparent;
-  color: var(--ff-fg);
-  border-radius: 6px;
-  padding: 0.25rem 0.6rem;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.language-switcher button.is-active {
-  background: var(--ff-accent);
-  border-color: var(--ff-accent);
-  color: #ffffff;
-}
-
-.language-switcher button:disabled {
-  cursor: default;
-}
-
-button:focus-visible,
-a:focus-visible {
-  outline: 3px solid var(--ff-accent);
-  outline-offset: 2px;
-}
-
-.app-main {
-  padding-top: 1.5rem;
-}
-
-.home-page .skeleton-note {
-  color: var(--ff-muted);
-  font-style: italic;
-}
-
-.status-legend {
-  list-style: none;
-  margin: 1rem 0 0;
-  padding: 0;
-  display: flex;
-  gap: 1.25rem;
-}
-
-.status-legend li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--ff-fg) 20%, transparent);
-  border-radius: 8px;
-  padding: 0.4rem 0.8rem;
-}
-
-.status-dot {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-}
-
-.status-dot--healthy {
-  background: var(--ff-ok);
-}
-
-.status-dot--degraded {
-  background: var(--ff-warn);
-}
-
-.error-fallback {
-  margin-top: 2rem;
-  padding: 1rem;
-  border: 2px solid var(--ff-warn);
-  border-radius: 8px;
-}
-
-.error-fallback button {
-  background: var(--ff-accent);
-  color: #ffffff;
-  border: none;
-  border-radius: 6px;
-  padding: 0.4rem 0.9rem;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-/* Login (features/auth): layout propio fuera del shell + a11y AA. */
-.login-page {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.login-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 1rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--ff-fg) 15%, transparent);
-}
-
-.login-brand {
-  font-size: 1.4rem;
-  font-weight: 700;
-}
-
-.login-main {
-  flex: 1;
-  display: flex;
-  justify-content: center;
-  padding: 2rem 1rem 3rem;
-}
-
-.login-card {
-  width: 100%;
-  max-width: 24rem;
-  border: 1px solid color-mix(in srgb, var(--ff-fg) 20%, transparent);
-  border-radius: 12px;
-  padding: 1.5rem;
-}
-
-.login-card h1 {
-  margin: 0 0 0.25rem;
-  font-size: 1.5rem;
-}
-
-.login-subtitle {
-  margin: 0 0 1.25rem;
-  color: var(--ff-muted);
-}
-
-.login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.form-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.form-field label {
-  font-weight: 600;
-}
-
-.form-field input {
-  border: 1px solid var(--ff-muted);
-  border-radius: 6px;
-  padding: 0.55rem 0.7rem;
-  font: inherit;
-  color: inherit;
-  background: var(--ff-bg);
-}
-
-.form-field input[aria-invalid='true'] {
-  border-color: var(--ff-warn);
-}
-
-.field-error {
-  margin: 0;
-  color: var(--ff-warn);
-  font-size: 0.9rem;
-}
-
-.form-alert {
-  border: 1px solid var(--ff-warn);
-  border-radius: 8px;
-  padding: 0.6rem 0.8rem;
-  background: color-mix(in srgb, var(--ff-warn) 12%, transparent);
-}
-
-.form-alert p {
-  margin: 0;
-}
-
-.form-alert__retry {
-  margin-top: 0.25rem;
-  font-size: 0.9rem;
-}
-
-.login-submit {
-  border: none;
-  border-radius: 6px;
-  padding: 0.6rem 0.9rem;
-  background: var(--ff-accent);
-  color: #ffffff;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.login-submit:disabled {
-  opacity: 0.7;
-  cursor: progress;
-}
-
-.login-submit:focus-visible,
-.form-field input:focus-visible {
-  outline: 3px solid var(--ff-accent);
-  outline-offset: 2px;
-}
-
-/* Utilidad a11y: texto accesible sin visibilidad (labels de selects, caption). */
+/* Texto accesible sin visibilidad (labels de selects, caption de tabla). */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -280,182 +244,833 @@ a:focus-visible {
   border: 0;
 }
 
-/* Selector de formulario (mismo contrato visual que los inputs). */
-.form-field select {
-  border: 1px solid var(--ff-muted);
-  border-radius: 6px;
-  padding: 0.55rem 0.7rem;
+/* Skip-link: primer elemento focusable del documento.
+   Markup: <a class="skip-link" href="#main">…</a> + <main id="main">. */
+.skip-link {
+  position: absolute;
+  left: var(--ff-space-4);
+  top: -100vh;
+  z-index: var(--ff-z-skip-link);
+  padding: var(--ff-space-2) var(--ff-space-4);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-color-primary);
+  color: var(--ff-color-on-primary);
+  font-weight: var(--ff-font-weight-semibold);
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: var(--ff-space-4);
+}
+
+/* ===== 4. Componentes base (clases utilitarias/semánticas) ================== */
+
+/* — Botones —
+   Base = contorno neutro; variantes de relleno: primary/secondary/danger.
+   Ocupado: `disabled` + `aria-busy="true"` y un `.spinner` hijo. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ff-space-2);
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: 0.55rem var(--ff-space-4);
+  background: transparent;
+  color: var(--ff-color-text);
+  font: inherit;
+  font-weight: var(--ff-font-weight-semibold);
+  line-height: var(--ff-line-height-tight);
+  cursor: pointer;
+  transition: background-color var(--ff-transition-fast),
+    border-color var(--ff-transition-fast), color var(--ff-transition-fast);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+.btn-primary {
+  background: var(--ff-color-primary);
+  border-color: var(--ff-color-primary);
+  color: var(--ff-color-on-primary);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--ff-color-primary-hover);
+  border-color: var(--ff-color-primary-hover);
+}
+
+.btn-secondary {
+  background: var(--ff-color-bg);
+  border-color: var(--ff-color-border-strong);
+  color: var(--ff-color-text);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--ff-color-bg-hover);
+}
+
+.btn-danger {
+  background: var(--ff-color-danger);
+  border-color: var(--ff-color-danger);
+  color: var(--ff-color-on-danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--ff-color-danger-hover);
+  border-color: var(--ff-color-danger-hover);
+}
+
+.btn--sm {
+  padding: var(--ff-space-1) var(--ff-space-3);
+  font-size: var(--ff-text-sm);
+}
+
+.btn--lg {
+  padding: var(--ff-space-3) var(--ff-space-5);
+  font-size: var(--ff-text-lg);
+}
+
+.btn--block {
+  width: 100%;
+}
+
+/* — Campos de formulario —
+   `.field` es el contenedor (label + control + hint/error). Los controles
+   base compiten en igualdad con el markup legacy `.form-field`. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-1);
+}
+
+.field__label {
+  font-weight: var(--ff-font-weight-semibold);
+}
+
+.input,
+.select,
+.textarea,
+.form-field input,
+.form-field select,
+.form-field textarea {
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: 0.55rem var(--ff-space-3);
   font: inherit;
   color: inherit;
-  background: var(--ff-bg);
+  background: var(--ff-color-bg);
+  transition: border-color var(--ff-transition-fast);
 }
 
+.input:focus,
+.select:focus,
+.textarea:focus,
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+  border-color: var(--ff-color-primary);
+}
+
+.input[aria-invalid='true'],
+.select[aria-invalid='true'],
+.textarea[aria-invalid='true'],
+.form-field input[aria-invalid='true'],
 .form-field select[aria-invalid='true'] {
-  border-color: var(--ff-warn);
+  border-color: var(--ff-color-danger);
 }
 
+.input:disabled,
+.select:disabled,
+.textarea:disabled,
+.form-field input:disabled,
+.form-field select:disabled {
+  background: var(--ff-color-bg-subtle);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Código de verificación 2FA / campos mono (T7): dígitos separados. */
+.input--otp {
+  font-family: var(--ff-font-family-mono);
+  font-size: var(--ff-text-xl);
+  letter-spacing: 0.35em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.field__hint,
 .form-hint {
   margin: 0;
-  color: var(--ff-muted);
-  font-size: 0.85rem;
+  color: var(--ff-color-text-muted);
+  font-size: var(--ff-text-sm);
 }
 
-/* Feedback positivo (invitación, acciones) — contraste AA sobre fondo ok. */
+.field__error,
+.field-error {
+  margin: 0;
+  color: var(--ff-color-danger);
+  font-size: var(--ff-text-base);
+}
+
+/* — Tarjeta — */
+.card {
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-lg);
+  background: var(--ff-color-bg-raised);
+  box-shadow: var(--ff-shadow-sm);
+  padding: var(--ff-space-5);
+}
+
+.card__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ff-space-3);
+}
+
+.card__title {
+  margin: 0;
+  font-size: var(--ff-text-xl);
+  font-weight: var(--ff-font-weight-bold);
+}
+
+.card__body {
+  margin-top: var(--ff-space-3);
+}
+
+.card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ff-space-3);
+  margin-top: var(--ff-space-5);
+}
+
+/* — Alertas y callouts — (mensajes i18n-friendly: solo tipografía/color,
+   ningún texto embebido en CSS). `.form-alert`/`.form-success` legacy quedan
+   unificados como variantes de `.alert`. */
+.alert,
+.form-alert,
 .form-success {
-  border: 1px solid var(--ff-ok);
-  border-radius: 8px;
-  padding: 0.6rem 0.8rem;
-  background: color-mix(in srgb, var(--ff-ok) 12%, transparent);
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-2) var(--ff-space-3);
 }
 
+.alert p,
+.form-alert p,
 .form-success p {
   margin: 0;
 }
 
-/* Navegación del shell (spec 003 T7): visible solo con sesión autenticada. */
-.app-nav {
-  display: flex;
-  gap: 0.75rem;
-  margin-left: auto;
+.alert--info {
+  border-color: var(--ff-color-primary);
+  background: var(--ff-color-primary-soft);
 }
 
-.app-nav__link {
-  color: var(--ff-accent);
-  text-decoration: none;
-  font-weight: 600;
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
+.alert--success,
+.form-success {
+  border-color: var(--ff-color-success);
+  background: var(--ff-color-success-soft);
 }
 
-.app-nav__link[aria-current='page'] {
-  background: color-mix(in srgb, var(--ff-accent) 15%, transparent);
+.alert--warning,
+.form-alert {
+  border-color: var(--ff-color-warning);
+  background: var(--ff-color-warning-soft);
 }
 
-/* Cambio de contraseña obligatorio (features/auth, gate H6). */
-.change-password-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+.alert--danger {
+  border-color: var(--ff-color-danger);
+  background: var(--ff-color-danger-soft);
 }
 
-.change-password-submit {
-  border: none;
-  border-radius: 6px;
-  padding: 0.6rem 0.9rem;
-  background: var(--ff-accent);
-  color: #ffffff;
-  font-weight: 600;
-  cursor: pointer;
+.alert__retry,
+.form-alert__retry {
+  margin-top: var(--ff-space-1);
+  font-size: var(--ff-text-sm);
 }
 
-.change-password-submit:disabled {
-  opacity: 0.7;
-  cursor: progress;
+.callout {
+  border: 1px solid var(--ff-color-border);
+  border-left: 4px solid var(--ff-color-primary);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-3) var(--ff-space-4);
+  background: var(--ff-color-bg-subtle);
 }
 
-/* Gestión de usuarios (features/users, spec 003 T7). */
-.users-page {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+/* — Badges y etiquetas de estado —
+   Variantes por clase (`badge--*`) o por atributo de datos del dominio.
+   `.status-badge[data-status=…]` del listado de usuarios queda unificado. */
+.badge,
+.status-badge {
+  display: inline-block;
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-full);
+  padding: var(--ff-space-1) var(--ff-space-2);
+  font-size: var(--ff-text-sm);
+  font-weight: var(--ff-font-weight-semibold);
+  line-height: var(--ff-line-height-normal);
 }
 
-.users-subtitle {
-  margin: 0;
-  color: var(--ff-muted);
+.badge--neutral {
+  color: var(--ff-color-text-muted);
 }
 
-.users-loading,
-.users-empty {
-  color: var(--ff-muted);
-  font-style: italic;
+.badge--success,
+.badge[data-status='active'],
+.status-badge[data-status='active'] {
+  color: var(--ff-color-success);
+  border-color: var(--ff-color-success);
+  background: var(--ff-color-success-soft);
 }
 
+.badge--info,
+.badge--invited,
+.badge[data-status='invited'],
+.status-badge[data-status='invited'] {
+  color: var(--ff-color-primary);
+  border-color: var(--ff-color-primary);
+  background: var(--ff-color-primary-soft);
+}
+
+.badge--warning,
+.badge--deactivated,
+.badge[data-status='deactivated'],
+.status-badge[data-status='deactivated'] {
+  color: var(--ff-color-warning);
+  border-color: var(--ff-color-warning);
+  background: var(--ff-color-warning-soft);
+}
+
+.badge--danger,
+.badge--error,
+.badge[data-status='error'],
+.status-badge[data-status='error'] {
+  color: var(--ff-color-danger);
+  border-color: var(--ff-color-danger);
+  background: var(--ff-color-danger-soft);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ff-space-1);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-sm);
+  padding: 0.1rem var(--ff-space-2);
+  background: var(--ff-color-bg-hover);
+  color: var(--ff-color-text);
+  font-size: var(--ff-text-xs);
+  font-weight: var(--ff-font-weight-medium);
+}
+
+/* — Tablas —
+   `.users-table` legacy comparte las reglas de `.table`. Acciones de fila
+   dentro de `.table__actions`. Estados de fila: .is-pending/.is-selected. */
+.table,
 .users-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: var(--ff-text-sm);
 }
 
+.table th,
+.table td,
 .users-table th,
 .users-table td {
   text-align: left;
-  padding: 0.5rem 0.6rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--ff-fg) 15%, transparent);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border-bottom: 1px solid var(--ff-color-border);
   vertical-align: middle;
 }
 
+.table th,
 .users-table th {
-  font-weight: 600;
+  font-weight: var(--ff-font-weight-semibold);
+  color: var(--ff-color-text-muted);
 }
 
-.status-badge {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  border: 1px solid color-mix(in srgb, var(--ff-fg) 20%, transparent);
+.table tbody tr:hover,
+.users-table tbody tr:hover {
+  background: var(--ff-color-bg-subtle);
 }
 
-.status-badge[data-status='active'] {
-  color: var(--ff-ok);
-  border-color: var(--ff-ok);
+.table--zebra tbody tr:nth-child(even) {
+  background: var(--ff-color-bg-subtle);
 }
 
-.status-badge[data-status='invited'] {
-  color: var(--ff-accent);
-  border-color: var(--ff-accent);
+.table .is-pending {
+  opacity: 0.6;
 }
 
-.status-badge[data-status='deactivated'] {
-  color: var(--ff-warn);
-  border-color: var(--ff-warn);
+.table .is-selected {
+  background: var(--ff-color-primary-soft);
 }
 
+.table__actions,
 .user-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--ff-space-2);
 }
 
-.user-row-actions select {
-  border: 1px solid var(--ff-muted);
-  border-radius: 6px;
-  padding: 0.3rem 0.5rem;
+/* — Spinner (estado de carga) —
+   Markup: <span class="spinner" role="status"><span class="visually-hidden">
+   {t('common.loading')}</span></span> — nunca solo el spinner mudo. */
+@keyframes ff-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid color-mix(in srgb, var(--ff-color-primary) 30%, transparent);
+  border-top-color: var(--ff-color-primary);
+  border-radius: 50%;
+  animation: ff-spin 0.8s linear infinite;
+}
+
+.spinner--sm {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.spinner--lg {
+  width: 2rem;
+  height: 2rem;
+  border-width: 3px;
+}
+
+/* Bloques de estado para listas/tablas (texto plano con estilo propio). */
+.loading-state,
+.users-loading,
+.users-empty {
+  color: var(--ff-color-text-muted);
+  font-style: italic;
+}
+
+.empty-state {
+  padding: var(--ff-space-6);
+  border: 1px dashed var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-lg);
+  color: var(--ff-color-text-muted);
+  text-align: center;
+}
+
+/* — Modal —
+   Contrato de markup (responsabilidad de WEB-01/WEB-02 con JS):
+     <div class="modal" role="presentation" (cierra con click en overlay y Esc)>
+       <div class="modal__dialog" role="dialog" aria-modal="true"
+            aria-labelledby="…-title">
+         <header class="modal__header">
+           <h2 class="modal__title" id="…-title">…</h2>
+           <button class="modal__close" aria-label={t('…')}>×</button>
+         </header>
+         <div class="modal__body">…</div>
+         <footer class="modal__footer">…</footer>
+       </div>
+     </div>
+   Ocultar con el atributo `hidden`. Trapat de foco y Esc: en JS (no CSS).
+   Peligro destructivo (borrado de cuenta, T8): raíz con `.modal--danger` y
+   doble confirmación vía `data-confirm-step="1|2"`: en el paso 1 el botón de
+   confirmación es `.btn-danger` de contorno; al pasar a `data-confirm-step="2"`
+   se rellena en sólido y puede pedirse `.modal__type-to-confirm`
+   (escribir la palabra clave con fuente mono). */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ff-z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ff-space-4);
+  background: rgba(1, 4, 9, 0.55); /* overlay: atenúa el fondo sin opacar el foco */
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal__dialog {
+  width: 100%;
+  max-width: 32rem;
+  max-height: calc(100vh - 2 * var(--ff-space-6));
+  overflow: auto;
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-lg);
+  padding: var(--ff-space-5);
+  background: var(--ff-color-bg-raised);
+  color: var(--ff-color-text);
+  box-shadow: var(--ff-shadow-lg);
+}
+
+.modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ff-space-3);
+}
+
+.modal__title {
+  margin: 0;
+  font-size: var(--ff-text-xl);
+  font-weight: var(--ff-font-weight-bold);
+  line-height: var(--ff-line-height-tight);
+}
+
+.modal__close {
+  border: 0;
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-2);
+  background: transparent;
+  color: var(--ff-color-text-muted);
+  font-size: var(--ff-text-xl);
+  line-height: var(--ff-line-height-none);
+  cursor: pointer;
+}
+
+.modal__close:hover {
+  background: var(--ff-color-bg-hover);
+  color: var(--ff-color-text);
+}
+
+.modal__body {
+  margin-top: var(--ff-space-3);
+}
+
+.modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ff-space-3);
+  margin-top: var(--ff-space-5);
+}
+
+.modal--danger .modal__dialog {
+  border-color: var(--ff-color-danger);
+  border-top: 4px solid var(--ff-color-danger);
+}
+
+.modal--danger .modal__title {
+  color: var(--ff-color-danger);
+}
+
+.modal--danger[data-confirm-step='2'] .modal__confirm {
+  background: var(--ff-color-danger);
+  border-color: var(--ff-color-danger);
+  color: var(--ff-color-on-danger);
+}
+
+.modal__type-to-confirm {
+  font-family: var(--ff-font-family-mono);
+  letter-spacing: 0.1em;
+}
+
+/* — Movimiento reducido (a11y AA/WCAG 2.3.3): desactiva animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ===== 5. Shell de la aplicación (AppLayout / HomePage / ErrorBoundary) ==== */
+.app-shell {
+  max-width: var(--ff-layout-max-width);
+  margin: 0 auto;
+  padding: 0 var(--ff-space-4) var(--ff-space-7);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ff-space-4);
+  padding: var(--ff-space-4) 0;
+  border-bottom: 1px solid var(--ff-color-border);
+}
+
+.app-header h1 {
+  font-size: var(--ff-text-xl);
+  margin: 0;
+}
+
+.language-switcher {
+  display: flex;
+  gap: var(--ff-space-1);
+}
+
+.language-switcher button {
+  border: 1px solid var(--ff-color-border-strong);
+  background: transparent;
+  color: var(--ff-color-text);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-2);
+  cursor: pointer;
+  font-weight: var(--ff-font-weight-semibold);
+}
+
+.language-switcher button.is-active {
+  background: var(--ff-color-primary);
+  border-color: var(--ff-color-primary);
+  color: var(--ff-color-on-primary);
+}
+
+.language-switcher button:disabled {
+  cursor: default;
+}
+
+.app-main {
+  padding-top: var(--ff-space-5);
+}
+
+.home-page .skeleton-note {
+  color: var(--ff-color-text-muted);
+  font-style: italic;
+}
+
+.status-legend {
+  list-style: none;
+  margin: var(--ff-space-4) 0 0;
+  padding: 0;
+  display: flex;
+  gap: var(--ff-space-5);
+}
+
+.status-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--ff-space-2);
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-2) var(--ff-space-3);
+}
+
+.status-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
+
+.status-dot--healthy {
+  background: var(--ff-color-success);
+}
+
+.status-dot--degraded {
+  background: var(--ff-color-warning);
+}
+
+.error-fallback {
+  margin-top: var(--ff-space-7);
+  padding: var(--ff-space-4);
+  border: 2px solid var(--ff-color-warning);
+  border-radius: var(--ff-radius-md);
+}
+
+.error-fallback button {
+  background: var(--ff-color-primary);
+  color: var(--ff-color-on-primary);
+  border: none;
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-2) var(--ff-space-4);
+  cursor: pointer;
+  font-weight: var(--ff-font-weight-semibold);
+}
+
+/* ===== 6. Login / auth (features/auth) ======================================
+   Layout propio fuera del shell. Los submits legacy quedan unificados con los
+   tokens de `.btn-primary` (WEB-01 los migrará a `class="btn btn-primary"`). */
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.login-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ff-space-4);
+  width: 100%;
+  max-width: var(--ff-layout-max-width);
+  margin: 0 auto;
+  padding: var(--ff-space-4);
+  border-bottom: 1px solid var(--ff-color-border);
+}
+
+.login-brand {
+  font-size: var(--ff-text-xl);
+  font-weight: var(--ff-font-weight-bold);
+}
+
+.login-main {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  padding: var(--ff-space-6) var(--ff-space-4) var(--ff-space-7);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 24rem;
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-lg);
+  padding: var(--ff-space-5);
+}
+
+.login-card h1 {
+  margin: 0 0 var(--ff-space-1);
+  font-size: var(--ff-text-2xl);
+}
+
+.login-subtitle {
+  margin: 0 0 var(--ff-space-4);
+  color: var(--ff-color-text-muted);
+}
+
+.login-form,
+.change-password-form,
+.invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+/* Contenedor legacy de campos: idéntico contrato que `.field`. */
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-1);
+}
+
+.form-field label {
+  font-weight: var(--ff-font-weight-semibold);
+}
+
+.login-submit,
+.change-password-submit,
+.invite-submit,
+.users-retry {
+  border: none;
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-2) var(--ff-space-4);
+  background: var(--ff-color-primary);
+  color: var(--ff-color-on-primary);
+  font-weight: var(--ff-font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--ff-transition-fast);
+}
+
+.login-submit:hover:not(:disabled),
+.change-password-submit:hover:not(:disabled),
+.invite-submit:hover:not(:disabled),
+.users-retry:hover:not(:disabled) {
+  background: var(--ff-color-primary-hover);
+}
+
+.login-submit:disabled,
+.change-password-submit:disabled,
+.invite-submit:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* ===== 7. Navegación del shell (spec 003 T7) ================================ */
+.app-nav {
+  display: flex;
+  gap: var(--ff-space-3);
+  margin-left: auto;
+}
+
+.app-nav__link {
+  color: var(--ff-color-primary);
+  text-decoration: none;
+  font-weight: var(--ff-font-weight-semibold);
+  padding: var(--ff-space-1) var(--ff-space-2);
+  border-radius: var(--ff-radius-sm);
+}
+
+.app-nav__link[aria-current='page'] {
+  background: var(--ff-color-primary-soft);
+}
+
+/* ===== 8. Gestión de usuarios (features/users, spec 003 T7) ================= */
+.users-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+.users-subtitle {
+  margin: 0;
+  color: var(--ff-color-text-muted);
+}
+
+.users-table caption {
+  caption-side: bottom;
+  color: var(--ff-color-text-muted);
+  font-size: var(--ff-text-sm);
+}
+
+.user-role-change {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ff-space-2);
+}
+
+.user-row-actions select,
+.users-pagination select {
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-2);
   font: inherit;
   color: inherit;
-  background: var(--ff-bg);
+  background: var(--ff-color-bg);
 }
 
 .user-action {
-  border: 1px solid var(--ff-muted);
-  border-radius: 6px;
-  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-3);
   background: transparent;
-  color: var(--ff-fg);
+  color: var(--ff-color-text);
   cursor: pointer;
-  font-weight: 600;
-  font-size: 0.85rem;
+  font-weight: var(--ff-font-weight-semibold);
+  font-size: var(--ff-text-sm);
 }
 
 .user-action:hover:not(:disabled) {
-  border-color: var(--ff-accent);
-  color: var(--ff-accent);
+  border-color: var(--ff-color-primary);
+  color: var(--ff-color-primary);
 }
 
 .user-action--danger {
-  border-color: var(--ff-warn);
-  color: var(--ff-warn);
+  border-color: var(--ff-color-danger);
+  color: var(--ff-color-danger);
 }
 
 .user-action-confirm {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  color: var(--ff-warn);
+  gap: var(--ff-space-2);
+  font-size: var(--ff-text-sm);
+  color: var(--ff-color-danger);
 }
 
 .user-action:disabled,
@@ -468,24 +1083,24 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--ff-space-3);
 }
 
 .users-pagination__summary {
   margin: 0;
-  color: var(--ff-muted);
-  font-size: 0.9rem;
+  color: var(--ff-color-text-muted);
+  font-size: var(--ff-text-sm);
   margin-right: auto;
 }
 
 .users-page-button {
-  border: 1px solid var(--ff-muted);
-  border-radius: 6px;
-  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-3);
   background: transparent;
-  color: var(--ff-fg);
+  color: var(--ff-color-text);
   cursor: pointer;
-  font-weight: 600;
+  font-weight: var(--ff-font-weight-semibold);
 }
 
 .users-page-button:disabled {
@@ -493,53 +1108,162 @@ a:focus-visible {
   cursor: default;
 }
 
-.users-pagination select {
-  border: 1px solid var(--ff-muted);
-  border-radius: 6px;
-  padding: 0.3rem 0.5rem;
-  font: inherit;
-  color: inherit;
-  background: var(--ff-bg);
-}
-
-.users-retry {
-  margin-top: 0.5rem;
-  border: none;
-  border-radius: 6px;
-  padding: 0.4rem 0.9rem;
-  background: var(--ff-accent);
-  color: #ffffff;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-/* Invitación (features/users). */
+/* ===== 9. Invitación (features/users) ====================================== */
 .invite-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  border: 1px solid color-mix(in srgb, var(--ff-fg) 20%, transparent);
-  border-radius: 12px;
-  padding: 1.25rem;
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-lg);
+  padding: var(--ff-space-5);
 }
 
 .invite-form h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: var(--ff-text-lg);
 }
 
 .invite-submit {
   align-self: flex-start;
-  border: none;
-  border-radius: 6px;
-  padding: 0.6rem 0.9rem;
-  background: var(--ff-accent);
-  color: #ffffff;
-  font-weight: 600;
+}
+
+/* ===== 10. 2FA (features/auth/two-factor, spec 004 WEB-01) ==================
+   Clases propias del flujo de verificación en dos pasos. Toda la paleta/medidas
+   sale de los tokens: cero valores crudos, cero estilos inline (§5). */
+
+/* Página de seguridad: tarjetas apiladas con ritmo del espaciado base. */
+.settings-security {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+/* Fallback de enlace para acciones secundarias sobre texto (re-login). */
+.link-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ff-color-primary);
+  font: inherit;
+  font-weight: var(--ff-font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
   cursor: pointer;
 }
 
-.invite-submit:disabled {
-  opacity: 0.7;
-  cursor: progress;
+.link-button:hover {
+  color: var(--ff-color-primary-hover);
 }
+
+/* QR centrado: imagen sobre fondo blanco (los QR escanean mejor sin tinte de
+   tema) y borde fuerte ≥3:1 UI no textual. */
+.two-factor-setup__qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ff-space-2);
+  margin: var(--ff-space-3) 0;
+}
+
+.two-factor-setup__qr-image {
+  display: block;
+  width: 14rem;
+  height: 14rem;
+  padding: var(--ff-space-2);
+  background: #ffffff;
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-md);
+}
+
+.two-factor-setup__step2 {
+  margin: var(--ff-space-4) 0 0;
+  font-size: var(--ff-text-lg);
+}
+
+/* Secreto Base32 en mono, seleccionable, sobre superficie sutil. */
+.two-factor-setup__secret {
+  display: block;
+  margin: var(--ff-space-1) 0 var(--ff-space-2);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-color-bg-subtle);
+  font-family: var(--ff-font-family-mono);
+  font-size: var(--ff-text-sm);
+  letter-spacing: 0.08em;
+  word-break: break-all;
+}
+
+/* Formularios del feature (activar, challenge, modales): campos verticales. */
+.two-factor-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+  margin-top: var(--ff-space-3);
+}
+
+.two-factor-challenge__relogin {
+  margin: var(--ff-space-4) 0 0;
+  text-align: center;
+}
+
+/* Códigos de recuperación: rejilla mono de 10, legible y copiable. */
+.two-factor-recovery__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-3);
+  margin-top: var(--ff-space-3);
+}
+
+.recovery-codes {
+  list-style: none;
+  margin: var(--ff-space-3) 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--ff-space-2);
+}
+
+.recovery-codes__item {
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-color-bg-subtle);
+  text-align: center;
+}
+
+.recovery-codes__value {
+  display: inline-block;
+  padding: var(--ff-space-1) var(--ff-space-2);
+  font-family: var(--ff-font-family-mono);
+  font-size: var(--ff-text-base);
+  letter-spacing: 0.1em;
+}
+
+/* Acción alineada a la derecha del modal de 2FA (dentro de `.two-factor-form`,
+   fuera del `<footer>` del contrato cuando el pie es parte del formulario). */
+.modal__footer--form {
+  margin-top: var(--ff-space-4);
+}
+
+.modal__body-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-3);
+}
+
+/* ===== 11. Privacidad RGPD (features/privacy, spec 004 WEB-02/T8) ===========
+   Reutiliza tarjetas, alertas y modales del sistema (§10); solo aporta el ritmo
+   de la página y el énfasis de la zona de riesgo. Tokens D10: cero valores
+   crudos, cero estilos inline (§5). */
+
+/* Página de privacidad: tarjetas apiladas con el espaciado base. */
+.settings-privacy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+/* Zona de riesgo del borrado: borde de estado peligro para delimitar la acción
+   irreversible dentro de la `.card` estándar. */
+.card--danger {
+  border-color: var(--ff-color-danger);
+}
+

@@ -46,6 +46,32 @@ public sealed class EfRefreshTokenStore(FixedfyDbContext dbContext) : IRefreshTo
             .Where(t => t.UserId == userId && t.RevokedAt == null)
             .ToListAsync(cancellationToken);
 
+    /// <summary>
+    /// Spec 004 (US-6/H-16): metadatos de TODAS las sesiones del usuario para el export RGPD —
+    /// <c>createdAt / expiresAt / revokedAt</c> — con proyección SIN hashes, sin secretos y sin
+    /// IP/UA (mínimos datos: el export jamás incluye material de autenticación, D6/AGENTS §3).
+    /// Lectura por <c>UserId</c> (único global, sin filtro de tenant que aplicar en
+    /// <c>RefreshTokens</c>) y <c>AsNoTracking</c>: es una lectura de export, no una mutación.
+    /// </summary>
+    public async Task<IReadOnlyList<RefreshTokenSessionMetadata>> GetSessionMetadataByUserAsync(
+        UserId userId,
+        CancellationToken cancellationToken = default)
+    {
+        var sessions = await dbContext.RefreshTokens
+            .AsNoTracking()
+            .Where(token => token.UserId == userId)
+            .Select(token => new RefreshTokenSessionMetadata(
+                token.CreatedAt,
+                token.ExpiresAt,
+                token.RevokedAt))
+            .ToListAsync(cancellationToken);
+
+        // Orden en MEMORIA (no SQL): el ORDER BY sobre DateTimeOffset no es traducible en todos
+        // los proveedores (SQLite) y la agnóstica de motor manda (AGENTS §4); la lista está
+        // acotada por usuario, de modo que el ordenado en cliente es inocuo.
+        return [.. sessions.OrderBy(session => session.CreatedAt)];
+    }
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try

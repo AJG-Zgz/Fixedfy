@@ -60,6 +60,23 @@ public static class AuthEndpoints
             .WithName("AuthLogin")
             .Accepts<LoginRequest>("application/json")
             .Produces<AuthResponse>(StatusCodes.Status200OK)
+            .Produces<TwoFactorChallengeResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // Spec 004 (US-2/H-12): segundo paso del login con 2FA. ANÓNIMO explícito (C-01: la
+        // omisión es el defecto; la "autorización" la aporta el challenge opaco de un solo uso,
+        // que es la credencial del comando). Sin políticas ni gates: no hay usuario autenticado
+        // todavía, solo el token de challenge que el handler valida por BD.
+        group.MapPost("/2fa/verify", VerifyTwoFactorAsync)
+            .AllowAnonymous()
+            .WithName("AuthTwoFactorVerify")
+            .Accepts<TwoFactorVerifyRequest>("application/json")
+            .Produces<AuthResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -69,7 +86,10 @@ public static class AuthEndpoints
 
         group.MapPost("/refresh", RefreshAsync)
             .AllowAnonymous()
+            // Matriz de exenciones (spec 004, S-01): exentos de AMBOS gates (aunque el endpoint es
+            // anónimo y no consume política, se declara la postura del contrato).
             .SkipPasswordChangeGate()
+            .SkipTwoFactorGate()
             .WithName("AuthRefresh")
             .Produces<AuthResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -78,7 +98,10 @@ public static class AuthEndpoints
 
         group.MapPost("/logout", LogoutAsync)
             .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
+            // Matriz de exenciones (spec 004, S-01): cerrar sesión con password pendiente o sin 2FA
+            // no puede quedar bloqueado (salir no agranda la superficie de ataque).
             .SkipPasswordChangeGate()
+            .SkipTwoFactorGate()
             .WithName("AuthLogout")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
@@ -105,11 +128,68 @@ public static class AuthEndpoints
             return await WriteProblemAsync(httpContext, result.Error, authOptions.Value);
         }
 
+        // Spec 004 (US-2/H-05): rama 2FA del login. El comando devolvió tokens VACÍOS + challenge:
+        // responde el cuerpo REDUCIDO del contrato sin tokens y sin cookie; la sesión real la
+        // emite /auth/2fa/verify. El challenge jamás se registra (H-05) y sale UNA sola vez.
+        if (result.Value.TwoFactorRequired)
+        {
+            return Results.Ok(new TwoFactorChallengeResponse(
+                TwoFactorRequired: true,
+                result.Value.TwoFactorToken!,
+                result.Value.ChallengeExpiresIn));
+        }
+
         AppendRefreshCookie(httpContext, result.Value.RefreshToken, result.Value.RefreshTokenExpiresAt);
         return Results.Ok(new AuthResponse(
             result.Value.AccessToken,
             ExpiresInSeconds(authOptions.Value),
-            result.Value.PasswordChangeRequired));
+            result.Value.PasswordChangeRequired,
+            TwoFactorRequired: false));
+    }
+
+    /// <summary>
+    /// US-2 (spec 004): segundo paso del login. El challenge opaco ES la credencial (AllowAnonymous
+    /// explícito, C-01/H-12); el éxito emite la sesión COMPLETA de 002 — mismo cuerpo que el login
+    /// sin 2FA (H-05) — más la cookie httpOnly de refresh. Los fallos van por
+    /// <see cref="TenancyProblemWriter"/>: <c>401 TwoFactorTokenInvalid</c> uniforme (usado/expirado/
+    /// ajeno/2FA desactivada, S-11), <c>400 TwoFactorCodeInvalid</c>, <c>403 TwoFactorLocked</c>
+    /// (sin Retry-After: el challenge bloqueado no tiene TTL; se sale con un login nuevo) y
+    /// <c>429 RateLimitExceeded</c> con <c>Retry-After</c> (ventana de verify, H-15).
+    /// </summary>
+    private static async Task<IResult> VerifyTwoFactorAsync(
+        TwoFactorVerifyRequest request,
+        HttpContext httpContext,
+        ISender sender,
+        IOptions<AuthOptions> authOptions,
+        CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new VerifyTwoFactorCommand(
+                request.TwoFactorToken ?? string.Empty,
+                request.Code ?? string.Empty,
+                ClientIp(httpContext),
+                ClientUserAgent(httpContext)),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            await TenancyProblemWriter.WriteAsync(
+                httpContext,
+                result.Error,
+                result.Error == AuthErrors.RateLimitExceeded
+                    ? TenancyProblemWriter.RetryAfterFrom(
+                        authOptions.Value, authOptions.Value.RateLimitTwoFactorVerifyWindowMinutes)
+                    : null);
+
+            return Results.Empty;
+        }
+
+        AppendRefreshCookie(httpContext, result.Value.RefreshToken, result.Value.RefreshTokenExpiresAt);
+        return Results.Ok(new AuthResponse(
+            result.Value.AccessToken,
+            ExpiresInSeconds(authOptions.Value),
+            result.Value.PasswordChangeRequired,
+            TwoFactorRequired: false));
     }
 
     private static async Task<IResult> RefreshAsync(
@@ -263,7 +343,12 @@ public static class AuthEndpoints
     private static void AppendRefreshCookie(HttpContext httpContext, string token, DateTimeOffset expiresAt)
         => httpContext.Response.Cookies.Append(RefreshTokenCookieName, token, BuildCookieOptions(expiresAt));
 
-    private static void DeleteRefreshCookie(HttpContext httpContext)
+    /// <summary>
+    /// Borra la cookie de refresh con la MISMA opciones de emisión (path/httpOnly/secure). Internal:
+    /// <c>DELETE /api/v1/me</c> (spec 004 US-7) la limpia al anonimizar la cuenta (sesiones revocadas;
+    /// el token residual no debe quedar en el cliente).
+    /// </summary>
+    internal static void DeleteRefreshCookie(HttpContext httpContext)
         => httpContext.Response.Cookies.Delete(RefreshTokenCookieName, BuildCookieOptions());
 
     private static CookieOptions BuildCookieOptions(DateTimeOffset? expiresAt = null) => new()

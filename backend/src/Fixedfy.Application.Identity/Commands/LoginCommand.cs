@@ -46,9 +46,13 @@ public sealed class LoginCommandHandler(
     IMembershipResolver membershipResolver,
     IPublisher publisher,
     IDateTimeProvider clock,
-    IOptions<AuthOptions> options) : IRequestHandler<LoginCommand, Result<AuthTokens>>
+    IOptions<AuthOptions> options,
+    IChallengeTokenGenerator? challengeTokenGenerator = null) : IRequestHandler<LoginCommand, Result<AuthTokens>>
 {
     private readonly AuthOptions _options = options.Value;
+
+    /// <summary>H-05: emisión de sesión ÚNICA, compartida con VerifyTwoFactorCommand.</summary>
+    private readonly SessionIssuer _sessions = new(jwtTokenGenerator, refreshTokens, clock);
 
     public async Task<Result<AuthTokens>> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
@@ -109,6 +113,13 @@ public sealed class LoginCommandHandler(
 
         if (!user.IsActive)
         {
+            // BE-A-01 (AUD-01): ecualización temporal para la rama de cuenta INACTIVA — ejecuta
+            // la MISMA verificación Argon2id que las ramas 401 existentes (email inexistente,
+            // contraseña errónea) ANTES del 401 idéntico, para que la latencia corta no delatee
+            // qué cuentas están desactivadas (enumeración parcial del estado). El resultado se
+            // descarta: la respuesta es siempre InvalidCredentials.
+            passwordHasher.Verify(request.Password, DummyHash());
+
             return Result.Failure<AuthTokens>(AuthErrors.InvalidCredentials);
         }
 
@@ -149,6 +160,48 @@ public sealed class LoginCommandHandler(
 
         var tenantId = membership.OrganizationId;
 
+        // ------------------------------------------------------------------ Spec 004 (US-2/H-05): rama 2FA
+        //
+        // Con 2FA habilitado el login NO emite tokens: emite un challenge opaco de un solo
+        // propósito (≥128 bits vía puerto BE-03; en BD SOLO su hash SHA-256, helper local
+        // ChallengeTokenHasher) en la MISMA transacción (H3) y responde
+        // {two-factor-required: true, two-factor-token, expires-in}. La sesión real se emite en
+        // VerifyTwoFactorCommand con el mismo SessionIssuer (H-05). La auditoría del pipeline
+        // registra TwoFactorChallengeIssued — NUNCA LoginFailed ni LoginSuccess (H-05).
+        if (user.TwoFactorEnabled)
+        {
+            // Colecciones hidratadas: IssueTwoFactorChallenge limpia el challenge anterior
+            // (regla §6-1: máximo UNO activo; delete-orphan en DB-01 elimina la fila previa).
+            user = await users.GetByIdWithTwoFactorStateAsync(user.Id, cancellationToken) ?? user;
+
+            // Puerto transicional (BE-02→BE-03): guard explícito, nunca un NRE silencioso.
+            var generator = PortGuards.Required(challengeTokenGenerator);
+            var challengeToken = generator.CreateToken();
+            var ttl = TimeSpan.FromSeconds(_options.TwoFactorChallengeTtlSeconds);
+
+            var issue = user.IssueTwoFactorChallenge(
+                ChallengeTokenHasher.Hash(challengeToken), ttl, clock, tenantId);
+            if (issue.IsFailure)
+            {
+                return Result.Failure<AuthTokens>(issue.Error);
+            }
+
+            await users.SaveChangesAsync(cancellationToken);
+            await PublishDomainEventsAsync(user, cancellationToken);
+
+            return Result.Success(new AuthTokens(
+                user.Id.Value,
+                tenantId,
+                AccessToken: string.Empty,
+                AccessTokenExpiresAt: now,
+                RefreshToken: string.Empty,
+                RefreshTokenExpiresAt: now,
+                membership.PasswordChangeRequired,
+                TwoFactorRequired: true,
+                TwoFactorToken: challengeToken,
+                ChallengeExpiresIn: (int)ttl.TotalSeconds));
+        }
+
         var login = user.RecordLoginSuccess(clock, tenantId);
         if (login.IsFailure)
         {
@@ -157,31 +210,14 @@ public sealed class LoginCommandHandler(
 
         // H8: el slug del claim tenant_slug se resuelve de la membership en BD EN LA EMISIÓN
         // (snapshot del resolver); el guard X-Tenant-Slug contrasta claim-vs-cabecera sin lookup.
-        var accessToken = jwtTokenGenerator.GenerateAccessToken(
-            user.Id, tenantId, membership.OrganizationSlug, now);
-        var refreshSecret = RefreshTokenSecret.Create();
-        var refreshToken = RefreshToken.Create(
-            user.Id,
-            tenantId,
-            RefreshTokenSecret.Hash(refreshSecret),
-            previousTokenHash: null,
-            expiresAt: now.AddDays(_options.RefreshTokenDays),
-            clock,
-            request.IpAddress,
-            request.UserAgent);
+        var tokens = await _sessions.IssueAsync(
+            user, membership, request.IpAddress, request.UserAgent,
+            TimeSpan.FromDays(_options.RefreshTokenDays), cancellationToken);
 
-        await refreshTokens.AddAsync(refreshToken, cancellationToken);
         await users.SaveChangesAsync(cancellationToken);
         await PublishDomainEventsAsync(user, cancellationToken);
 
-        return Result.Success(new AuthTokens(
-            user.Id,
-            tenantId,
-            accessToken.Token,
-            accessToken.ExpiresAt,
-            refreshSecret,
-            refreshToken.ExpiresAt,
-            membership.PasswordChangeRequired));
+        return Result.Success(tokens);
     }
 
     private async Task PublishDomainEventsAsync(User user, CancellationToken cancellationToken)
@@ -195,10 +231,10 @@ public sealed class LoginCommandHandler(
     }
 
     /// <summary>
-    /// Hash señuelo para la ecualización temporal del login con email inexistente (CO-007).
-    /// Perezoso: solo se deriva la primera vez que un email desconocido llega a esta instancia;
-    /// el secreto es aleatorio por derivación, así que la cadena resultante no es la credencial
-    /// de ninguna cuenta.
+    /// Hash señuelo para la ecualización temporal del login (CO-007 email inexistente + BE-A-01
+    /// cuenta inactiva). Perezoso: solo se deriva la primera vez que una rama 401 lo necesita en
+    /// esta instancia; el secreto es aleatorio por derivación, así que la cadena resultante no
+    /// es la credencial de ninguna cuenta.
     /// </summary>
     private string DummyHash() => _dummyHash ??= passwordHasher.Hash(
         "fixedfy-dummy:" + Guid.NewGuid().ToString("N"));

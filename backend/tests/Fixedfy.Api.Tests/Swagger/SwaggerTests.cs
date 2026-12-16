@@ -55,4 +55,33 @@ public sealed class SwaggerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    /// <summary>
+    /// Spec 004 (T5): el documento OpenAPI expone los endpoints de 2FA/privacidad y documenta los
+    /// valores de UN SOLO USO/MOSTRAR (secret/otpauth-uri/two-factor-token/recovery-codes).
+    /// </summary>
+    [Fact]
+    public async Task SwaggerJson_DocumentsTwoFactorSingleUseValues()
+    {
+        using var factory = new FixedfyApiFactory();
+
+        var response = await factory.CreateClient().GetAsync(OpenApiSetup.DocumentPath);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var document = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(document);
+        var paths = json.RootElement.GetProperty("paths").EnumerateObject().Select(path => path.Name).ToList();
+
+        Assert.Contains("/api/v1/me/2fa/setup", paths);
+        Assert.Contains("/api/v1/me/2fa/activate", paths);
+        Assert.Contains("/api/v1/me/2fa/recovery-codes/regenerate", paths);
+        Assert.Contains("/api/v1/me/2fa/disable", paths);
+        Assert.Contains("/api/v1/auth/2fa/verify", paths);
+        Assert.Contains("/api/v1/me/export", paths);
+        Assert.Contains("/api/v1/me", paths);
+
+        // El secreto y el challenge se documentan como de un solo uso/mostrar (spec §5).
+        Assert.Contains("Se muestra UNA VEZ", document, StringComparison.Ordinal);
+        Assert.Contains("solo propósito", document, StringComparison.Ordinal);
+    }
 }

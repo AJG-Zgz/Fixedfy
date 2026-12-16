@@ -45,7 +45,8 @@ public class LoginCommandHandlerTests
             new FakeMembershipResolver(membership),
             Substitute.For<IPublisher>(),
             _clock,
-            Microsoft.Extensions.Options.Options.Create(new AuthOptions()));
+            Microsoft.Extensions.Options.Options.Create(new AuthOptions()),
+            new FakeChallengeTokenGenerator());
 
     [Fact]
     public async Task Login_Success_ReturnsTokens()
@@ -139,6 +140,82 @@ public class LoginCommandHandlerTests
         var dummyHash = hasher.HashCalls.Single();
         hasher.VerifyCalls.Should().ContainSingle(call =>
             call.Password == "Secret123!" && call.Hash == dummyHash);
+    }
+
+    /// <summary>
+    /// BE-A-01 (AUD-01): una cuenta INACTIVA ejecuta la MISMA verificación señuelo (EXACTAMENTE
+    /// una llamada a <c>IPasswordHasher.Verify</c>) antes del 401 idéntico — con la ecualización
+    /// incompleta, la rama rápida delataría qué cuentas están desactivadas (enumeración parcial
+    /// del estado). La verificación va contra el hash señuelo, NUNCA contra el hash real de la
+    /// cuenta (que no debe quedar attackable como credencial).
+    /// </summary>
+    [Fact]
+    public async Task Login_InactiveAccount_RunsDummyVerification_BeforeIdenticalFailure()
+    {
+        var hasher = new CountingPasswordHasher();
+        var user = TestUsers.CreateUser(clock: _clock);
+        user.Deactivate();
+        var handler = CreateHandler(hasher, user);
+
+        var result = await handler.Handle(
+            new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be(AuthErrors.InvalidCredentials.Code);
+
+        hasher.HashCalls.Should().HaveCount(1);
+        var dummyHash = hasher.HashCalls.Single();
+        dummyHash.Should().NotBe(user.PasswordHash.Value);
+        hasher.VerifyCalls.Should().ContainSingle(call =>
+            call.Password == "Secret123!" && call.Hash == dummyHash);
+    }
+
+    /// <summary>
+    /// BE-A-01 (AUD-01): la rama de contraseña errónea también hace EXACTAMENTE UNA verificación
+    /// (contra el hash real de la cuenta), de modo que las tres ramas de 401 comparten el coste
+    /// Argon2id y ninguna es distinguible por timing desde el cliente.
+    /// </summary>
+    [Fact]
+    public async Task Login_WrongPassword_PerformsExactlyOneVerification()
+    {
+        var hasher = new CountingPasswordHasher();
+        var user = TestUsers.CreateUser(clock: _clock);
+        var handler = CreateHandler(hasher, user);
+
+        var result = await handler.Handle(
+            new LoginCommand("user@fixedfy.test", "WrongPass123!", "10.0.0.1", "test-agent"), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be(AuthErrors.InvalidCredentials.Code);
+
+        hasher.HashCalls.Should().BeEmpty(); // usuario existente: no se deriva señuelo.
+        hasher.VerifyCalls.Should().ContainSingle(call =>
+            call.Password == "WrongPass123!" && call.Hash == user.PasswordHash.Value);
+    }
+
+    /// <summary>
+    /// BE-A-01 (AUD-01): la verificación señuelo de la cuenta inactiva usa el hash señuelo
+    /// PEREZOSO (una sola derivación aunque haya varios intentos), mismo patrón CO-007.
+    /// </summary>
+    [Fact]
+    public async Task Login_InactiveAccount_ReusesDummyHash_AcrossAttempts()
+    {
+        var hasher = new CountingPasswordHasher();
+        var user = TestUsers.CreateUser(clock: _clock);
+        user.Deactivate();
+        var handler = CreateHandler(hasher, user);
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var result = await handler.Handle(
+                new LoginCommand("user@fixedfy.test", "Secret123!", "10.0.0.1", "test-agent"), default);
+
+            result.Error.Code.Should().Be(AuthErrors.InvalidCredentials.Code);
+        }
+
+        hasher.HashCalls.Should().HaveCount(1);
+        hasher.VerifyCalls.Should().HaveCount(3);
+        hasher.VerifyCalls.Select(call => call.Hash).Should().OnlyContain(hash => hash == hasher.HashCalls.Single());
     }
 
     /// <summary>
