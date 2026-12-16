@@ -23,11 +23,11 @@
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` + Migrations + `Fixedfy.Infrastructure.Tests`
   - Acceptance: unique `(OrganizationId, Reference)`; convención de tenant; contador con UPDATE condicional + version; **test de concurrencia en Postgres y SQL Server**; sin SQL de motor; deriva "No changes". ✔ (6/6 real)
 
-- [ ] T4 Api: endpoints (`POST/GET/GET{id}`), ProblemDetails ES/EN, `X-Total-Count`, cuota (provider denegante), swagger kebab + guardián, integración
+- [ ] T4 Api: endpoints (`POST/GET/GET{id}`), ProblemDetails ES/EN, `X-Total-Count`, cuota (provider denegante), swagger kebab + guardián, integración *(PARCIAL — parada 2026-12-16 por decisión del usuario; commit `6dce796`; 30/31 offline; 1 fallo de orden DESC sin diagnosticar; regresión completa, format y dual-BD pendientes — PENDING_DYNAMIC_TEST)*
   - Owner: backend-implementer
   - Depends on: T3
   - Scope: `backend/src/Fixedfy.Api/**` + `backend/tests/FixedfyApi.Tests/**`
-  - Acceptance: US-1…US-3 dual-BD; aislamiento y 403 probados; 422/404/403 según contrato; regresión offline verde; format limpio.
+  - Acceptance: US-1…US-3 dual-BD; aislamiento y 403 probados; 422/404/403 según contrato; regresión offline verde; format limpio. → **pendiente de completar al reanudar** (pasos 1-5 en tasks de specs/006)
 
 ## Web y móvil
 
