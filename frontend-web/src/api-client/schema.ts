@@ -272,6 +272,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista las categorias del tenant (incluidas inactivas); el primer GET de un tenant vacio siembra los defaults (spec 005 US-1/US-2) */
+        get: operations["listCategories"];
+        put?: never;
+        /** Crea una categoria (permiso Tenant:Configure; spec 005 US-3) */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edicion parcial: nombre/descripcion/estado (permiso Tenant:Configure; spec 005 US-4; sin borrado fisico) */
+        patch: operations["updateCategory"];
+        trace?: never;
+    };
+    "/api/v1/priorities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista las prioridades del tenant (incluidas inactivas); el primer GET de un tenant vacio siembra los defaults (spec 005 US-1/US-2) */
+        get: operations["listPriorities"];
+        put?: never;
+        /** Crea una prioridad (permiso Tenant:Configure; spec 005 US-3) */
+        post: operations["createPriority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/priorities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edicion parcial: nombre/orden/estado (permiso Tenant:Configure; spec 005 US-4; sin borrado fisico) */
+        patch: operations["updatePriority"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -408,7 +478,7 @@ export interface components {
             status?: number;
             detail?: string;
             instance?: string;
-            /** @description Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory) */
+            /** @description Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory, CategoryDuplicateName, PriorityDuplicateName, TaxonomyLimitExceeded, CategoryNotFound, PriorityNotFound) */
             code: string;
             /** @description Segundos hasta poder reintentar (AccountLocked) */
             "retry-after-seconds"?: number;
@@ -416,6 +486,108 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        CategoryResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id: string;
+            /**
+             * @description Nombre visible (dato del tenant, editable)
+             * @example Hardware
+             */
+            name: string;
+            /**
+             * @description Descripcion opcional del tenant
+             * @example Averias fisicas de equipos
+             */
+            description?: string | null;
+            /** @description La lista incluye TAMBIEN las inactivas (sin borrado fisico; D2) */
+            "is-active": boolean;
+            /**
+             * Format: date-time
+             * @description Alta en la organizacion (UTC)
+             */
+            "created-at": string;
+        };
+        CreateCategoryRequest: {
+            /**
+             * @description Nombre visible de la categoria (1..100; trim; unico por organizacion, sin distinguir mayusculas)
+             * @example Hardware
+             */
+            name?: string | null;
+            /**
+             * @description Descripcion opcional (<=500; cadena vacia significa sin descripcion)
+             * @example Averias fisicas de equipos
+             */
+            description?: string | null;
+        };
+        UpdateCategoryRequest: {
+            /**
+             * @description Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio
+             * @example Hardware
+             */
+            name?: string | null;
+            /**
+             * @description Descripcion a fijar (<=500); "" limpia; omitida = sin cambio
+             * @example Averias fisicas de equipos
+             */
+            description?: string | null;
+            /** @description Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra */
+            "is-active"?: boolean | null;
+        };
+        PriorityResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id: string;
+            /**
+             * @description Nombre visible (dato del tenant, editable)
+             * @example Media
+             */
+            name: string;
+            /**
+             * Format: int32
+             * @description Orden de presentacion 1..100 (empates se rompen por nombre)
+             */
+            "sort-order": number;
+            /** @description La lista incluye TAMBIEN las inactivas (sin borrado fisico; D2) */
+            "is-active": boolean;
+            /**
+             * Format: date-time
+             * @description Alta en la organizacion (UTC)
+             */
+            "created-at": string;
+        };
+        CreatePriorityRequest: {
+            /**
+             * @description Nombre visible de la prioridad (1..100; unico por organizacion, sin distinguir mayusculas)
+             * @example Media
+             */
+            name?: string | null;
+            /**
+             * Format: int32
+             * @description Orden de presentacion 1..100 (empates se rompen por nombre)
+             */
+            "sort-order"?: number | null;
+        };
+        UpdatePriorityRequest: {
+            /**
+             * @description Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio
+             * @example Media
+             */
+            name?: string | null;
+            /**
+             * Format: int32
+             * @description Nuevo orden 1..100; omitido = sin cambio
+             */
+            "sort-order"?: number | null;
+            /** @description Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra */
+            "is-active"?: boolean | null;
         };
     };
     responses: never;
@@ -1453,6 +1625,368 @@ export interface operations {
                 headers: {
                     /** @description Segundos hasta poder reintentar */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categorias completas ordenadas por nombre (NameKey); sin paginacion (techo 200 por organizacion) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"][];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Categoria creada; Location /api/v1/categories/{id} */
+            201: {
+                headers: {
+                    /** @description URI de la categoria creada */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Validacion de forma (ValidationFailed): nombre ausente/vacio o descripcion >500 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre ya existente en la organizacion (CategoryDuplicateName; sin distinguir mayusculas ni espacios) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Limite de taxonomia superado (TaxonomyLimitExceeded: maximo 200 categorias por organizacion, activas o no) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la categoria (id de otra organizacion => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Categoria actualizada (UpdatedAt fijado; los cambios de nombre re-validan la unicidad) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Cuerpo sin campos aplicables o campos invalidos (ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Categoria inexistente o de otra organizacion (CategoryNotFound; identico en ambos casos, no filtra existencias) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre en conflicto con otra categoria del tenant (CategoryDuplicateName) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPriorities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prioridades completas ordenadas por sort-order y luego nombre; sin paginacion (techo 200 por organizacion) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityResponse"][];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createPriority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePriorityRequest"];
+            };
+        };
+        responses: {
+            /** @description Prioridad creada; Location /api/v1/priorities/{id} */
+            201: {
+                headers: {
+                    /** @description URI de la prioridad creada */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityResponse"];
+                };
+            };
+            /** @description Validacion de forma (ValidationFailed): nombre ausente/vacio o sort-order fuera de 1..100 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre ya existente en la organizacion (PriorityDuplicateName; sin distinguir mayusculas ni espacios) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Limite de taxonomia superado (TaxonomyLimitExceeded: maximo 200 prioridades por organizacion, activas o no) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updatePriority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la prioridad (id de otra organizacion => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePriorityRequest"];
+            };
+        };
+        responses: {
+            /** @description Prioridad actualizada (UpdatedAt fijado; los cambios de nombre re-validan la unicidad) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityResponse"];
+                };
+            };
+            /** @description Cuerpo sin campos aplicables o campos invalidos (ValidationFailed; sort-order siempre 1..100 si viene) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Prioridad inexistente o de otra organizacion (PriorityNotFound; identico en ambos casos, no filtra existencias) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre en conflicto con otra prioridad del tenant (PriorityDuplicateName) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
