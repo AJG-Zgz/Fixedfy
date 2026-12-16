@@ -19,12 +19,12 @@
   - Acceptance: handlers con `TenantId` desde `ITenantContext`; sin DbContext/Identity/Billing; errores tipados (`DuplicateName`, `NotFound` uniforme, `TaxonomyLimitExceeded`); semilla todo-o-nada idempotente con repo en memoria. ✔
   - Tests: unit de handlers y validadores (éxito/errores US-1…US-4). ✔
 
-- [ ] T3 Persistence: configuraciones EF, repos, migración aditiva `AddTicketingTaxonomy`
+- [x] T3 Persistence: configuraciones EF, repos, migración aditiva `AddTicketingTaxonomy` *(completado 2026-12-16: offline Infra 278/278; dual-BD REAL 24/24 (Postgres 16 + SQL Server 2022) — sin PENDING_DYNAMIC_TEST; "No changes" en deriva; decisiones aceptadas: timestamp manual, translator conservador re-lanza original ante señal mixta; commit `0cd8b4f`)*
   - Owner: database-implementer
   - Depends on: T2
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` + Migrations + `Fixedfy.Infrastructure.Tests`
-  - Acceptance: índice único `(OrganizationId, NameKey)`; convención de tenant activa por `OrganizationId`; sin SQL de motor; deriva "No changes"; seed dev sin cambios.
-  - Tests: dual-BD (Postgres + SQL Server) de migración, unique y filtro global.
+  - Acceptance: índice único `(OrganizationId, NameKey)`; convención de tenant activa por `OrganizationId`; sin SQL de motor; deriva "No changes"; seed dev sin cambios. ✔
+  - Tests: dual-BD (Postgres + SQL Server) de migración, unique y filtro global. ✔ (24/24 real)
 
 - [ ] T4 Api: endpoints, políticas (`Authenticated` lectura / `Tenant:Configure` mutación), ProblemDetails ES/EN, Swagger, integración y seguridad negativa
   - Owner: backend-implementer
