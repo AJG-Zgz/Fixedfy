@@ -42,5 +42,5 @@
 
 - [x] **T6 — Verificación spec↔código** — Owner: orquestador (skill `openspec-verify-change`) — Depends: T5 — ✅ **COMPLETADO 2026-12-16**
   - Aceptación: 4/4 requisitos ADDED con implementación localizada y 13/13 escenarios cubiertos por tests o registrados como pendiente externo (H-04); 0 críticos, 1 warning (H-04 PENDING_DYNAMIC_TEST — no PASS), 2 sugerencias; triage completo en `openspec/changes/ticketing-taxonomy/verification-report.md`. Veredicto: **Ready for archive (with noted improvements)**, condicionado a la decisión del usuario sobre H-04 en T7.
-- [ ] **T7 — Cierre de cambio (sync + archivo)** — Owner: orquestador — Depends: T6
-  - Aceptación: hallazgos con triage (ACCEPTED/DEFERRED/REJECTED/FALSE_POSITIVE/NEEDS_INVESTIGATION justificado); specs sincronizadas; archivo OpenSpec si todo está en verde. La auditoría OWASP de **puerta de fase** (owasp-security-coordinator, ámbito Fase 2) se ejecuta al cerrar 006–008 junto a esta spec, según roadmap §2.4.
+- [x] **T7 — Cierre de cambio (sync + archivo)** — Owner: orquestador — Depends: T6 — ✅ **COMPLETADO 2026-12-16**
+  - Aceptación: triage completo (H-01 FIXED, H-02 ACCEPTED, H-03/H-05a/H-05b DEFERRED con responsable 006/015, H-06 SUGGESTION, H-04 **PASS tras E2E real** — residuo: click-through de UI como verificación humana de demo); specs sincronizadas (`openspec/specs/ticketing-taxonomy/`); archivo OpenSpec `2026-12-16-ticketing-taxonomy`. Auditoría OWASP de **puerta de fase** (owasp-security-coordinator, ámbito Fase 2) pendiente de ejecución al cerrar 006–008, según roadmap §2.4.
