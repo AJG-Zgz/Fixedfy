@@ -55,11 +55,42 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
             .CountAsync(incident => incident.OrganizationId == organizationId, cancellationToken);
 
     /// <summary>
-    /// Página del tenant (US-2). Sin <c>OrderBy</c>: el orden de presentación
-    /// (CreatedAt DESC + Reference DESC) lo fija Application, determinista e independiente de
-    /// collations del motor (dual-BD, contrato del puerto). El índice
-    /// <c>IX_Incidents_OrganizationId_CreatedAt</c> cubre el filtro del tenant.
+    /// Página del tenant (US-2, fix F-01): ordena ANTES de <c>Skip</c>/<c>Take</c> por
+    /// <c>Reference</c> DESC, de modo que la PERTENENCIA de página deja de depender del orden
+    /// físico del motor y respeta el orden US-2 («más nuevas primero») sobre la lista completa
+    /// del tenant. Application (T2) mantiene su orden defensivo en memoria
+    /// (<c>CreatedAt</c> DESC + desempate ordinal por <c>Reference</c>) para la presentación
+    /// DENTRO de cada página.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Por qué la clave SQL es <c>Reference</c> y no <c>CreatedAt</c></b>: la paginación SQL
+    /// exige un orden TOTAL estable y traducible por TODOS los motores (AGENTS §4 agnóstico).
+    /// El <c>ORDER BY</c> sobre una columna <c>DateTimeOffset</c> NO es traducible por el
+    /// proveedor SQLite (limitación de EF Core, evidenciada en batería offline; mismo
+    /// precedente documentado en <c>EfOrganizationRepository.ListMembersAsync</c> y
+    /// <c>EfRefreshTokenStore</c>) y cualquier función de fecha específica queda prohibida.
+    /// <c>Reference</c> es la clave portable equivalente: (1) es ESTRICTAMENTE creciente en el
+    /// orden de creación por tenant (contador atómico D1, <c>EfReferenceCounter</c>); (2) el
+    /// índice único <c>(OrganizationId, Reference)</c> la convierte en orden total sin empates;
+    /// (3) su formato uniforme (<c>INC-</c> + dígitos con ceros a la izquierda, longitud fija)
+    /// hace que la comparación del motor con su collation por defecto produzca el MISMO orden
+    /// que la ordinal usada en memoria — sin SQL crudo ni funciones de motor.
+    /// </para>
+    /// <para>
+    /// <b>Equivalencia con el orden declarado (T2)</b>: siempre que reloj y orden de creación
+    /// coinciden (un solo nodo, y todos los entornos de prueba), <c>Reference</c> DESC
+    /// ≡ <c>CreatedAt</c> DESC. Con sesgo de reloj entre nodos, <c>Reference</c> DESC sigue la
+    /// SECUENCIA REAL de creación (el contador), al menos tan fiel al US-2 como el reloj de
+    /// pared. Si un diseño futuro exigiera que la clave SQL sea <c>CreatedAt</c>, requeriría un
+    /// cambio de esquema (conversión a ticks) — decisión pendiente del orquestador, fuera del
+    /// alcance mínimo de este fix.
+    /// </para>
+    /// <para>
+    /// El índice <c>IX_Incidents_OrganizationId_CreatedAt</c> cubre el filtro del tenant; el
+    /// orden puede requerir un sort del motor (aceptable a este volumen).
+    /// </para>
+    /// </remarks>
     public async Task<IReadOnlyList<Incident>> ListPagedAsync(
         OrganizationId organizationId,
         int page,
@@ -67,6 +98,7 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
         CancellationToken cancellationToken = default)
         => await dbContext.Incidents
             .Where(incident => incident.OrganizationId == organizationId)
+            .OrderByDescending(incident => incident.Reference)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);

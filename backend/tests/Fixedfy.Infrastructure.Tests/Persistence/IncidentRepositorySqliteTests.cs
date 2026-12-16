@@ -19,7 +19,7 @@ namespace Fixedfy.Infrastructure.Tests.Persistence;
 /// los VOs, el contador atómico (upsert + secuencia 1,2,3), la atomicidad D1 (conflicto del
 /// índice único → <see cref="ReferenceConflictException"/> con el incremento DESHECHO por la
 /// misma transacción), la unicidad por tenant, el aislamiento de tenant de los repos, la
-/// paginación sin promesa de orden, el enriquecedor (nombres de taxonomía + email del creador,
+/// paginación ordenada del fix F-01 (T3b: clave portable Reference DESC ANTES de Skip/Take), el enriquecedor (nombres de taxonomía + email del creador,
 /// con cross-tenant sin oráculo), el directorio de usuarios y el auditor sobre
 /// <c>AuditLogs</c>.
 /// </summary>
@@ -183,28 +183,62 @@ public sealed class IncidentRepositorySqliteTests
         Assert.Single(await repositoryB.ListPagedAsync(TicketingOrganizationId.From(TenantB), 1, 20));
     }
 
-    /// <summary>Paginación correcta SIN promesa de orden (contrato del puerto): el orden lo fija
-    /// Application; el repo solo acota la ventana por tenant.</summary>
+    /// <summary>
+    /// F-01 (T3b): el repo ordena ANTES de <c>Skip</c>/<c>Take</c> por la clave portable
+    /// <c>Reference</c> DESC (el <c>ORDER BY</c> sobre <c>DateTimeOffset</c> no es traducible en
+    /// SQLite — motor sandbox — y la estrategia es la del precedente
+    /// <c>EfOrganizationRepository.ListMembersAsync</c>; ver doc de
+    /// <c>EfIncidentRepository.ListPagedAsync</c>), de modo que la pertenencia de página NO
+    /// depende del orden físico del motor. Con 3 incidencias de CreatedAt CRECIENTE (insertadas
+    /// 1→2→3, reloj coherente con el contador) y pageSize 2: página 1 = [INC-000003, INC-000002],
+    /// página 2 = [INC-000001], ventanas disjuntas y total íntegro del tenant.
+    /// </summary>
     [Fact]
-    public async Task ListPaged_PaginatesWithoutPromisingOrder()
+    public async Task ListPaged_MultiPage_ReturnsNewestFirstAcrossPages()
     {
         await using var fixture = IncidentSqliteFixture.Create();
         await using var context = fixture.CreateContext(new FakeTenantContext(TenantA));
         var repository = new EfIncidentRepository(context);
 
-        await repository.AddAsync(CreateIncident(TenantA, "INC-000001", "Una"));
-        await repository.AddAsync(CreateIncident(TenantA, "INC-000002", "Dos"));
-        await repository.AddAsync(CreateIncident(TenantA, "INC-000003", "Tres"));
+        var organization = TicketingOrganizationId.From(TenantA);
+        await repository.AddAsync(CreateIncidentAt(TenantA, "INC-000001", "Una", FixedNow));
+        await repository.AddAsync(CreateIncidentAt(TenantA, "INC-000002", "Dos", FixedNow.AddTicks(1)));
+        await repository.AddAsync(CreateIncidentAt(TenantA, "INC-000003", "Tres", FixedNow.AddTicks(2)));
         await repository.SaveChangesAsync();
 
-        var firstPage = await repository.ListPagedAsync(TicketingOrganizationId.From(TenantA), 1, 2);
-        var secondPage = await repository.ListPagedAsync(TicketingOrganizationId.From(TenantA), 2, 2);
+        var firstPage = await repository.ListPagedAsync(organization, 1, 2);
+        var secondPage = await repository.ListPagedAsync(organization, 2, 2);
 
-        Assert.Equal(2, firstPage.Count);
-        Assert.Single(secondPage);
+        Assert.Equal(new[] { "INC-000003", "INC-000002" }, firstPage.Select(incident => incident.Reference.Value).ToArray());
+        Assert.Equal(new[] { "INC-000001" }, secondPage.Select(incident => incident.Reference.Value).ToArray());
+
         // Sin solapamiento (ventanas disjuntas) y con el total del tenant correcto.
         Assert.Equal(3, firstPage.Concat(secondPage).Select(incident => incident.Id.Value).Distinct().Count());
-        Assert.Equal(3, await repository.CountAsync(TicketingOrganizationId.From(TenantA)));
+        Assert.Equal(3, await repository.CountAsync(organization));
+    }
+
+    /// <summary>Orden por <c>Reference</c> DESC (T3b, clave SQL portable): CreatedAt IDENTICO en
+    /// las tres filas (colisión de reloj) → la página sale [INC-000003, INC-000002], el MISMO
+    /// orden que Application (T2) aplica en memoria con desempate ordinal — coherencia SQL/memoria
+    /// sin empates (índice único).</summary>
+    [Fact]
+    public async Task ListPaged_SameCreatedAt_TiebreaksByReferenceDescending()
+    {
+        await using var fixture = IncidentSqliteFixture.Create();
+        await using var context = fixture.CreateContext(new FakeTenantContext(TenantA));
+        var repository = new EfIncidentRepository(context);
+
+        var organization = TicketingOrganizationId.From(TenantA);
+        await repository.AddAsync(CreateIncidentAt(TenantA, "INC-000001", "Una", FixedNow));
+        await repository.AddAsync(CreateIncidentAt(TenantA, "INC-000002", "Dos", FixedNow));
+        await repository.AddAsync(CreateIncidentAt(TenantA, "INC-000003", "Tres", FixedNow));
+        await repository.SaveChangesAsync();
+
+        var firstPage = await repository.ListPagedAsync(organization, 1, 2);
+
+        Assert.Equal(
+            new[] { "INC-000003", "INC-000002" },
+            firstPage.Select(incident => incident.Reference.Value).ToArray());
     }
 
     // ---------- Enriquecimiento (D6/D8) ----------
@@ -365,6 +399,12 @@ public sealed class IncidentRepositorySqliteTests
 
     /// <summary>Crea un incidente por Domain (fábrica real T1) con reloj fijo.</summary>
     private static Fixedfy.Domain.Ticketing.Incident CreateIncident(Guid organizationId, string reference, string title)
+        => CreateIncidentAt(organizationId, reference, title, FixedNow);
+
+    /// <summary>Variante con reloj inyectable: simula CreatedAt distintos (o la misma marca para
+    /// probar el desempate del F-01).</summary>
+    private static Fixedfy.Domain.Ticketing.Incident CreateIncidentAt(
+        Guid organizationId, string reference, string title, DateTimeOffset createdAt)
         => Incident.Create(
             TicketingOrganizationId.From(organizationId),
             reference,
@@ -373,7 +413,7 @@ public sealed class IncidentRepositorySqliteTests
             CategoryId.From(Guid.NewGuid()),
             PriorityId.From(Guid.NewGuid()),
             ActorId.From(Actor),
-            new TestClock(FixedNow)).Value;
+            new TestClock(createdAt)).Value;
 
     /// <summary>
     /// Siembra un tenant REAL: organización (003, el id de la organización ES el tenant que

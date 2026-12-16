@@ -450,28 +450,23 @@ public sealed class IncidentEndpointsTests
     }
 
     /// <summary>
-    /// HALLAZGO (T4, reanudación 2026-12-16) — PENDIENTE de decisión del orquestador (fuera del
-    /// alcance de T4: <c>Application.Ticketing</c>/<c>Infrastructure</c> son de T2/T3):
-    /// el caso de uso <c>ListIncidentsQuery</c> ordena la presentación DESPUÉS de paginar
-    /// (<c>EfIncidentRepository.ListPagedAsync</c> aplica <c>Skip/Take</c> SIN <c>OrderBy</c>), de
-    /// modo que la pertenencia de página la decide el orden FÍSICO del motor y el orden US-2
-    /// (CreatedAt DESC + Reference DESC) solo se cumple DENTRO de cada página. Evidencia
-    /// (SQLite, este host): con 3 incidencias (CreatedAt ticks crecientes …24851 → …22976 →
-    /// …03891, sin colisión de reloj) y <c>page=1&amp;pageSize=2</c>, la respuesta fue
-    /// <c>[INC-000002, INC-000001]</c> — la página 1 tomó las dos PRIMERAS filas de inserción y
-    /// <c>INC-000003</c> cayó en la página 2, contradiciendo el contrato US-2 («más nuevas
-    /// primero» sobre la lista completa). La corrección pertenece a la query del repo
-    /// (ordenar antes de Skip/Take) o al contrato del puerto (T2); mientras tanto este
-    /// escenario queda PENDIENTE, NUNCA PASS.
+    /// US-2 multi-página (F-01, FIXED en T3b): el repositorio (<c>EfIncidentRepository.ListPagedAsync</c>)
+    /// ordena ANTES de <c>Skip</c>/<c>Take</c> por la clave portable <c>Reference</c> DESC
+    /// (equivalente a «más nuevas primero» con reloj coherente: la referencia es estrictamente
+    /// creciente en el orden de creación; el <c>ORDER BY</c> sobre <c>DateTimeOffset</c> no es
+    /// traducible en SQLite — ver doc del repo), de modo que la pertenencia de página ya NO
+    /// depende del orden físico del motor. Evidencia del defecto original (SQLite, este host):
+    /// con 3 incidencias y <c>page=1&amp;pageSize=2</c> la página 1 tomaba las dos PRIMERAS filas
+    /// de inserción (<c>[INC-000002, INC-000001]</c>) y <c>INC-000003</c> caía en la página 2,
+    /// contradiciendo el contrato US-2 («más nuevas primero» sobre la lista completa). Ahora la
+    /// página 1 DEBE devolver las dos MÁS NUEVAS <c>[INC-000003, INC-000002]</c> con
+    /// <c>X-Total-Count=3</c>, y la página 2 la más antigua <c>[INC-000001]</c>. Cobertura
+    /// offline equivalente a nivel de repositorio en
+    /// <c>IncidentRepositorySqliteTests.ListPaged_*</c> (Infrastructure.Tests).
     /// </summary>
-    [Fact(Skip = "PENDIENTE T3b/T2b (fuera del alcance de T4): EfIncidentRepository.ListPagedAsync pagina (Skip/Take) sin OrderBy; " +
-        "el orden US-2 solo se aplica dentro de la página y la pertenencia de página sigue el orden físico del motor. " +
-        "Evidencia: 3 incidencias con CreatedAt creciente y page=1&pageSize=2 devolvió [INC-000002, INC-000001] (INC-000003 en página 2). " +
-        "Reactivar cuando la query ordene por (CreatedAt DESC, Reference DESC) antes de Skip/Take.")]
-    public async Task List_MultiPage_PreservesDescendingOrderAcrossPages_PendingRepositoryOrdering()
+    [Fact]
+    public async Task List_MultiPage_PreservesDescendingOrderAcrossPages()
     {
-        // Cuerpo de referencia del contrato (se ejecutará al reactivar): 3 incidencias, página 1
-        // con pageSize 2 DEBE devolver las dos MÁS NUEVAS: [INC-000003, INC-000002].
         using var factory = TaxonomyTestSupport.CreateFactory();
         var adminToken = await TaxonomyTestSupport.LoginAdminAsync(factory);
         var client = factory.CreateClient(TaxonomyTestSupport.CookieLessClient);
@@ -483,17 +478,29 @@ public sealed class IncidentEndpointsTests
                 client, adminToken, $"Incident {index}", Description, categoryId, priorityId);
         }
 
-        using var response = await client.SendAsync(TaxonomyTestSupport.Authenticated(
+        using var firstPage = await client.SendAsync(TaxonomyTestSupport.Authenticated(
             new HttpRequestMessage(HttpMethod.Get, $"{TaxonomyTestSupport.IncidentsPath}?page=1&pageSize=2"),
             adminToken));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("3", Assert.Single(response.Headers.GetValues("X-Total-Count")));
+        Assert.Equal(HttpStatusCode.OK, firstPage.StatusCode);
+        Assert.Equal("3", Assert.Single(firstPage.Headers.GetValues("X-Total-Count")));
 
-        var references = JsonDocument.Parse(await response.Content.ReadAsStringAsync())
+        var firstPageReferences = JsonDocument.Parse(await firstPage.Content.ReadAsStringAsync())
             .RootElement.GetProperty("items").EnumerateArray()
             .Select(item => item.GetProperty("reference").GetString()!).ToList();
-        Assert.Equal(new[] { "INC-000003", "INC-000002" }, references);
+        Assert.Equal(new[] { "INC-000003", "INC-000002" }, firstPageReferences);
+
+        using var secondPage = await client.SendAsync(TaxonomyTestSupport.Authenticated(
+            new HttpRequestMessage(HttpMethod.Get, $"{TaxonomyTestSupport.IncidentsPath}?page=2&pageSize=2"),
+            adminToken));
+
+        Assert.Equal(HttpStatusCode.OK, secondPage.StatusCode);
+        Assert.Equal("3", Assert.Single(secondPage.Headers.GetValues("X-Total-Count")));
+
+        var secondPageReferences = JsonDocument.Parse(await secondPage.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("reference").GetString()!).ToList();
+        Assert.Equal(new[] { "INC-000001" }, secondPageReferences);
     }
 
     /// <summary>US-2: límites de paginación — página ≥1, pageSize 1..100 (defaults 1/20).</summary>
