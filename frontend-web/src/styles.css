@@ -1267,3 +1267,108 @@ body {
   border-color: var(--ff-color-danger);
 }
 
+/* ===== 12. Taxonomía (features/taxonomy, spec 005 T5) =======================
+   Reutiliza tablas, badges, alertas, modales y botones del sistema (§4). Aporta
+   el ritmo de la página, las pestañas accesibles y el atenuado de filas
+   inactivas. Tokens D10: cero valores crudos, cero estilos inline (§5). */
+
+/* Página Configuración → Taxonomía: bloques apilados con el espaciado base. */
+.taxonomy-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+.taxonomy-subtitle {
+  margin: 0;
+  color: var(--ff-color-text-muted);
+}
+
+.taxonomy-loading,
+.taxonomy-empty {
+  color: var(--ff-color-text-muted);
+  font-style: italic;
+}
+
+/* Pestañas (tablist del contrato ARIA de la página): subrayado del tab activo
+   con el color primario; foco visible global (§3). */
+.taxonomy-tabs {
+  display: flex;
+  gap: var(--ff-space-1);
+  border-bottom: 1px solid var(--ff-color-border);
+}
+
+.taxonomy-tab {
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--ff-radius-sm) var(--ff-radius-sm) 0 0;
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: transparent;
+  color: var(--ff-color-text-muted);
+  font: inherit;
+  font-weight: var(--ff-font-weight-semibold);
+  cursor: pointer;
+  transition: color var(--ff-transition-fast), border-color var(--ff-transition-fast);
+}
+
+.taxonomy-tab:hover {
+  color: var(--ff-color-text);
+  background: var(--ff-color-bg-hover);
+}
+
+.taxonomy-tab.is-selected {
+  color: var(--ff-color-primary);
+  border-bottom-color: var(--ff-color-primary);
+}
+
+.taxonomy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+/* Fila inactiva: atenuada además de la etiqueta de estado (WCAG 1.4.1: la
+   información nunca viaja solo en color — la columna Estado dice «Inactiva»). */
+.taxonomy-row--inactive td {
+  opacity: 0.6;
+}
+
+/* Formularios del feature (crear/editar): campos verticales, ritmo del sistema. */
+.taxonomy-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-lg);
+  padding: var(--ff-space-4);
+}
+
+.taxonomy-form h3 {
+  margin: 0;
+  font-size: var(--ff-text-lg);
+}
+
+.taxonomy-form .btn {
+  align-self: flex-start;
+}
+
+/* Radiogroup de estado en los modales de edición (legend = etiqueta asociada). */
+.taxonomy-status-radios {
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  display: flex;
+  gap: var(--ff-space-4);
+}
+
+.taxonomy-status-radios legend {
+  padding: 0 var(--ff-space-1);
+}
+
+.taxonomy-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ff-space-2);
+}
+
+

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Apache-2.0: mediación CQRS (ya usada por Fixedfy.Application). -->
+    <PackageReference Include="MediatR" Version="12.4.1" />
+    <!-- Apache-2.0: validación de forma de los comandos/queries de taxonomía. -->
+    <PackageReference Include="FluentValidation" Version="11.11.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fixedfy.Domain\Fixedfy.Domain.csproj" />
+    <ProjectReference Include="..\Fixedfy.Domain.Ticketing\Fixedfy.Domain.Ticketing.csproj" />
+    <ProjectReference Include="..\Fixedfy.Application\Fixedfy.Application.csproj" />
+  </ItemGroup>
+
+</Project>

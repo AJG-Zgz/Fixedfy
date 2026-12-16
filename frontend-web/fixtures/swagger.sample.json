@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: users + me/change-password) y specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api (T1–T6). Sirve para fijar y verificar el pipeline de generación del api-client de forma determinista; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: users + me/change-password) y specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify) y specs/005 (ticketing-taxonomy: categorias y prioridades del tenant, sin borrado fisico) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api (T1–T6). Sirve para fijar y verificar el pipeline de generación del api-client de forma determinista; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
     "version": "v1"
   },
   "servers": [
@@ -1244,6 +1244,436 @@
           }
         }
       }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "operationId": "listCategories",
+        "summary": "Lista las categorias del tenant (incluidas inactivas); el primer GET de un tenant vacio siembra los defaults (spec 005 US-1/US-2)",
+        "responses": {
+          "200": {
+            "description": "Categorias completas ordenadas por nombre (NameKey); sin paginacion (techo 200 por organizacion)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCategory",
+        "summary": "Crea una categoria (permiso Tenant:Configure; spec 005 US-3)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Categoria creada; Location /api/v1/categories/{id}",
+            "headers": {
+              "Location": {
+                "description": "URI de la categoria creada",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validacion de forma (ValidationFailed): nombre ausente/vacio o descripcion >500",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Tenant:Configure o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre ya existente en la organizacion (CategoryDuplicateName; sin distinguir mayusculas ni espacios)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Limite de taxonomia superado (TaxonomyLimitExceeded: maximo 200 categorias por organizacion, activas o no)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "patch": {
+        "operationId": "updateCategory",
+        "summary": "Edicion parcial: nombre/descripcion/estado (permiso Tenant:Configure; spec 005 US-4; sin borrado fisico)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Identificador de la categoria (id de otra organizacion => 404 sin filtrar existencias)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Categoria actualizada (UpdatedAt fijado; los cambios de nombre re-validan la unicidad)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo sin campos aplicables o campos invalidos (ValidationFailed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Tenant:Configure o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Categoria inexistente o de otra organizacion (CategoryNotFound; identico en ambos casos, no filtra existencias)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre en conflicto con otra categoria del tenant (CategoryDuplicateName)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/priorities": {
+      "get": {
+        "operationId": "listPriorities",
+        "summary": "Lista las prioridades del tenant (incluidas inactivas); el primer GET de un tenant vacio siembra los defaults (spec 005 US-1/US-2)",
+        "responses": {
+          "200": {
+            "description": "Prioridades completas ordenadas por sort-order y luego nombre; sin paginacion (techo 200 por organizacion)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriorityResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o invalido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPriority",
+        "summary": "Crea una prioridad (permiso Tenant:Configure; spec 005 US-3)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePriorityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Prioridad creada; Location /api/v1/priorities/{id}",
+            "headers": {
+              "Location": {
+                "description": "URI de la prioridad creada",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriorityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validacion de forma (ValidationFailed): nombre ausente/vacio o sort-order fuera de 1..100",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Tenant:Configure o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre ya existente en la organizacion (PriorityDuplicateName; sin distinguir mayusculas ni espacios)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Limite de taxonomia superado (TaxonomyLimitExceeded: maximo 200 prioridades por organizacion, activas o no)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/priorities/{id}": {
+      "patch": {
+        "operationId": "updatePriority",
+        "summary": "Edicion parcial: nombre/orden/estado (permiso Tenant:Configure; spec 005 US-4; sin borrado fisico)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Identificador de la prioridad (id de otra organizacion => 404 sin filtrar existencias)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePriorityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Prioridad actualizada (UpdatedAt fijado; los cambios de nombre re-validan la unicidad)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriorityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo sin campos aplicables o campos invalidos (ValidationFailed; sort-order siempre 1..100 si viene)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Tenant:Configure o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Prioridad inexistente o de otra organizacion (PriorityNotFound; identico en ambos casos, no filtra existencias)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre en conflicto con otra prioridad del tenant (PriorityDuplicateName)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1574,7 +2004,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory)"
+            "description": "Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory, CategoryDuplicateName, PriorityDuplicateName, TaxonomyLimitExceeded, CategoryNotFound, PriorityNotFound)"
           },
           "retry-after-seconds": {
             "type": "integer",
@@ -1591,6 +2021,153 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "CategoryResponse": {
+        "type": "object",
+        "required": ["id", "name", "is-active", "created-at"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la categoria",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre visible (dato del tenant, editable)",
+            "example": "Hardware"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Descripcion opcional del tenant",
+            "example": "Averias fisicas de equipos"
+          },
+          "is-active": {
+            "type": "boolean",
+            "description": "La lista incluye TAMBIEN las inactivas (sin borrado fisico; D2)"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alta en la organizacion (UTC)"
+          }
+        }
+      },
+      "CreateCategoryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nombre visible de la categoria (1..100; trim; unico por organizacion, sin distinguir mayusculas)",
+            "example": "Hardware"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Descripcion opcional (<=500; cadena vacia significa sin descripcion)",
+            "example": "Averias fisicas de equipos"
+          }
+        }
+      },
+      "UpdateCategoryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio",
+            "example": "Hardware"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Descripcion a fijar (<=500); \"\" limpia; omitida = sin cambio",
+            "example": "Averias fisicas de equipos"
+          },
+          "is-active": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra"
+          }
+        }
+      },
+      "PriorityResponse": {
+        "type": "object",
+        "required": ["id", "name", "sort-order", "is-active", "created-at"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la prioridad",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre visible (dato del tenant, editable)",
+            "example": "Media"
+          },
+          "sort-order": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Orden de presentacion 1..100 (empates se rompen por nombre)"
+          },
+          "is-active": {
+            "type": "boolean",
+            "description": "La lista incluye TAMBIEN las inactivas (sin borrado fisico; D2)"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alta en la organizacion (UTC)"
+          }
+        }
+      },
+      "CreatePriorityRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nombre visible de la prioridad (1..100; unico por organizacion, sin distinguir mayusculas)",
+            "example": "Media"
+          },
+          "sort-order": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "Orden de presentacion 1..100 (empates se rompen por nombre)"
+          }
+        }
+      },
+      "UpdatePriorityRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio",
+            "example": "Media"
+          },
+          "sort-order": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "Nuevo orden 1..100; omitido = sin cambio"
+          },
+          "is-active": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra"
           }
         }
       }

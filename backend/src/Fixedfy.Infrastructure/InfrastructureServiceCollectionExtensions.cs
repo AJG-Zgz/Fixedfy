@@ -3,6 +3,7 @@ using Fixedfy.Application.Identity.Options;
 using Fixedfy.Application.Identity.Ports;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
+using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Identity;
 using Fixedfy.Infrastructure.Billing;
 using Fixedfy.Infrastructure.Clock;
@@ -65,6 +66,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddFixedfyFileStorage(configuration);
         services.AddFixedfyBilling(configuration, environmentName);
         services.AddFixedfyIdentity(configuration, environmentName);
+        services.AddFixedfyTaxonomy();
         return services;
     }
 
@@ -353,6 +355,22 @@ public static class InfrastructureServiceCollectionExtensions
         // DevSeedRunner/DevSeedHostedService): resuélvalo como singleton y móntelo en el host.
         services.AddSingleton<RetentionAnonymizationJobRunner>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// Persistencia de la taxonomía (spec 005, tarea T3): repos de los agregados
+    /// <c>Category</c>/<c>Priority</c> y el auditor del puerto propio de Ticketing. Scoped como
+    /// los demás repos: comparten el <c>DbContext</c> de la petición, de modo que el conteo del
+    /// límite, el staging y el <c>SaveChangesAsync</c> final de cada caso de uso van en UNA
+    /// transacción (boundary transaccional H3). Sin configuración: la taxonomía no tiene
+    /// proveedores ni opciones (D2/D3).
+    /// </summary>
+    private static IServiceCollection AddFixedfyTaxonomy(this IServiceCollection services)
+    {
+        services.AddScoped<ICategoryRepository, EfCategoryRepository>();
+        services.AddScoped<IPriorityRepository, EfPriorityRepository>();
+        services.AddScoped<ITaxonomyAuditLogger, EfTaxonomyAuditLogger>();
         return services;
     }
 

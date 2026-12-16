@@ -1,5 +1,10 @@
+using System.Globalization;
+using System.Text.Json;
 using Fixedfy.Api.Contracts;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -33,6 +38,19 @@ public static class OpenApiSetup
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(Configure);
+
+        // H-01 (spec 005, informe de T5): el documento OpenAPI debe declarar los nombres de
+        // propiedad EXACTOS que el runtime serializa (convención kebab de <see cref="JsonSetup"/>).
+        // Swashbuckle 6.6.2 resuelve su propio ISerializerDataContractResolver prefiriendo
+        // Mvc.JsonOptions, que esta API minimal NO configura: con ese defecto el documento quedaba
+        // en camelCase (<c>is-active</c> → <c>isActive</c>) mientras el JSON servido es kebab-case,
+        // así que el api-client generado contra /swagger/v1/swagger.json era incompatible con el
+        // runtime y los ejemplos de taxonomía no anclaban. Se sustituye (AddSingleton, la última
+        // gana) por un resolver que usa las opciones del runtime real (IOptions de Http.Json,
+        // registradas por AddFixedfyJson): documento y JSON servido derivan del MISMO objeto.
+        services.AddSingleton<ISerializerDataContractResolver>(serviceProvider =>
+            new JsonSerializerDataContractResolver(
+                serviceProvider.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions));
         return services;
     }
 
@@ -79,6 +97,154 @@ public static class OpenApiSetup
 
         options.OperationFilter<BearerSecurityOperationFilter>();
         options.SchemaFilter<TwoFactorSingleUseSchemaFilter>();
+        // Spec 005 (§5): ejemplos de los cuerpos y respuestas de la taxonomía. Con el resolver de
+        // arriba el documento declara EXACTAMENTE las claves kebab del runtime, así que el filtro
+        // ancla solo en esa forma (sin cabalgata Pascal/camel).
+        options.SchemaFilter<TaxonomyExamplesSchemaFilter>();
+        // Spec 005 (H-01): cabecera Location de los 201 y 401 de las mutaciones de taxonomía,
+        // que .Produces de minimal APIs no puede declarar. Solo taxonomía (los endpoints de
+        // 002–004 tampoco lo declaran; ver informe para el orquestador).
+        options.OperationFilter<TaxonomyResponsesOperationFilter>();
+    }
+
+    /// <summary>
+    /// Spec 005 (T4, §5): documenta en el documento OpenAPI la forma de los cuerpos de la
+    /// taxonomía: <c>sort-order</c> válido 1..100, <c>description</c> opcional ("" limpia), PATCH
+    /// parcial con <c>null</c> = campo no presente y listas completas (activas incluidas).
+    /// Ejemplos con los defaults semilla de D5 como referencia de datos (son datos del tenant,
+    /// no etiquetas de UI). Ancla SOLO en las claves kebab: desde la resolución de
+    /// <see cref="ISerializerDataContractResolver"/> en <see cref="AddFixedfyOpenApi"/> el
+    /// documento declara exactamente la forma que serializa el runtime (la forma Pascal del
+    /// miembro C# ya no existe en el documento).
+    /// </summary>
+    private sealed class TaxonomyExamplesSchemaFilter : ISchemaFilter
+    {
+        public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+        {
+            ArgumentNullException.ThrowIfNull(schema);
+            ArgumentNullException.ThrowIfNull(context);
+
+            switch (context.Type.Name)
+            {
+                case nameof(CreateCategoryRequest):
+                    Annotate(schema, "Name", "Nombre visible de la categoría (1..100; trim; único por organización, sin distinguir mayúsculas)", "Hardware");
+                    Annotate(schema, "Description", "Descripción opcional (≤500; cadena vacía significa sin descripción)", "Averías físicas de equipos");
+                    break;
+                case nameof(UpdateCategoryRequest):
+                    Annotate(schema, "Name", "Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio", "Hardware");
+                    Annotate(schema, "Description", "Descripción a fijar (≤500); \"\" limpia; omitida = sin cambio", "Averías físicas de equipos");
+                    Annotate(schema, "IsActive", "Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra", "true");
+                    break;
+                case nameof(CreatePriorityRequest):
+                    Annotate(schema, "Name", "Nombre visible de la prioridad (1..100; único por organización, sin distinguir mayúsculas)", "Media");
+                    Annotate(schema, "SortOrder", "Orden de presentación 1..100 (empates se rompen por nombre)", "2");
+                    break;
+                case nameof(UpdatePriorityRequest):
+                    Annotate(schema, "Name", "Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio", "Media");
+                    Annotate(schema, "SortOrder", "Nuevo orden 1..100; omitido = sin cambio", "2");
+                    Annotate(schema, "IsActive", "Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra", "true");
+                    break;
+                case nameof(CategoryResponse):
+                    Annotate(schema, "Id", "Identificador de la categoría", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Name", "Nombre visible (dato del tenant, editable)", "Hardware");
+                    Annotate(schema, "Description", "Descripción opcional del tenant", "Averías físicas de equipos");
+                    Annotate(schema, "IsActive", "La lista incluye TAMBIÉN las inactivas (sin borrado físico)", "true");
+                    Annotate(schema, "CreatedAt", "Alta en la organización (UTC)", "2026-12-16T10:00:00Z");
+                    break;
+                case nameof(PriorityResponse):
+                    Annotate(schema, "Id", "Identificador de la prioridad", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Name", "Nombre visible (dato del tenant, editable)", "Media");
+                    Annotate(schema, "SortOrder", "Orden de presentación 1..100", "2");
+                    Annotate(schema, "IsActive", "La lista incluye TAMBIÉN las inactivas (sin borrado físico)", "true");
+                    Annotate(schema, "CreatedAt", "Alta en la organización (UTC)", "2026-12-16T10:00:00Z");
+                    break;
+            }
+        }
+
+        private static void Annotate(OpenApiSchema schema, string propertyName, string description, string example)
+        {
+            // El documento declara las claves kebab de la convención JSON global (ver
+            // AddFixedfyOpenApi): el ancla es EXACTAMENTE esa forma, sin cubrir PascalCase.
+            if (schema.Properties.TryGetValue(JsonSetup.Naming.ConvertName(propertyName), out var property))
+            {
+                property.Description = description;
+                property.Example = new OpenApiString(example);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Spec 005 (hallazgo H-01 de T5): declara en el documento los elementos del contrato de
+    /// taxonomía que <c>.Produces</c> de minimal APIs no puede expresar: la cabecera
+    /// <c>Location</c> de los 201 (<c>Results.Created</c> a <c>/api/v1/{recurso}/&#123;id&#125;</c>)
+    /// y el 401 de las mutaciones (sin Bearer válido el host responde 401 antes del 403). Se
+    /// añade SOLO a taxonomía: los endpoints de 002–004 tampoco lo declaran (no se expande ese
+    /// cambio aquí). Se ancla en ruta+verbo del <see cref="ApiDescription"/>, no en el
+    /// operationId, para no acoplarse al naming de <c>WithName</c>.
+    /// </summary>
+    private sealed class TaxonomyResponsesOperationFilter : IOperationFilter
+    {
+        // ApiExplorer expone el template SIN normalizar: segmento vacío final ("api/v1/categories/")
+        // y constraints visibles ("{id:guid}"). El documento los declara normalizados ("/api/v1/categories",
+        // "{id}"): se aplica la MISMA normalización antes de comparar.
+        private static readonly System.Text.RegularExpressions.Regex RouteConstraint =
+            new(@"\{([a-zA-Z]+):[^{}]+\}", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        public void Apply(OpenApiOperation operation, OperationFilterContext context)
+        {
+            ArgumentNullException.ThrowIfNull(operation);
+            ArgumentNullException.ThrowIfNull(context);
+
+            var path = RouteConstraint.Replace(
+                "/" + (context.ApiDescription.RelativePath ?? string.Empty).TrimEnd('/'),
+                "{$1}");
+            var method = context.ApiDescription.HttpMethod;
+            var responses = operation.Responses;
+
+            if (method is "POST" && path is "/api/v1/categories" or "/api/v1/priorities")
+            {
+                AddLocationHeader(
+                    responses[StatusCodes.Status201Created.ToString(CultureInfo.InvariantCulture)],
+                    path + "/{id}");
+                EnsureUnauthorized(responses);
+            }
+            else if (method is "PATCH" && path is "/api/v1/categories/{id}" or "/api/v1/priorities/{id}")
+            {
+                EnsureUnauthorized(responses);
+            }
+        }
+
+        private static void AddLocationHeader(OpenApiResponse created, string locationPath)
+        {
+            created.Headers["Location"] = new OpenApiHeader
+            {
+                Description = "URL del recurso creado: " + locationPath,
+                Schema = new OpenApiSchema { Type = "string", Format = "uri-reference" },
+            };
+        }
+
+        private static void EnsureUnauthorized(IDictionary<string, OpenApiResponse> responses)
+        {
+            if (responses.ContainsKey(StatusCodes.Status401Unauthorized.ToString(CultureInfo.InvariantCulture)))
+            {
+                return;
+            }
+
+            responses["401"] = new OpenApiResponse
+            {
+                Description = "Sin access token Bearer válido (o caducado): problem+json.",
+                Content =
+                {
+                    ["application/problem+json"] = new OpenApiMediaType
+                    {
+                        Schema = new OpenApiSchema
+                        {
+                            Reference = new OpenApiReference { Type = ReferenceType.Schema, Id = "ProblemDetails" },
+                        },
+                    },
+                },
+            };
+        }
     }
 
     /// <summary>

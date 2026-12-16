@@ -13,6 +13,7 @@ import { SecuritySettingsPage } from '../features/auth/two-factor/pages/Security
 import { TwoFactorChallengePage } from '../features/auth/two-factor/pages/TwoFactorChallengePage';
 import { AccountDeletedPage } from '../features/privacy/pages/AccountDeletedPage';
 import { PrivacySettingsPage } from '../features/privacy/pages/PrivacySettingsPage';
+import { TaxonomySettingsPage } from '../features/taxonomy/pages/TaxonomySettingsPage';
 import { UsersPage } from '../features/users/pages/UsersPage';
 import { createQueryClient } from '../lib/query-client';
 import { HomePage } from '../pages/HomePage';
@@ -71,6 +72,10 @@ export function App() {
                   <Route path="users" element={<UsersPage />} />
                   <Route path="settings/security" element={<SecuritySettingsPage />} />
                   <Route path="settings/privacy" element={<PrivacySettingsPage />} />
+                  {/* Spec 005 (T5): Configuración → Taxonomía (solo TenantAdmin por gate
+                      de UI + permiso Tenant:Configure en el backend), misma familia de
+                      rutas /settings/*. */}
+                  <Route path="settings/taxonomy" element={<TaxonomySettingsPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>
               </Route>
