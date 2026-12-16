@@ -50,14 +50,14 @@ public static class UserEndpoints
 
         users.MapGet("", ListAsync)
             .RequireAuthorization(Fixedfy.Application.Identity.Authorization.Permissions.UserList)
-            .WithName("ListUsers")
+            .WithName("listUsers")
             .Produces<IReadOnlyList<UserListItemResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         users.MapPost("", InviteAsync)
             .RequireAuthorization(Fixedfy.Application.Identity.Authorization.Permissions.UserInvite)
-            .WithName("InviteUser")
+            .WithName("inviteUser")
             .Accepts<InviteUserRequest>("application/json")
             .Produces<InviteUserResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -67,7 +67,7 @@ public static class UserEndpoints
 
         users.MapPatch("/{id:guid}", ManageAsync)
             .RequireAuthorization(Fixedfy.Application.Identity.Authorization.Permissions.UserManage)
-            .WithName("ManageUser")
+            .WithName("manageUser")
             .Accepts<ManageUserRequest>("application/json")
             .Produces<ManageUserResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -88,7 +88,7 @@ public static class UserEndpoints
             // precede al enrolamiento de 2FA (evita el deadlock del admin invitado).
             .SkipPasswordChangeGate()
             .SkipTwoFactorGate()
-            .WithName("ChangeOwnPassword")
+            .WithName("changeOwnPassword")
             .Accepts<ChangeOwnPasswordRequest>("application/json")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -103,7 +103,7 @@ public static class UserEndpoints
         me.MapGet("/export", ExportMyDataAsync)
             .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
             .SkipTwoFactorGate()
-            .WithName("ExportMyData")
+            .WithName("exportOwnData")
             .Produces<PersonalDataExport>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -115,7 +115,7 @@ public static class UserEndpoints
         me.MapDelete("", DeleteMyAccountAsync)
             .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
             .SkipTwoFactorGate()
-            .WithName("DeleteMyAccount")
+            .WithName("deleteOwnAccount")
             .Accepts<TwoFactorDisableRequest>("application/json")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)

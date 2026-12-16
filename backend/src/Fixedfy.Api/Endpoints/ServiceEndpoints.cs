@@ -28,7 +28,7 @@ public static class ServiceEndpoints
 
         app.MapGet("/", () => Results.Ok(info))
             .AllowAnonymous()
-            .WithName("ServiceInfo")
+            .WithName("getRoot")
             .WithDisplayName("Información del servicio");
 
         return app;

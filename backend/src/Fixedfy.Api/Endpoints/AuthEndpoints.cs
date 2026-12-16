@@ -57,7 +57,7 @@ public static class AuthEndpoints
 
         group.MapPost("/login", LoginAsync)
             .AllowAnonymous()
-            .WithName("AuthLogin")
+            .WithName("authLogin")
             .Accepts<LoginRequest>("application/json")
             .Produces<AuthResponse>(StatusCodes.Status200OK)
             .Produces<TwoFactorChallengeResponse>(StatusCodes.Status200OK)
@@ -74,7 +74,7 @@ public static class AuthEndpoints
         // todavía, solo el token de challenge que el handler valida por BD.
         group.MapPost("/2fa/verify", VerifyTwoFactorAsync)
             .AllowAnonymous()
-            .WithName("AuthTwoFactorVerify")
+            .WithName("authTwoFactorVerify")
             .Accepts<TwoFactorVerifyRequest>("application/json")
             .Produces<AuthResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -90,7 +90,7 @@ public static class AuthEndpoints
             // anónimo y no consume política, se declara la postura del contrato).
             .SkipPasswordChangeGate()
             .SkipTwoFactorGate()
-            .WithName("AuthRefresh")
+            .WithName("authRefresh")
             .Produces<AuthResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -102,7 +102,7 @@ public static class AuthEndpoints
             // no puede quedar bloqueado (salir no agranda la superficie de ataque).
             .SkipPasswordChangeGate()
             .SkipTwoFactorGate()
-            .WithName("AuthLogout")
+            .WithName("authLogout")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 

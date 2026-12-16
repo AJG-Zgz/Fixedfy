@@ -14,7 +14,9 @@ namespace Fixedfy.Api.Tests.Swagger;
 /// <see cref="JsonSetup"/> global) y aplicar los ejemplos del <c>TaxonomyExamplesSchemaFilter</c>
 /// sobre esas claves. Complementariamente verifica la consistencia del mismo naming en los
 /// contratos de 002–004 (auth/tenancy) y los operationIds camel de taxonomía (estilo del
-/// api-client generado desde el fixture determinista).
+/// api-client generado desde el fixture determinista). Spec 006 T8 (deudas H-05a/H-05b de 005):
+/// además verifica los operationIds camel de TODOS los contratos 002–004 (sin regresión Pascal)
+/// y las respuestas declarativas Location/401 de las mutaciones de /users (003).
 /// </summary>
 public sealed class TaxonomySwaggerContractTests
 {
@@ -171,6 +173,71 @@ public sealed class TaxonomySwaggerContractTests
         }
     }
 
+    /// <summary>
+    /// Spec 006 T8 (deuda H-05a de 005): los operationIds de los contratos 002–004 en el doc vivo
+    /// deben seguir el MISMO estilo camel que el fixture determinista (fuente de la generación del
+    /// api-client web/móvil), sin regresión Pascal. Los nombres EXACTOS son los del fixture
+    /// <c>frontend-web/fixtures/swagger.sample.json</c>.
+    /// </summary>
+    [Fact]
+    public async Task IdentityOperations_ExposeCamelOperationIds()
+    {
+        using var document = await GetSwaggerDocumentAsync();
+        var paths = document.RootElement.GetProperty("paths");
+
+        var operationIds = paths.EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject(), (_, operation) => operation.Value.GetProperty("operationId").GetString())
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var expected in new[]
+                 {
+                     "getRoot",
+                     "authLogin", "authTwoFactorVerify", "authRefresh", "authLogout",
+                     "provisionOrganization",
+                     "listUsers", "inviteUser", "manageUser",
+                     "changeOwnPassword", "exportOwnData", "deleteOwnAccount",
+                     "twoFactorSetup", "twoFactorActivate",
+                     "twoFactorRegenerateRecoveryCodes", "twoFactorDisable",
+                 })
+        {
+            Assert.Contains(expected, operationIds);
+        }
+    }
+
+    /// <summary>Barrera global contra la regresión Pascal (H-05a): NINGÚN operationId del doc vivo
+    /// puede empezar por mayúscula; todo el contrato es camel (estilo del fixture y del api-client).</summary>
+    [Fact]
+    public async Task SwaggerJson_AllOperationIdsAreCamel()
+    {
+        using var document = await GetSwaggerDocumentAsync();
+
+        var pascal = document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject(), (_, operation) => operation.Value.GetProperty("operationId").GetString()!)
+            .Where(operationId => operationId.Length > 0 && char.IsUpper(operationId[0]))
+            .ToList();
+
+        Assert.True(pascal.Count == 0, $"OperationIds en Pascal (regresión H-05a): {string.Join(", ", pascal)}.");
+    }
+
+    /// <summary>
+    /// Spec 006 T8 (deuda H-05b de 005): las mutaciones de /users de 003 declaran el MISMO patrón
+    /// declarativo que taxonomía: <c>inviteUser</c> (201 + Location <c>/api/v1/users/&#123;id&#125;</c> + 401)
+    /// y <c>manageUser</c> (401). El provisioning de organizaciones NO lo declara: es anónimo
+    /// (401 no aplica) y su 201 no lleva Location (H10 de 003).
+    /// </summary>
+    [Fact]
+    public async Task IdentityMutations_DeclareLocationHeaderAndUnauthorized()
+    {
+        using var document = await GetSwaggerDocumentAsync();
+        var paths = document.RootElement.GetProperty("paths");
+
+        var invited = paths.GetProperty("/api/v1/users").GetProperty("post");
+        AssertLocationHeader(invited, "/api/v1/users/{id}");
+        AssertUnauthorized(invited);
+
+        AssertUnauthorized(paths.GetProperty("/api/v1/users/{id}").GetProperty("patch"));
+    }
+
     private static async Task<JsonDocument> GetSwaggerDocumentAsync()
     {
         using var factory = new FixedfyApiFactory(environment: FixedfyApiFactory.DevelopmentEnvironment);
@@ -197,7 +264,7 @@ public sealed class TaxonomySwaggerContractTests
         var location = headers.EnumerateObject().FirstOrDefault(header => header.Name == "Location");
         Assert.True(
             location.Value.ValueKind != JsonValueKind.Undefined,
-            "El 201 de taxonomía no declara la cabecera 'Location'.");
+            "El 201 de la mutación no declara la cabecera 'Location'.");
         Assert.True(
             location.Value.GetProperty("description").GetString()!.EndsWith(expectedDescriptionSuffix, StringComparison.Ordinal),
             $"La cabecera 'Location' no documenta la ruta del recurso creado (esperado …{expectedDescriptionSuffix}).");
@@ -209,7 +276,7 @@ public sealed class TaxonomySwaggerContractTests
             .FirstOrDefault(response => response.Name == "401");
         Assert.True(
             unauthorized.Value.ValueKind != JsonValueKind.Undefined,
-            "La mutación de taxonomía no declara el 401.");
+            "La mutación no declara el 401.");
 
         var problem = unauthorized.Value.GetProperty("content").EnumerateObject()
             .FirstOrDefault(content => content.Name == "application/problem+json");

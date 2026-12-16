@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Liveness sin dependencias (probes anÃ³nimos) */
+        /** Liveness sin dependencias (probes anónimos) */
         get: operations["getHealthLive"];
         put?: never;
         post?: never;
@@ -64,25 +64,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Autentica email/password y devuelve un access token (cookie refresh httpOnly) */
+        /** Autentica email/password; con 2FA habilitada emite un desafio sin tokens (spec 004 US-2) */
         post: operations["authLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/2fa/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verifica el desafio de 2FA del login y emite la sesion completa (spec 004 US-2) */
-        post: operations["authTwoFactorVerify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -123,6 +106,299 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/2fa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verifica el desafio de 2FA del login y emite la sesion completa (spec 004 US-2) */
+        post: operations["authTwoFactorVerify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista los usuarios de la organizacion del token (permiso User:List) */
+        get: operations["listUsers"];
+        put?: never;
+        /** Invita un usuario con rol y contrasena temporal (permiso User:Invite) */
+        post: operations["inviteUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activa/desactiva y/o cambia el rol de un usuario (permiso User:Manage); al menos un campo */
+        patch: operations["manageUser"];
+        trace?: never;
+    };
+    "/api/v1/me/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primer cambio de contraseña obligatorio (US-6); exento del gate, identidad solo del access token */
+        post: operations["changeOwnPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Genera el enrolamiento pendiente: {secret, otpauth-uri} mostrados UNA sola vez (spec 004 US-1) */
+        post: operations["twoFactorSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirma el enrolamiento con un TOTP valido y emite 10 codigos de recuperacion UNA sola vez (spec 004 US-1) */
+        post: operations["twoFactorActivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/recovery-codes/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Emite un nuevo bloque de 10 codigos de recuperacion invalidando el anterior (spec 004 US-4) */
+        post: operations["twoFactorRegenerateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desactiva 2FA verificando password + segundo factor (spec 004 US-5); prohibida al TenantAdmin activo */
+        post: operations["twoFactorDisable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exportación RGPD en JSON (spec 004 US-7, WEB-02): perfil, 2FA, memberships, sesiones y auditoría propia; exenta SOLO del gate de 2FA (matriz S-01) */
+        get: operations["exportOwnData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Borrado de cuenta RGPD (spec 004 US-7, WEB-02): verificación fuerte con password + segundo factor si 2FA activo; exenta SOLO del gate de 2FA (matriz S-01), password-gate activo */
+        delete: operations["deleteOwnAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Auto-provisioning anónimo de una organización con su TenantAdmin (spec 003 US-1; rate-limit 5/60 min por IP) */
+        post: operations["provisionOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista paginada de las incidencias del tenant, orden DESC por created-at (permiso Incident:View; spec 006 US-2) */
+        get: operations["listIncidents"];
+        put?: never;
+        /** Crea una incidencia del tenant con referencia única INC-NNNNNN (permiso Incident:Create; spec 006 US-1) */
+        post: operations["createIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle read-only de la incidencia con descripción Markdown cruda (permiso Incident:View; spec 006 US-3) */
+        get: operations["getIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista las categorias del tenant (incluidas inactivas); el primer GET de un tenant vacio siembra los defaults (spec 005 US-1/US-2) */
+        get: operations["listCategories"];
+        put?: never;
+        /** Crea una categoria (permiso Tenant:Configure; spec 005 US-3) */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edicion parcial: nombre/descripcion/estado (permiso Tenant:Configure; spec 005 US-4; sin borrado fisico) */
+        patch: operations["updateCategory"];
+        trace?: never;
+    };
+    "/api/v1/priorities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista las prioridades del tenant (incluidas inactivas); el primer GET de un tenant vacio siembra los defaults (spec 005 US-1/US-2) */
+        get: operations["listPriorities"];
+        put?: never;
+        /** Crea una prioridad (permiso Tenant:Configure; spec 005 US-3) */
+        post: operations["createPriority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/priorities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edicion parcial: nombre/orden/estado (permiso Tenant:Configure; spec 005 US-4; sin borrado fisico) */
+        patch: operations["updatePriority"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -156,6 +432,8 @@ export interface components {
             "access-token": string;
             /** @description Vida del access token en segundos */
             "expires-in": number;
+            /** @description US-6 (spec 003): mientras sea true, todo endpoint autenticado salvo me/change-password y auth/refresh|logout responde 403 PasswordChangeRequired */
+            "password-change-required": boolean;
             /** @description US-2 (spec 004): SIEMPRE false en este cuerpo (con 2FA habilitada el login emite TwoFactorChallengeResponse sin tokens). Campo aditivo del contrato kebab-case */
             "two-factor-required": boolean;
         };
@@ -198,13 +476,66 @@ export interface components {
         RecoveryCodesResponse: {
             "recovery-codes": string[];
         };
+        UserListItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description Email visible SOLO al Admin de la propia organizacion (PII: nunca en logs) */
+            email: string;
+            /** @description Rol de la membership: TenantAdmin | Agent | Reporter */
+            role: string;
+            /** @description Estado de la membership en minusculas del contrato: invited | active | deactivated */
+            status: string;
+            /** Format: date-time */
+            "created-at": string;
+            /** Format: date-time */
+            "activated-at"?: string | null;
+        };
+        /** @description Nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace */
+        InviteUserRequest: {
+            /** Format: email */
+            email?: string | null;
+            role?: string | null;
+            /** Format: password */
+            "initial-password"?: string | null;
+        };
+        InviteUserResponse: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            role: string;
+            /** @description Siempre 'invited' (minusculas del contrato) */
+            status: string;
+            /** @description Siempre true tras la invitacion (D2) */
+            "password-change-required": boolean;
+        };
+        /** @description Cuerpo PARCIAL: exige al menos un campo (400 si viene vacio, H11) */
+        ManageUserRequest: {
+            /** @description 'active' | 'deactivated' (minusculas del contrato) */
+            status?: string | null;
+            /** @description TenantAdmin | Agent | Reporter (VO sensible a mayusculas) */
+            role?: string | null;
+        };
+        ManageUserResponse: {
+            /** Format: uuid */
+            id: string;
+            role: string;
+            status: string;
+            "password-change-required": boolean;
+        };
+        /** @description La identidad sale SOLO del access token (sub); el cuerpo nunca la lleva */
+        ChangeOwnPasswordRequest: {
+            /** Format: password */
+            "current-password"?: string | null;
+            /** Format: password */
+            "new-password"?: string | null;
+        };
         ProblemDetails: {
             type?: string;
             title?: string;
             status?: number;
             detail?: string;
             instance?: string;
-            /** @description Codigo estable del contrato (p. ej. InvalidCredentials) */
+            /** @description Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SlugTaken, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory, CategoryDuplicateName, PriorityDuplicateName, TaxonomyLimitExceeded, CategoryNotFound, PriorityNotFound, QuotaExceeded, InvalidCategory, InvalidPriority, IncidentNotFound) */
             code: string;
             /** @description Segundos hasta poder reintentar (AccountLocked) */
             "retry-after-seconds"?: number;
@@ -212,6 +543,317 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        CategoryResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id: string;
+            /**
+             * @description Nombre visible (dato del tenant, editable)
+             * @example Hardware
+             */
+            name: string;
+            /**
+             * @description Descripcion opcional del tenant
+             * @example Averias fisicas de equipos
+             */
+            description?: string | null;
+            /** @description La lista incluye TAMBIEN las inactivas (sin borrado fisico; D2) */
+            "is-active": boolean;
+            /**
+             * Format: date-time
+             * @description Alta en la organizacion (UTC)
+             */
+            "created-at": string;
+        };
+        CreateCategoryRequest: {
+            /**
+             * @description Nombre visible de la categoria (1..100; trim; unico por organizacion, sin distinguir mayusculas)
+             * @example Hardware
+             */
+            name?: string | null;
+            /**
+             * @description Descripcion opcional (<=500; cadena vacia significa sin descripcion)
+             * @example Averias fisicas de equipos
+             */
+            description?: string | null;
+        };
+        UpdateCategoryRequest: {
+            /**
+             * @description Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio
+             * @example Hardware
+             */
+            name?: string | null;
+            /**
+             * @description Descripcion a fijar (<=500); "" limpia; omitida = sin cambio
+             * @example Averias fisicas de equipos
+             */
+            description?: string | null;
+            /** @description Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra */
+            "is-active"?: boolean | null;
+        };
+        PriorityResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id: string;
+            /**
+             * @description Nombre visible (dato del tenant, editable)
+             * @example Media
+             */
+            name: string;
+            /**
+             * Format: int32
+             * @description Orden de presentacion 1..100 (empates se rompen por nombre)
+             */
+            "sort-order": number;
+            /** @description La lista incluye TAMBIEN las inactivas (sin borrado fisico; D2) */
+            "is-active": boolean;
+            /**
+             * Format: date-time
+             * @description Alta en la organizacion (UTC)
+             */
+            "created-at": string;
+        };
+        CreatePriorityRequest: {
+            /**
+             * @description Nombre visible de la prioridad (1..100; unico por organizacion, sin distinguir mayusculas)
+             * @example Media
+             */
+            name?: string | null;
+            /**
+             * Format: int32
+             * @description Orden de presentacion 1..100 (empates se rompen por nombre)
+             */
+            "sort-order"?: number | null;
+        };
+        UpdatePriorityRequest: {
+            /**
+             * @description Nuevo nombre (recalcula la unicidad: 409 si choca); omitido = sin cambio
+             * @example Media
+             */
+            name?: string | null;
+            /**
+             * Format: int32
+             * @description Nuevo orden 1..100; omitido = sin cambio
+             */
+            "sort-order"?: number | null;
+            /** @description Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra */
+            "is-active"?: boolean | null;
+        };
+        /** @description Cuerpo nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace */
+        ProvisionOrganizationRequest: {
+            /** @description Nombre visible de la organizacion (1..150; trim) */
+            "organization-name"?: string | null;
+            /** @description Identificador de tenant para X-Tenant-Slug (patron kebab; unico global) */
+            slug?: string | null;
+            /**
+             * Format: email
+             * @description Email del TenantAdmin inicial (contacto, no secreto; nunca en logs)
+             */
+            "admin-email"?: string | null;
+            /**
+             * Format: password
+             * @description Contrasena inicial del admin (politica de 002); Obligatorio primer cambio (password-change-required)
+             */
+            "admin-password"?: string | null;
+        };
+        ProvisionOrganizationResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la organizacion
+             */
+            id: string;
+            /** @description Nombre visible de la organizacion */
+            name: string;
+            /** @description Identificador de tenant (X-Tenant-Slug) */
+            slug: string;
+            /**
+             * Format: date-time
+             * @description Alta de la organizacion (UTC)
+             */
+            "created-at": string;
+        };
+        CreateIncidentRequest: {
+            /**
+             * @description Titulo de la incidencia (1..150; trim)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string | null;
+            /**
+             * @description Descripcion en Markdown libre (1..10.000); se muestra como texto plano seguro
+             * @example El equipo no imprime desde ayer; **probado** con otro cable.
+             */
+            description?: string | null;
+            /**
+             * Format: uuid
+             * @description Categoria ACTIVA del propio tenant (005); inexistente/ajena/inactiva => 422 InvalidCategory
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string | null;
+            /**
+             * Format: uuid
+             * @description Prioridad ACTIVA del propio tenant (005); inexistente/ajena/inactiva => 422 InvalidPriority
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string | null;
+        };
+        IncidentResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Referencia humana unica por organizacion (D1)
+             * @example INC-000001
+             */
+            reference?: string;
+            /**
+             * @description Titulo (1..150)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string;
+            /**
+             * @description Descripcion en Markdown CRUDA (solo en el detalle; el render seguro texto-plano es de presentacion)
+             * @example El equipo no imprime desde ayer.
+             */
+            description?: string;
+            /**
+             * @description Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)
+             * @example Open
+             */
+            status?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string;
+            /**
+             * @description Nombre VIVO de la categoria (join en lectura; renombrar actualiza)
+             * @example Hardware
+             */
+            "category-name"?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string;
+            /**
+             * @description Nombre VIVO de la prioridad (join en lectura)
+             * @example Media
+             */
+            "priority-name"?: string;
+            /**
+             * Format: uuid
+             * @description Id del creador (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "created-by"?: string;
+            /**
+             * @description Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "created-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Alta (UTC)
+             * @example 2026-12-16T10:00:00Z
+             */
+            "created-at"?: string;
+            /**
+             * Format: date-time
+             * @description Ultima modificacion (UTC); null hasta la primera mutacion (007)
+             */
+            "updated-at"?: string | null;
+        };
+        /** @description Item de lista SIN description (el Markdown solo en el detalle, US-2) */
+        IncidentListItemResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Referencia humana unica por organizacion (D1)
+             * @example INC-000001
+             */
+            reference?: string;
+            /**
+             * @description Titulo (1..150)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string;
+            /**
+             * @description Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)
+             * @example Open
+             */
+            status?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string;
+            /**
+             * @description Nombre VIVO de la categoria (join en lectura)
+             * @example Hardware
+             */
+            "category-name"?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string;
+            /**
+             * @description Nombre VIVO de la prioridad (join en lectura)
+             * @example Media
+             */
+            "priority-name"?: string;
+            /**
+             * Format: uuid
+             * @description Id del creador (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "created-by"?: string;
+            /**
+             * @description Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "created-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Alta (UTC); la lista va en orden DESC por este campo
+             * @example 2026-12-16T10:00:00Z
+             */
+            "created-at"?: string;
+        };
+        /** @description Envoltorio de paginacion: el total viaja SOLO en la cabecera X-Total-Count, no en el cuerpo */
+        IncidentListResponse: {
+            /** @description Pagina de incidencias SIN description (el Markdown solo en el detalle, US-2) */
+            items?: components["schemas"]["IncidentListItemResponse"][];
+            /**
+             * Format: int32
+             * @description Pagina solicitada (>=1; defecto 1)
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description Tamano de pagina 1..100 (defecto 20)
+             * @example 20
+             */
+            "page-size"?: number;
         };
     };
     responses: never;
@@ -231,7 +873,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description InformaciÃ³n del servicio en JSON kebab-case */
+            /** @description Información del servicio en JSON kebab-case */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -369,6 +1011,83 @@ export interface operations {
             };
         };
     };
+    authRefresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refresh valido; la cookie se rota */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description Refresh ausente, expirado, invalido o reutilizado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Contexto de tenant incoherente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio de autenticacion no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    authLogout: {
+        parameters: {
+            query?: {
+                /** @description true revoca todos los refresh tokens del usuario */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sesion revocada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     authTwoFactorVerify: {
         parameters: {
             query?: never;
@@ -449,26 +1168,37 @@ export interface operations {
             };
         };
     };
-    authRefresh: {
+    listUsers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Pagina 1-based (default 1); <1 o no numerico => 400 ValidationFailed */
+                page?: number;
+                /** @description Items por pagina (default 20); techo 100 con clamp (F-06); <1 o no numerico => 400 */
+                pageSize?: number;
+                /** @description Filtro por estado de membership (contrato en minusculas) */
+                status?: "invited" | "active" | "deactivated";
+                /** @description Filtro por rol de membership (VO sensible a mayusculas) */
+                role?: "TenantAdmin" | "Agent" | "Reporter";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Refresh valido; la cookie se rota */
+            /** @description Pagina del directorio; el total sin paginar viaja en X-Total-Count */
             200: {
                 headers: {
+                    /** @description Numero total de usuarios que cumplen los filtros */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuthResponse"];
+                    "application/json": components["schemas"]["UserListItemResponse"][];
                 };
             };
-            /** @description Refresh ausente, expirado, invalido o reutilizado */
-            401: {
+            /** @description Paginacion o filtros invalidos */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -476,7 +1206,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Contexto de tenant incoherente */
+            /** @description Sin permiso User:List, sin membership activa o gate de contrasena pendiente (PasswordChangeRequired) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -485,7 +1215,246 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Servicio de autenticacion no disponible */
+        };
+    };
+    inviteUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Membership Invited con password-change-required=true; Location /api/v1/users/{id} */
+            201: {
+                headers: {
+                    /** @description URI del usuario invitado */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteUserResponse"];
+                };
+            };
+            /** @description Validacion o politica de contrasena (WeakPassword/InvalidRole) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer valido (o caducado): problem+json */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso User:Invite o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Email no disponible (EmailNotAvailable; generico, no revela otras organizaciones, F-01) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    manageUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del usuario (id de otra organizacion => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManageUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Usuario actualizado (combinacion rol+estado aplicada atomicamente, H11) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManageUserResponse"];
+                };
+            };
+            /** @description Cuerpo vacio o campos invalidos (ValidationFailed/InvalidRole) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer valido (o caducado): problem+json */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso User:Manage o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Usuario inexistente o de otra organizacion (UserNotFound; no filtra existencias) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflictos de estado (SelfManagement sobre si mismo, InvalidTransition) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Dejaria la organizacion sin TenantAdmin activo (LastActiveAdmin) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changeOwnPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeOwnPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Contrasena cambiada: gate liberado, membership Invited pasa a Active y se revocan los demas refresh tokens */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validacion o politica de contrasena nueva (WeakPassword) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Contrasena actual incorrecta (InvalidCredentials) o access token ausente/invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Cambio de contrasena no requerido (PasswordChangeNotRequired) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/min por usuario y por IP, F-07; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -496,11 +1465,536 @@ export interface operations {
             };
         };
     };
-    authLogout: {
+    twoFactorSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enrolamiento pendiente; el secreto solo se entrega en esta respuesta (persiste cifrado, nunca en logs/auditoria) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorSetupResponse"];
+                };
+            };
+            /** @description Validacion fallida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01): con password pendiente responde 403 PasswordChangeRequired */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description 2FA ya activada (TwoFactorAlreadyEnabled; para re-enrolar hay que desactivar primero) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    twoFactorActivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 2FA activada (TwoFactorEnabled=true); los codigos en claro solo viajan en esta respuesta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResponse"];
+                };
+            };
+            /** @description Codigo TOTP invalido o validacion (TwoFactorCodeInvalid/ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No hay enrolamiento pendiente (TwoFactorNotPending; vuelve a ejecutar setup) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (10/15min por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    twoFactorRegenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Nuevos codigos en claro (UNA sola vez); los anteriores quedan invalidos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResponse"];
+                };
+            };
+            /** @description Codigo invalido o validacion (TwoFactorCodeInvalid/ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description 2FA no activada (TwoFactorNotEnabled) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    twoFactorDisable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorDisableRequest"];
+            };
+        };
+        responses: {
+            /** @description 2FA desactivada: secreto, codigos y desafios pendientes eliminados */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Codigo invalido (TwoFactorCodeInvalid) o validacion */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Contrasena incorrecta (InvalidCredentials) o access token ausente/invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa (NoActiveMembership); exento SOLO del gate de 2FA (matriz S-01) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Admin activo con organizacion activa (TwoFactorMandatory, regla de dominio H-11) o 2FA no activada (TwoFactorNotEnabled) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Servicio no disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    exportOwnData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Adjunto JSON descargable (Content-Disposition: attachment; filename=fixedfy-data-YYYYMMDD.json). El cliente lo trata como blob: no interpreta el contenido, solo lo guarda */
+            200: {
+                headers: {
+                    /** @description attachment; filename=fixedfy-data-YYYYMMDD.json (nombre del fichero para la descarga) */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (5/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteOwnAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorDisableRequest"];
+            };
+        };
+        responses: {
+            /** @description Cuenta eliminada: perfil, credenciales, factores, sesiones y datos personales destruidos según retención; el cliente cierra la sesión local y muestra la pantalla 'cuenta eliminada' */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Codigo invalido o ausente con 2FA activo (TwoFactorCodeInvalid) o validacion (ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Contrasena incorrecta (InvalidCredentials) o access token ausente/invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Ultimo TenantAdmin activo de la organizacion (LastActiveAdmin): debe transferir el rol antes de borrarse */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit excedido (3/h por usuario+IP; cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    provisionOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProvisionOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Organización creada con admin provisionado; SIN Location por diseño (H10 de 003: no existe GET /organizations/{id} en el MVP) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisionOrganizationResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed) o política de contrasena (WeakPassword) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Slug o email no disponibles (SlugTaken/EmailNotAvailable; 409 genérico, sin oráculo de existencias) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit de provisioning (5/60 min por IP; RateLimitExceeded con cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limiter no disponible (RateLimiterUnavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listIncidents: {
         parameters: {
             query?: {
-                /** @description true revoca todos los refresh tokens del usuario */
-                all?: boolean;
+                /** @description Página 1-based (default 1); <1 o no numérico => 400 ValidationFailed */
+                page?: number;
+                /** @description Items por página (default 20); techo 100; <1 o no numérico => 400 */
+                pageSize?: number;
             };
             header?: never;
             path?: never;
@@ -508,15 +2002,520 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sesion revocada */
-            204: {
+            /** @description Página de incidencias SIN description (el Markdown solo en el detalle, US-2); el total viaja SOLO en la cabecera X-Total-Count */
+            200: {
+                headers: {
+                    /** @description Total EXACTO de incidencias del tenant */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentListResponse"];
+                };
+            };
+            /** @description Paginación inválida (ValidationFailed) */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Incident:View, sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidencia creada con cuerpo completo; Location /api/v1/incidents/{id} */
+            201: {
+                headers: {
+                    /** @description URI de la incidencia creada */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed; defensivo Incident.Invalid* de dominio) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer válido (o caducado) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Incident:Create, sin membership activa o cuota mensual superada (QuotaExceeded) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Taxonomía inválida (InvalidCategory/InvalidPriority: inexistente, de otro tenant o inactiva; respuesta idéntica, sin oráculo) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detalle completo (la descripción Markdown cruda SOLO aquí; el render seguro texto-plano es de presentación, D2) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            /** @description Access token ausente o inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Incident:View o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos, no filtra existencias) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categorias completas ordenadas por nombre (NameKey); sin paginacion (techo 200 por organizacion) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"][];
+                };
             };
             /** @description Access token ausente o invalido */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Categoria creada; Location /api/v1/categories/{id} */
+            201: {
+                headers: {
+                    /** @description URI de la categoria creada */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Validacion de forma (ValidationFailed): nombre ausente/vacio o descripcion >500 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre ya existente en la organizacion (CategoryDuplicateName; sin distinguir mayusculas ni espacios) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Limite de taxonomia superado (TaxonomyLimitExceeded: maximo 200 categorias por organizacion, activas o no) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la categoria (id de otra organizacion => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Categoria actualizada (UpdatedAt fijado; los cambios de nombre re-validan la unicidad) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Cuerpo sin campos aplicables o campos invalidos (ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Categoria inexistente o de otra organizacion (CategoryNotFound; identico en ambos casos, no filtra existencias) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre en conflicto con otra categoria del tenant (CategoryDuplicateName) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPriorities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prioridades completas ordenadas por sort-order y luego nombre; sin paginacion (techo 200 por organizacion) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityResponse"][];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createPriority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePriorityRequest"];
+            };
+        };
+        responses: {
+            /** @description Prioridad creada; Location /api/v1/priorities/{id} */
+            201: {
+                headers: {
+                    /** @description URI de la prioridad creada */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityResponse"];
+                };
+            };
+            /** @description Validacion de forma (ValidationFailed): nombre ausente/vacio o sort-order fuera de 1..100 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre ya existente en la organizacion (PriorityDuplicateName; sin distinguir mayusculas ni espacios) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Limite de taxonomia superado (TaxonomyLimitExceeded: maximo 200 prioridades por organizacion, activas o no) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updatePriority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la prioridad (id de otra organizacion => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePriorityRequest"];
+            };
+        };
+        responses: {
+            /** @description Prioridad actualizada (UpdatedAt fijado; los cambios de nombre re-validan la unicidad) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityResponse"];
+                };
+            };
+            /** @description Cuerpo sin campos aplicables o campos invalidos (ValidationFailed; sort-order siempre 1..100 si viene) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Tenant:Configure o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Prioridad inexistente o de otra organizacion (PriorityNotFound; identico en ambos casos, no filtra existencias) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nombre en conflicto con otra prioridad del tenant (PriorityDuplicateName) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

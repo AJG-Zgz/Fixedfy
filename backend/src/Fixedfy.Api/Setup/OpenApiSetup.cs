@@ -104,9 +104,10 @@ public static class OpenApiSetup
         // Spec 006 (§5): ejemplos de los cuerpos y respuestas de incidencias, MISMO patrón y
         // ancla kebab que el filtro de taxonomía.
         options.SchemaFilter<IncidentExamplesSchemaFilter>();
-        // Spec 005 (H-01): cabecera Location de los 201 y 401 de las mutaciones de taxonomía,
-        // que .Produces de minimal APIs no puede declarar. Solo taxonomía (los endpoints de
-        // 002–004 tampoco lo declaran; ver informe para el orquestador).
+        // Spec 005 (H-01) + spec 006 T8 (H-05b): cabecera Location de los 201 con recurso creado
+        // y 401 de las mutaciones autenticadas, que .Produces de minimal APIs no puede declarar.
+        // Cobertura: taxonomía, incidents y POST/PATCH de /users (003). El provisioning de
+        // organizaciones queda fuera: anónimo (401 no aplica) y 201 sin Location (H10).
         options.OperationFilter<TaxonomyResponsesOperationFilter>();
     }
 
@@ -252,15 +253,16 @@ public static class OpenApiSetup
     }
 
     /// <summary>
-    /// Spec 005 (hallazgo H-01 de T5): declara en el documento los elementos del contrato de
-    /// taxonomía que <c>.Produces</c> de minimal APIs no puede expresar: la cabecera
-    /// <c>Location</c> de los 201 (<c>Results.Created</c> a <c>/api/v1/{recurso}/&#123;id&#125;</c>)
-    /// y el 401 de las mutaciones (sin Bearer válido el host responde 401 antes del 403). Se
-    /// añade SOLO a taxonomía (y, desde spec 006 T4, a la mutación
-    /// <c>POST /api/v1/incidents</c> con el mismo patrón): los endpoints de 002–004 tampoco lo
-    /// declaran (no se expande ese cambio aquí). Se ancla en ruta+verbo del
-    /// <see cref="ApiDescription"/>, no en el operationId, para no acoplarse al naming de
-    /// <c>WithName</c>.
+    /// Spec 005 (hallazgo H-01 de T5) + spec 006 (T8, deuda H-05b de 005): declara en el documento
+    /// los elementos del contrato que <c>.Produces</c> de minimal APIs no puede expresar: la
+    /// cabecera <c>Location</c> de los 201 con ruta de recurso creado y el 401 de las mutaciones
+    /// autenticadas (sin Bearer válido el host responde 401 antes del 403). Cobertura: taxonomía
+    /// (005), <c>POST /api/v1/incidents</c> (006) y, desde T8, <c>POST /api/v1/users</c> (201 +
+    /// Location <c>/api/v1/users/&#123;id&#125;</c>) y <c>PATCH /api/v1/users/&#123;id&#125;</c> de 003.
+    /// <c>POST /api/v1/organizations</c> queda FUERA por diseño: es anónimo (401 no aplica) y su 201
+    /// NO lleva <c>Location</c> (H10 de 003: no existe GET <c>/organizations/&#123;id&#125;</c> en el MVP).
+    /// Se ancla en ruta+verbo del <see cref="ApiDescription"/>, no en el operationId, para no
+    /// acoplarse al naming de <c>WithName</c>.
     /// </summary>
     private sealed class TaxonomyResponsesOperationFilter : IOperationFilter
     {
@@ -281,14 +283,14 @@ public static class OpenApiSetup
             var method = context.ApiDescription.HttpMethod;
             var responses = operation.Responses;
 
-            if (method is "POST" && path is "/api/v1/categories" or "/api/v1/priorities" or "/api/v1/incidents")
+            if (method is "POST" && path is "/api/v1/categories" or "/api/v1/priorities" or "/api/v1/incidents" or "/api/v1/users")
             {
                 AddLocationHeader(
                     responses[StatusCodes.Status201Created.ToString(CultureInfo.InvariantCulture)],
                     path + "/{id}");
                 EnsureUnauthorized(responses);
             }
-            else if (method is "PATCH" && path is "/api/v1/categories/{id}" or "/api/v1/priorities/{id}")
+            else if (method is "PATCH" && path is "/api/v1/categories/{id}" or "/api/v1/priorities/{id}" or "/api/v1/users/{id}")
             {
                 EnsureUnauthorized(responses);
             }
