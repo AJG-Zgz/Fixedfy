@@ -45,6 +45,11 @@
 
 ## Verificación y cierre
 
+- [x] FIX-01 Swagger doc kebab = runtime (H-01) *(completado 2026-12-16: Api.Tests 309/309 (26 guardián); format limpio; commit `8caff92`; H-05a/H-05b DEFERRED a 006/015)*
+  - Owner: backend-implementer
+  - Depends on: T5
+  - Acceptance: swagger vivo property a property con runtime (22-caso theory), ejemplos kebab, Location/401 en taxonomía, operationIds camel taxonomía. ✔
+
 - [ ] T6 Verificación spec↔código (`openspec-verify-change`)
   - Owner: orquestador
   - Depends on: T5

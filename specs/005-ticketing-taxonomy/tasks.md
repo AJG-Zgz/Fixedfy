@@ -36,6 +36,10 @@
 
 ## Verificación y cierre
 
+- [x] **FIX-01 — Swagger doc kebab = runtime (hallazgo H-01)** — Owner: `backend-implementer` — Depends: T5 — ✅ **COMPLETADO 2026-12-16** (Api.Tests offline **309/309** (283 + 26 guardián); format limpio; commit `8caff92`)
+  - Resultado: `ISerializerDataContractResolver` del documento ligado a las opciones JSON reales del runtime (`JsonSetup`) — los schemas de taxonomía Y de 002–004 quedan en kebab (`is-active`, `sort-order`, `created-at`, `access-token`, …) garantizado por theory de 22 casos que compara claves del documento con la política de naming del runtime; filtro de ejemplos anclado en kebab; `Location` en 201 y `401` en POST/PATCH declarados SOLO en taxonomía (alcance mínimo); operationIds de taxonomía en camel (`listCategories`…) casando con el fixture.
+  - Triage asociado: **H-01 FIXED**; **H-05a** operationIds de 002–004 en doc vivo siguen Pascal vs camel del fixture → DEFERRED (regenerar api-client desde el vivo sigue siendo camino no oficial; el oficial es el fixture determinista — decisión D-T5-2) con reagrupación prevista en 006/015; **H-05b** `Location`/401 de 003 no declarados → DEFERRED (tarea aparte si se uniforma en 006).
+
 - [ ] **T6 — Verificación spec↔código** — Owner: orquestador (skill `openspec-verify-change`) — Depends: T5
   - Aceptación: todos los requirements/escenarios del delta satisfechos o desviaciones registradas con triage; tareas marcadas con evidencia.
 - [ ] **T7 — Cierre de cambio (sync + archivo)** — Owner: orquestador — Depends: T6
