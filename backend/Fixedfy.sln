@@ -35,6 +35,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Domain.Ticketing", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Domain.Ticketing.Tests", "tests\Fixedfy.Domain.Ticketing.Tests\Fixedfy.Domain.Ticketing.Tests.csproj", "{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D6E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Application.Ticketing", "src\Fixedfy.Application.Ticketing\Fixedfy.Application.Ticketing.csproj", "{C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E6F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Application.Ticketing.Tests", "tests\Fixedfy.Application.Ticketing.Tests\Fixedfy.Application.Ticketing.Tests.csproj", "{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -100,6 +104,14 @@ Global
 		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D6E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D6E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D6E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E6F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E6F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E6F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E6F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{E13EB448-EDA8-4E6D-89BE-3C03E94F8EA1} = {6AD0CD11-D44D-4D3D-957C-2A5E7D08B820}
@@ -116,5 +128,7 @@ Global
 		{63880FF3-5B21-4569-B0F2-D91256D56AF2} = {AC7D8289-898E-4730-9548-95700FFD0379}
 		{A1B2C3D4-5E6F-4A7B-8C9D-0E1F2A3B4C5D} = {6AD0CD11-D44D-4D3D-957C-2A5E7D08B820}
 		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D6E} = {AC7D8289-898E-4730-9548-95700FFD0379}
+		{C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E6F} = {6AD0CD11-D44D-4D3D-957C-2A5E7D08B820}
+		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A} = {AC7D8289-898E-4730-9548-95700FFD0379}
 	EndGlobalSection
 EndGlobal
