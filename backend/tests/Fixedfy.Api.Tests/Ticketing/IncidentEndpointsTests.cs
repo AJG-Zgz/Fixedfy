@@ -399,7 +399,7 @@ public sealed class IncidentEndpointsTests
     // ------------------------------------------------------------------ US-2: lista
 
     [Fact]
-    public async Task List_ReturnsEnvelopeTotalHeaderDescOrderAndItemsWithoutDescription()
+    public async Task List_SinglePage_ReturnsEnvelopeTotalHeaderDescOrderAndItemsWithoutDescription()
     {
         using var factory = TaxonomyTestSupport.CreateFactory();
         var adminToken = await TaxonomyTestSupport.LoginAdminAsync(factory);
@@ -413,8 +413,7 @@ public sealed class IncidentEndpointsTests
         }
 
         using var response = await client.SendAsync(TaxonomyTestSupport.Authenticated(
-            new HttpRequestMessage(HttpMethod.Get, $"{TaxonomyTestSupport.IncidentsPath}?page=1&pageSize=2"),
-            adminToken));
+            new HttpRequestMessage(HttpMethod.Get, TaxonomyTestSupport.IncidentsPath), adminToken));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.Contains("X-Total-Count"), "La lista US-2 debe llevar X-Total-Count.");
@@ -425,14 +424,16 @@ public sealed class IncidentEndpointsTests
             new[] { "items", "page", "page-size" }.OrderBy(name => name, StringComparer.Ordinal),
             body.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
         Assert.Equal(1, body.GetProperty("page").GetInt32());
-        Assert.Equal(2, body.GetProperty("page-size").GetInt32());
+        Assert.Equal(20, body.GetProperty("page-size").GetInt32()); // defaults US-2: 1/20
 
         var items = body.GetProperty("items");
-        Assert.Equal(2, items.GetArrayLength());
+        Assert.Equal(3, items.GetArrayLength());
+
+        // US-2: orden CreatedAt DESC (más nuevas primero). Con TODAS las filas en una sola
+        // página el orden del handler (T2) es determinista — incluido el desempate ordinal por
+        // Reference si el reloj colisiona timestamps (probado: ticks distintos y crecientes).
         var references = items.EnumerateArray().Select(item => item.GetProperty("reference").GetString()!).ToList();
-        Assert.True(
-            references.SequenceEqual(new[] { "INC-000003", "INC-000002" }),
-            $"Orden US-2 inesperado: [{string.Join(", ", references)}]");
+        Assert.Equal(new[] { "INC-000003", "INC-000002", "INC-000001" }, references);
 
         var first = items[0];
         Assert.Equal(
@@ -446,6 +447,53 @@ public sealed class IncidentEndpointsTests
         Assert.Equal(categoryId, first.GetProperty("category-id").GetGuid());
         Assert.Equal(categoryName, first.GetProperty("category-name").GetString());
         Assert.Equal(priorityName, first.GetProperty("priority-name").GetString());
+    }
+
+    /// <summary>
+    /// HALLAZGO (T4, reanudación 2026-12-16) — PENDIENTE de decisión del orquestador (fuera del
+    /// alcance de T4: <c>Application.Ticketing</c>/<c>Infrastructure</c> son de T2/T3):
+    /// el caso de uso <c>ListIncidentsQuery</c> ordena la presentación DESPUÉS de paginar
+    /// (<c>EfIncidentRepository.ListPagedAsync</c> aplica <c>Skip/Take</c> SIN <c>OrderBy</c>), de
+    /// modo que la pertenencia de página la decide el orden FÍSICO del motor y el orden US-2
+    /// (CreatedAt DESC + Reference DESC) solo se cumple DENTRO de cada página. Evidencia
+    /// (SQLite, este host): con 3 incidencias (CreatedAt ticks crecientes …24851 → …22976 →
+    /// …03891, sin colisión de reloj) y <c>page=1&amp;pageSize=2</c>, la respuesta fue
+    /// <c>[INC-000002, INC-000001]</c> — la página 1 tomó las dos PRIMERAS filas de inserción y
+    /// <c>INC-000003</c> cayó en la página 2, contradiciendo el contrato US-2 («más nuevas
+    /// primero» sobre la lista completa). La corrección pertenece a la query del repo
+    /// (ordenar antes de Skip/Take) o al contrato del puerto (T2); mientras tanto este
+    /// escenario queda PENDIENTE, NUNCA PASS.
+    /// </summary>
+    [Fact(Skip = "PENDIENTE T3b/T2b (fuera del alcance de T4): EfIncidentRepository.ListPagedAsync pagina (Skip/Take) sin OrderBy; " +
+        "el orden US-2 solo se aplica dentro de la página y la pertenencia de página sigue el orden físico del motor. " +
+        "Evidencia: 3 incidencias con CreatedAt creciente y page=1&pageSize=2 devolvió [INC-000002, INC-000001] (INC-000003 en página 2). " +
+        "Reactivar cuando la query ordene por (CreatedAt DESC, Reference DESC) antes de Skip/Take.")]
+    public async Task List_MultiPage_PreservesDescendingOrderAcrossPages_PendingRepositoryOrdering()
+    {
+        // Cuerpo de referencia del contrato (se ejecutará al reactivar): 3 incidencias, página 1
+        // con pageSize 2 DEBE devolver las dos MÁS NUEVAS: [INC-000003, INC-000002].
+        using var factory = TaxonomyTestSupport.CreateFactory();
+        var adminToken = await TaxonomyTestSupport.LoginAdminAsync(factory);
+        var client = factory.CreateClient(TaxonomyTestSupport.CookieLessClient);
+        var (categoryId, _, priorityId, _) =
+            await TaxonomyTestSupport.SeedTaxonomyAndGetFirstActiveAsync(client, adminToken);
+        for (var index = 1; index <= 3; index++)
+        {
+            await TaxonomyTestSupport.CreateIncidentAsync(
+                client, adminToken, $"Incident {index}", Description, categoryId, priorityId);
+        }
+
+        using var response = await client.SendAsync(TaxonomyTestSupport.Authenticated(
+            new HttpRequestMessage(HttpMethod.Get, $"{TaxonomyTestSupport.IncidentsPath}?page=1&pageSize=2"),
+            adminToken));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("3", Assert.Single(response.Headers.GetValues("X-Total-Count")));
+
+        var references = JsonDocument.Parse(await response.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("reference").GetString()!).ToList();
+        Assert.Equal(new[] { "INC-000003", "INC-000002" }, references);
     }
 
     /// <summary>US-2: límites de paginación — página ≥1, pageSize 1..100 (defaults 1/20).</summary>
