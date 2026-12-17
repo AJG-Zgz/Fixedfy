@@ -38,11 +38,11 @@
 
 ## Web y móvil
 
-- [ ] T5 Web: features/incidents (formulario, lista paginada, detalle read-only; texto plano seguro), nav, api-client regenerado, i18n
+- [x] T5 Web: features/incidents (formulario, lista paginada, detalle read-only; texto plano seguro), nav, api-client regenerado, i18n *(COMPLETADO 2026-12-17: 497/497 tests (48 nuevos); cobertura 93,13%/83,03% global, feature ≥70% por módulo; lint/typecheck/build/i18n-check limpios; check:api-client OK sin regenerar; ratificaciones: detalle post-creación, chip t(), key con pageSize; commit `869715b`)*
   - Owner: web-implementer
   - Depends on: T4 y T8 (regeneración sobre contrato final)
   - Scope: `frontend-web/src/features/incidents/**`, api-client, i18n, tests
-  - Acceptance: Vitest+RTL ≥70%; paridad i18n; sin `fetch`/`any`; lint/build/typecheck limpios.
+  - Acceptance: Vitest+RTL ≥70%; paridad i18n; sin `fetch`/`any`; lint/build/typecheck limpios. ✔
 
 - [ ] T6 Mobile: features/ticketing (crear + lista + detalle online), rutas Expo Router, api-client móvil regenerado, i18n *(MUY PARCIAL — parada 2026-12-16 por decisión del usuario; commit WIP `c3e2dd1`: solo 3 ficheros de utilidades, sin pantallas/nav/i18n/tests; subagente terminó sin informe)*
   - Owner: mobile-implementer
