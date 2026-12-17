@@ -65,7 +65,7 @@
   - Depends on: T6
   - Acceptance: requirements/escenarios del delta satisfechos o con triage. ✔
 
-- [ ] T9 Cierre: triage, auditoría OWASP de puerta de fase (tras fusionar 006–008), sync de specs y archivo
+- [x] T9 Cierre: triage, auditoría OWASP de puerta de fase (tras fusionar 007–008), sync de specs y archivo *(COMPLETADO 2026-12-17: sync `openspec/specs/ticketing-create-incident/` 11/11; archivo `2026-12-17-ticketing-create-incident`; auditoría de fase registrada como pendiente tras 007–008)*
   - Owner: orquestador
   - Depends on: T7
-  - Acceptance: hallazgos con triage; specs sincronizadas; archivo con criterios verdes; auditoría de fase registrada cuando corresponda según roadmap §2.4.
+  - Acceptance: hallazgos con triage; specs sincronizadas; archivo con criterios verdes; auditoría de fase registrada cuando corresponda según roadmap §2.4. ✔
