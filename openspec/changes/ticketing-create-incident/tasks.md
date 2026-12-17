@@ -60,10 +60,10 @@
 
 ## Verificación y cierre
 
-- [ ] T7 Verificación spec↔código (`openspec-verify-change`)
+- [x] T7 Verificación spec↔código (`openspec-verify-change`) *(COMPLETADO 2026-12-17: 5/5 requisitos, 14/14 escenarios; 0 críticos; F-01 FIXED, F-02/R-01 DEFERRED→015, R-02 PENDING_DYNAMIC_TEST; informe en `verification-report.md`; Ready for archive)*
   - Owner: orquestador
   - Depends on: T6
-  - Acceptance: requirements/escenarios del delta satisfechos o con triage.
+  - Acceptance: requirements/escenarios del delta satisfechos o con triage. ✔
 
 - [ ] T9 Cierre: triage, auditoría OWASP de puerta de fase (tras fusionar 006–008), sync de specs y archivo
   - Owner: orquestador
