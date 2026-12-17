@@ -6,7 +6,8 @@
 
 ## Backend
 
-- [ ] **T1 — Domain: máquina de estados, comentarios y asignación** — Owner: `backend-implementer` — Depends: none
+- [x] **T1 — Domain: máquina de estados, comentarios y asignación** — Owner: `backend-implementer` — Depends: none
+  - ✅ **Evidencia** (commit `ea07945`): 10 ficheros (4 modificados + 6 nuevos) solo en Domain.Ticketing y sus tests; `dotnet build` solución 0 warnings; `dotnet test` **195/195 verde** (regresión 005/006 incl.); `dotnet format` limpio; cobertura código nuevo 98–100% (clase Incident 98,95%, IncidentComment 91,67% — hueco único: ctor privado EF no ejecutable; paquete Ticketing 90,66% líneas ≥80%). Ratificado: sin oráculo de rol (mismo código `InvalidTransition`; la matriz D2 con `403` para Reporter se aplica en Application/T2 con el snapshot de membership); máquina D5 exacta (4 aristas, `Closed` terminal, sin `InProgress→Open` — v1.1); asignación sin restricción de estado (no declarada en spec — v1.1); errores de body propagan VO `CommentBody.*`.
   - Paths: `backend/src/Fixedfy.Domain.Ticketing/` (IncidentStatus extiende `InProgress/Resolved/Closed` + `CanTransitionTo`; Incident gana `StartProgress/Resolve/Close/Reopen/Assign/AddComment` + `AssignedTo/AssignedAt`; hija `IncidentComment` con VO `CommentBody`/`IncidentCommentId`; eventos `IncidentStateChanged/Assigned/Commented`) + tests.
   - Resultado: matriz D5 con `Closed` terminal; matriz de roles D2 como parámetro (Domain no conoce roles); hijas solo vía raíz; D7/D8/D9 aplicados; eventos con From/To.
   - Aceptación: unit ≥80% del código nuevo; build/format limpios; sin regresión de 005/006.

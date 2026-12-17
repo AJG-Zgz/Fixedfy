@@ -5,11 +5,12 @@
 
 ## Backend
 
-- [ ] T1 Domain: `IncidentStatus` extiende estados + `CanTransitionTo`; `Incident` transiciones/asignación; hija `IncidentComment`; eventos con From/To
+- [x] T1 Domain: `IncidentStatus` extiende estados + `CanTransitionTo`; `Incident` transiciones/asignación; hija `IncidentComment`; eventos con From/To
   - Owner: backend-implementer
   - Depends on: none
   - Scope: `backend/src/Fixedfy.Domain.Ticketing/**` + tests
   - Acceptance: matriz D5 con `Closed` terminal; matriz de roles como parámetro; hijas solo vía raíz; unit ≥80%; build/format limpios.
+  - ✅ **Evidencia** (commit `ea07945`): 195/195 tests verde; cobertura código nuevo 98–100%; build/format limpios; máquina D5 (4 aristas, `Closed` terminal), matriz D2 por flags fail-closed sin oráculo, hija vía raíz (ctor internal), eventos con From/To sin PII.
 
 - [ ] T2 Application: comandos transition (update condicional)/assign (manual+round-robin)/comments; puertos `IAgentPoolResolver`/`IIncidentTimelineReader`; queries extendidas; validadores
   - Owner: backend-implementer
