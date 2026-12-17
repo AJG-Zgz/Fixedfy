@@ -1,0 +1,295 @@
+/**
+ * Spec 006 T6 — integración de la capa de datos: `TicketingProvider` + hooks
+ * (`ticketing-queries.ts`) con caché/contexto REALES y la API mockeada. La
+ * caché vive DENTRO del provider (igual que la app: el provider está en el
+ * layout raíz y sobrevive a navegar entre pantallas), así que el harness deja
+ * UN solo provider montado y alterna los hijos con estado local — remontar un
+ * probe no crea otra caché. Cubre: keys con sessionId derivado del JWT,
+ * cache-hit por TTL, cambio de página, siembra del 201 + invalidación de la
+ * lista (D3) sin `getIncident`, sesión ausente, reintento tras error y
+ * `deriveTicketingSessionId` (sub → tenant_id → 'session').
+ * Patrón 004: los módulos de auth se mockean (la red real se ejercita en
+ * `ticketing-api.test.ts` con fetch inyectado).
+ */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+import { ticketingApi } from '@/features/ticketing/ticketing-api';
+import {
+  deriveTicketingSessionId,
+  TicketingProvider,
+} from '@/features/ticketing/ticketing-context';
+import { TicketingApiError } from '@/features/ticketing/ticketing-errors';
+import {
+  useCreateIncident,
+  useIncidentDetail,
+  useIncidentsPage,
+} from '@/features/ticketing/ticketing-queries';
+
+const mockAuth = { authenticated: true };
+const mockToken = { token: null as string | null };
+
+jest.mock('@/features/auth/session-context', () => ({
+  useSession: () => ({ authenticated: mockAuth.authenticated }),
+}));
+jest.mock('@/features/auth/auth-service', () => ({
+  getAccessToken: () => mockToken.token,
+}));
+jest.mock('@/features/ticketing/ticketing-api', () => ({
+  ticketingApi: {
+    listIncidents: jest.fn(),
+    getIncident: jest.fn(),
+    createIncident: jest.fn(),
+    listCategories: jest.fn(),
+    listPriorities: jest.fn(),
+  },
+}));
+
+jest.setTimeout(30000);
+
+const listIncidentsMock = ticketingApi.listIncidents as jest.MockedFunction<typeof ticketingApi.listIncidents>;
+const getIncidentMock = ticketingApi.getIncident as jest.MockedFunction<typeof ticketingApi.getIncident>;
+const createIncidentMock = ticketingApi.createIncident as jest.MockedFunction<typeof ticketingApi.createIncident>;
+
+const PAGE_FIXTURE = {
+  items: [{ id: 'inc-uuid-1', reference: 'INC-000001' }],
+  page: 1,
+  pageSize: 20,
+  totalCount: 1,
+};
+
+const INCIDENT_FIXTURE = {
+  id: 'inc-uuid-1',
+  reference: 'INC-000001',
+  title: 'Impresora',
+  description: 'd',
+  status: 'Open',
+};
+
+/** JWT sintético: solo interesa el payload (decodificación sin verificación). */
+function jwtOf(payload: Record<string, unknown>): string {
+  const segment = (value: string) => Buffer.from(value).toString('base64url');
+  return `${segment('{"alg":"RS256"}')}.${segment(JSON.stringify(payload))}.firma`;
+}
+
+function ListProbe({ page = 1 }: { readonly page?: number }) {
+  const state = useIncidentsPage(page, 20);
+  return (
+    <View testID={`list-probe-${String(page)}`}>
+      <Text testID="list-status">{state.status}</Text>
+      <Text testID="list-error">{state.error?.code ?? ''}</Text>
+      <Text testID="list-count">{String(state.data?.items.length ?? 0)}</Text>
+      <Text testID="list-refreshing">{String(state.refreshing)}</Text>
+      <Pressable testID="list-refetch" onPress={state.refetch}>
+        <Text>refetch</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function DetailProbe({ id }: { readonly id: string }) {
+  const state = useIncidentDetail(id);
+  return (
+    <View testID="detail-probe">
+      <Text testID="detail-status">{state.status}</Text>
+      <Text testID="detail-reference">{state.data?.reference ?? ''}</Text>
+      <Text testID="detail-error">{state.error?.code ?? ''}</Text>
+    </View>
+  );
+}
+
+function CreateProbe({ onDone }: { readonly onDone?: () => void }) {
+  const { submitting, submit } = useCreateIncident();
+  const [createdId, setCreatedId] = React.useState('');
+  return (
+    <View testID="create-probe">
+      <Text testID="create-submitting">{String(submitting)}</Text>
+      <Text testID="create-result">{createdId}</Text>
+      <Pressable
+        testID="create-press"
+        onPress={() => {
+          void submit({ title: 't', description: 'd', categoryId: 'c1', priorityId: 'p1' })
+            .then((result) => {
+              setCreatedId(result.incidentId);
+              onDone?.();
+            })
+            .catch(() => {
+              setCreatedId('error');
+            });
+        }}
+      >
+        <Text>create</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Un solo provider vivo; `children` cambia sin recrear la caché. */
+function Harness({ children }: { readonly children: React.ReactNode }) {
+  return <TicketingProvider>{children}</TicketingProvider>;
+}
+
+describe('ticketing-queries + provider (spec 006 §7)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAuth.authenticated = true;
+    mockToken.token = jwtOf({ sub: 'user-1', tenant_id: 'org-1' });
+    listIncidentsMock.mockResolvedValue(PAGE_FIXTURE);
+  });
+
+  it('Lista_OK: una llamada con {page:1,pageSize:20} y success', async () => {
+    await render(
+      <Harness>
+        <ListProbe />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('list-status').children).toContain('success');
+    });
+    expect(listIncidentsMock).toHaveBeenCalledTimes(1);
+    expect(listIncidentsMock).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
+    expect(screen.getByTestId('list-count').children).toContain('1');
+  });
+
+  it('CacheHit: remontar el hijo dentro del MISMO provider no regenera la petición', async () => {
+    // El provider sobrevive (como el layout raíz); solo se desmonta/re-monta
+    // el consumer → la caché con TTL fresco sirve sin red.
+    function Toggle() {
+      const [visible, setVisible] = React.useState(true);
+      return (
+        <Harness>
+          {visible ? <ListProbe /> : null}
+          <Pressable testID="toggle" onPress={() => setVisible((v) => !v)}>
+            <Text>toggle</Text>
+          </Pressable>
+        </Harness>
+      );
+    }
+    await render(<Toggle />);
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(1);
+    });
+
+    await fireEvent.press(screen.getByTestId('toggle')); // oculta (desmonta probe)
+    await fireEvent.press(screen.getByTestId('toggle')); // re-monta probe
+    await waitFor(() => {
+      expect(screen.getByTestId('list-status').children).toContain('success');
+    });
+    expect(listIncidentsMock).toHaveBeenCalledTimes(1); // cache-hit, cero red nueva
+  });
+
+  it('CambioDePagina: key nueva (page en la key) → red nueva', async () => {
+    await render(
+      <Harness>
+        <ListProbe page={1} />
+        <ListProbe page={2} />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(2);
+    });
+    expect(listIncidentsMock).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
+    expect(listIncidentsMock).toHaveBeenCalledWith({ page: 2, pageSize: 20 });
+  });
+
+  it('Crear: siembra el detalle y barre la lista (inválidación D3, sin getIncident)', async () => {
+    createIncidentMock.mockResolvedValue({ incident: INCIDENT_FIXTURE, incidentId: 'inc-uuid-1' });
+    function Flow() {
+      const [showDetail, setShowDetail] = React.useState(false);
+      return (
+        <Harness>
+          <ListProbe />
+          <CreateProbe onDone={() => setShowDetail(true)} />
+          {showDetail ? <DetailProbe id="inc-uuid-1" /> : null}
+        </Harness>
+      );
+    }
+    await render(<Flow />);
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(1);
+    });
+
+    await fireEvent.press(screen.getByTestId('create-press'));
+    await waitFor(() => {
+      expect(createIncidentMock).toHaveBeenCalledWith({
+        title: 't',
+        description: 'd',
+        categoryId: 'c1',
+        priorityId: 'p1',
+      });
+    });
+    // La lista montada se re-carga por la invalidación del prefijo, y el
+    // detalle re-montado sale del caché SEMBRADO por el 201 (D3 + siembra).
+    await waitFor(() => {
+      expect(screen.getByTestId('create-result').children).toContain('inc-uuid-1');
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('detail-status').children).toContain('success');
+    });
+    expect(screen.getByTestId('detail-reference').children).toContain('INC-000001');
+    expect(getIncidentMock).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('SinSesión → SessionExpired sin tocar la API', async () => {
+    mockAuth.authenticated = false;
+    await render(
+      <Harness>
+        <ListProbe />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('list-status').children).toContain('error');
+    });
+    expect(screen.getByTestId('list-error').children).toContain('SessionExpired');
+    expect(listIncidentsMock).not.toHaveBeenCalled();
+  });
+
+  it('ErrorTraducido + refetch: NetworkError en pantalla y reintento real', async () => {
+    listIncidentsMock.mockRejectedValueOnce(new TicketingApiError({ code: 'NetworkError', status: 0 }));
+    await render(
+      <Harness>
+        <ListProbe />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('list-error').children).toContain('NetworkError');
+    });
+
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('list-refetch'));
+    });
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('list-status').children).toContain('success');
+    });
+  });
+
+  it('DetalleSinId → IncidentNotFound uniforme sin red (ruta degenerada)', async () => {
+    await render(
+      <Harness>
+        <DetailProbe id="" />
+      </Harness>,
+    );
+    expect(screen.getByTestId('detail-error').children).toContain('IncidentNotFound');
+    expect(getIncidentMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('deriveTicketingSessionId (sub → tenant_id → session)', () => {
+  it.each([
+    [false, jwtOf({ sub: 'u' }), null],
+    [true, null, null],
+    [true, jwtOf({ sub: 'user-9', tenant_id: 'org-9' }), 'user-9'],
+    [true, jwtOf({ tenant_id: 'org-9' }), 'org-9'],
+    [true, jwtOf({}), 'session'],
+    [true, 'esto-no-es-un-jwt', 'session'],
+  ] as const)('authenticated=%p token=%p → %p', (authenticated, token, expected) => {
+    expect(deriveTicketingSessionId(authenticated, token)).toBe(expected);
+  });
+});

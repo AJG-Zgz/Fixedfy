@@ -62,5 +62,80 @@
       "rateLimit": "Demasiados intentos. Espera antes de volver a intentarlo.",
       "retryInSeconds": "Podrás reintentar en {{seconds}} s."
     }
+  },
+  "incident": {
+    "tab": "Incidencias",
+    "list": {
+      "title": "Incidencias",
+      "subtitle": "Tablero compartido de tu organización, de la más nueva a la más antigua.",
+      "new": "Nueva incidencia",
+      "empty": "Todavía no hay incidencias en tu organización.",
+      "paginationSummary": "Página {{page}} de {{pageCount}} · {{total}} incidencia(s) en total",
+      "paginationSummaryNoTotal": "Página {{page}}",
+      "previousPage": "Página anterior",
+      "nextPage": "Página siguiente",
+      "columns": {
+        "reference": "Referencia",
+        "title": "Título",
+        "status": "Estado",
+        "category": "Categoría",
+        "priority": "Prioridad",
+        "reporter": "Reportero",
+        "created": "Alta"
+      }
+    },
+    "status": {
+      "Open": "Abierta",
+      "unknown": "Estado desconocido"
+    },
+    "detail": {
+      "heading": "Incidencia",
+      "reporter": "Reportero",
+      "description": "Descripción",
+      "updated": "Última actualización",
+      "notUpdated": "Sin cambios",
+      "back": "Volver"
+    },
+    "form": {
+      "heading": "Nueva incidencia",
+      "subtitle": "Describe el problema y elige una categoría y una prioridad activas de tu organización.",
+      "fieldTitle": "Título",
+      "fieldDescription": "Descripción",
+      "fieldDescriptionHint": "Puedes usar Markdown; se mostrará como texto plano seguro.",
+      "fieldCategory": "Categoría",
+      "fieldPriority": "Prioridad",
+      "noCategories": "No hay categorías activas. Pide al administrador que active alguna.",
+      "noPriorities": "No hay prioridades activas. Pide al administrador que active alguna.",
+      "submit": "Crear incidencia",
+      "submitting": "Creando incidencia…",
+      "cancel": "Cancelar"
+    },
+    "created": "Incidencia creada correctamente.",
+    "createdDismiss": "Cerrar aviso",
+    "unknownReference": "Sin referencia",
+    "unknownTitle": "Título desconocido",
+    "unknownCategory": "Categoría desconocida",
+    "unknownPriority": "Prioridad desconocida",
+    "unknownReporter": "Reportero desconocido",
+    "unknownDate": "Fecha desconocida",
+    "validation": {
+      "titleRequired": "Introduce un título.",
+      "titleTooLong": "El título no puede superar los 150 caracteres.",
+      "descriptionRequired": "Introduce una descripción.",
+      "descriptionTooLong": "La descripción no puede superar los 10.000 caracteres.",
+      "categoryRequired": "Selecciona una categoría.",
+      "priorityRequired": "Selecciona una prioridad."
+    },
+    "errors": {
+      "InvalidCategory": "La categoría seleccionada ya no está disponible. Elige otra.",
+      "InvalidPriority": "La prioridad seleccionada ya no está disponible. Elige otra.",
+      "IncidentNotFound": "La incidencia no existe o ya no está disponible.",
+      "QuotaExceeded": "Tu organización ha superado la cuota de incidencias. Contacta con el administrador.",
+      "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "SessionExpired": "Tu sesión ha caducado. Inicia sesión de nuevo.",
+      "Forbidden": "No tienes permiso para ver o crear incidencias.",
+      "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
+      "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
+    }
   }
 }

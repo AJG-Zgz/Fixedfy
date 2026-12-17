@@ -62,5 +62,80 @@
       "rateLimit": "Too many attempts. Wait before trying again.",
       "retryInSeconds": "You can try again in {{seconds}} s."
     }
+  },
+  "incident": {
+    "tab": "Incidents",
+    "list": {
+      "title": "Incidents",
+      "subtitle": "Your organization's shared board, newest incidents first.",
+      "new": "New incident",
+      "empty": "There are no incidents in your organization yet.",
+      "paginationSummary": "Page {{page}} of {{pageCount}} · {{total}} incident(s) in total",
+      "paginationSummaryNoTotal": "Page {{page}}",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "columns": {
+        "reference": "Reference",
+        "title": "Title",
+        "status": "Status",
+        "category": "Category",
+        "priority": "Priority",
+        "reporter": "Reporter",
+        "created": "Created"
+      }
+    },
+    "status": {
+      "Open": "Open",
+      "unknown": "Unknown status"
+    },
+    "detail": {
+      "heading": "Incident",
+      "reporter": "Reporter",
+      "description": "Description",
+      "updated": "Last updated",
+      "notUpdated": "No changes",
+      "back": "Back"
+    },
+    "form": {
+      "heading": "New incident",
+      "subtitle": "Describe the problem and pick an active category and priority from your organization.",
+      "fieldTitle": "Title",
+      "fieldDescription": "Description",
+      "fieldDescriptionHint": "You can use Markdown; it will be shown as safe plain text.",
+      "fieldCategory": "Category",
+      "fieldPriority": "Priority",
+      "noCategories": "There are no active categories. Ask your administrator to enable one.",
+      "noPriorities": "There are no active priorities. Ask your administrator to enable one.",
+      "submit": "Create incident",
+      "submitting": "Creating incident…",
+      "cancel": "Cancel"
+    },
+    "created": "Incident created successfully.",
+    "createdDismiss": "Dismiss notice",
+    "unknownReference": "No reference",
+    "unknownTitle": "Unknown title",
+    "unknownCategory": "Unknown category",
+    "unknownPriority": "Unknown priority",
+    "unknownReporter": "Unknown reporter",
+    "unknownDate": "Unknown date",
+    "validation": {
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title cannot exceed 150 characters.",
+      "descriptionRequired": "Enter a description.",
+      "descriptionTooLong": "The description cannot exceed 10,000 characters.",
+      "categoryRequired": "Select a category.",
+      "priorityRequired": "Select a priority."
+    },
+    "errors": {
+      "InvalidCategory": "The selected category is no longer available. Choose another one.",
+      "InvalidPriority": "The selected priority is no longer available. Choose another one.",
+      "IncidentNotFound": "The incident does not exist or is no longer available.",
+      "QuotaExceeded": "Your organization exceeded its incident quota. Contact your administrator.",
+      "ValidationFailed": "Check the form fields and try again.",
+      "SessionExpired": "Your session has expired. Please sign in again.",
+      "Forbidden": "You do not have permission to view or create incidents.",
+      "NetworkError": "Could not reach the server. Check your connection.",
+      "Unknown": "The operation could not be completed. Please try again."
+    }
   }
 }
