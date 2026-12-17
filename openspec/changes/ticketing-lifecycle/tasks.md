@@ -12,11 +12,12 @@
   - Acceptance: matriz D5 con `Closed` terminal; matriz de roles como parámetro; hijas solo vía raíz; unit ≥80%; build/format limpios.
   - ✅ **Evidencia** (commit `ea07945`): 195/195 tests verde; cobertura código nuevo 98–100%; build/format limpios; máquina D5 (4 aristas, `Closed` terminal), matriz D2 por flags fail-closed sin oráculo, hija vía raíz (ctor internal), eventos con From/To sin PII.
 
-- [ ] T2 Application: comandos transition (update condicional)/assign (manual+round-robin)/comments; puertos `IAgentPoolResolver`/`IIncidentTimelineReader`; queries extendidas; validadores
+- [x] T2 Application: comandos transition (update condicional)/assign (manual+round-robin)/comments; puertos `IAgentPoolResolver`/`IIncidentTimelineReader`; queries extendidas; validadores
   - Owner: backend-implementer
   - Depends on: T1
   - Scope: `backend/src/Fixedfy.Application.Ticketing/**` + tests
   - Acceptance: matriz de roles por handler; errores sin oráculo; sin DbContext/Identity; cobertura ≥80% nueva.
+  - ✅ **Evidencia** (commit `d7ed65b`): 221/221 tests verde; cobertura nuevo 95,15%/93,75%; 6 puertos definidos; matriz D2 con 403; guard de estado vía `IIncidentStatusGuard`; auditoría sin PII. Api.Tests rojos por DI → T3 registra los 6 puertos.
 
 - [ ] T3 Persistence: configuraciones, repos, contador de round-robin, proyección timeline, migración `AddIncidentLifecycle`
   - Owner: database-implementer
