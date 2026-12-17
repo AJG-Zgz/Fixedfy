@@ -140,6 +140,28 @@ public class ListIncidentsTests
     }
 
     [Fact]
+    public async Task Handle_ExposesAssignmentFieldsInItems()
+    {
+        // 007 US-2: la lista gana assigned-to (id) y assigned-to-email (join en lectura, D8);
+        // un incidente sin asignar los expone null/vacío.
+        var assigned = TestIncidents.WithAssignee(
+            TestIncidents.Create(TestTenants.TenantA, 1, Base.AddMinutes(1)), Guid.Parse("aaaaaaaa-0000-0000-0000-000000000009"), Base);
+        var unassigned = TestIncidents.Create(TestTenants.TenantA, 2, Base);
+        _incidents.SeedCommitted([assigned, unassigned]);
+        _enricher.UserEmails[Guid.Parse("aaaaaaaa-0000-0000-0000-000000000009")] = "agent@fixedfy.test";
+
+        var result = await CreateHandler().Handle(Query(), default);
+
+        var assignedItem = result.Value.Items.Should().Contain(item => item.Id == assigned.Id.Value).Subject;
+        assignedItem.AssignedTo.Should().Be(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000009"));
+        assignedItem.AssignedToEmail.Should().Be("agent@fixedfy.test");
+
+        var unassignedItem = result.Value.Items.Should().Contain(item => item.Id == unassigned.Id.Value).Subject;
+        unassignedItem.AssignedTo.Should().BeNull();
+        unassignedItem.AssignedToEmail.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Handle_EnrichesOnlyTheRequestedPage()
     {
         _incidents.SeedCommitted(Enumerable.Range(1, 3)

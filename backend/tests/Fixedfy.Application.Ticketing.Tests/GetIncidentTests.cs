@@ -17,8 +17,11 @@ public class GetIncidentTests
     private readonly FakeTenantContext _tenant = new(TestTenants.TenantA);
     private readonly InMemoryIncidentRepository _incidents = new();
     private readonly FakeIncidentReadEnricher _enricher = new();
+    private readonly FakeTenantPermissionReader _permissions = new();
+    private readonly FakeIncidentTimelineReader _timeline = new();
 
-    private GetIncidentQueryHandler CreateHandler() => new(_incidents, _enricher, _tenant);
+    private GetIncidentQueryHandler CreateHandler() =>
+        new(_incidents, _enricher, _permissions, _timeline, _tenant);
 
     private static GetIncidentQuery Query(Guid incidentId) => new(Actor, incidentId);
 
@@ -87,7 +90,8 @@ public class GetIncidentTests
     [Fact]
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
-        var result = await new GetIncidentQueryHandler(_incidents, _enricher, new FakeTenantContext(null))
+        var result = await new GetIncidentQueryHandler(
+                _incidents, _enricher, _permissions, _timeline, new FakeTenantContext(null))
             .Handle(Query(Guid.NewGuid()), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
