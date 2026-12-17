@@ -1,0 +1,34 @@
+# Tasks 007: Ticketing — Ciclo de vida de la incidencia
+
+> Spec: `specs/007-ticketing-lifecycle/spec.md` · Plan: `specs/007-ticketing-lifecycle/plan.md`
+> Marca `[x]` solo con test en verde. Un único Owner por tarea. PR pequeña con `Closes specs/007`.
+> Dependencia global: 006 fusionada (Incident/taxonomía/contador/auditoría/api-client canónicos operativos).
+
+## Backend
+
+- [ ] **T1 — Domain: máquina de estados, comentarios y asignación** — Owner: `backend-implementer` — Depends: none
+  - Paths: `backend/src/Fixedfy.Domain.Ticketing/` (IncidentStatus extiende `InProgress/Resolved/Closed` + `CanTransitionTo`; Incident gana `StartProgress/Resolve/Close/Reopen/Assign/AddComment` + `AssignedTo/AssignedAt`; hija `IncidentComment` con VO `CommentBody`/`IncidentCommentId`; eventos `IncidentStateChanged/Assigned/Commented`) + tests.
+  - Resultado: matriz D5 con `Closed` terminal; matriz de roles D2 como parámetro (Domain no conoce roles); hijas solo vía raíz; D7/D8/D9 aplicados; eventos con From/To.
+  - Aceptación: unit ≥80% del código nuevo; build/format limpios; sin regresión de 005/006.
+- [ ] **T2 — Application: comandos transition/assign/comments + proyección de timeline** — Owner: `backend-implementer` — Depends: T1
+  - Paths: `backend/src/Fixedfy.Application.Ticketing/` (puertos `IAgentPoolResolver` (Agents activos del tenant por antigüedad) + `IIncidentTimelineReader` (proyección AuditLog por incidente, internos filtrados por permiso); comandos `TransitionIncident` (matriz de roles + update condicional `WHERE status=@from` → conflicto paralelo → `409`), `AssignIncident` (manual/auto con contador; `AlreadyAssigned`/`InvalidAssignee`/`EmptyAgentPool`), `AddIncidentComment` (D8/D9); `GetIncidentQuery` extendido con `timeline`; `ListIncidentsQuery` con `assigned-to`; validadores) + tests.
+  - Aceptación: unit de handlers (éxito/errores US-1…US-4, rotación del pool, conflicto paralelo); sin DbContext; sin tipos de Identity; cobertura ≥80% nueva.
+- [ ] **T3 — Persistence: asignación, comentarios, contador de round-robin y migración** — Owner: `database-implementer` — Depends: T2
+  - Paths: `backend/src/Fixedfy.Infrastructure/Persistence/` (Configurations Incident extiende, `IncidentCommentConfiguration`, `AssignmentCounterConfiguration`, repos/puertos T2 incl. `EfAgentPoolResolver` (Memberships del tenant × Users), `EfIncidentTimelineReader` (AuditLog por entityId con actor-email tenant-scoped), `EfAssignmentCounter` (patrón 006)) + Migración `AddIncidentLifecycle` + tests dual-BD (incl. concurrencia de transición paralela y del contador).
+  - Aceptación: migración aditiva sin deriva; sin SQL de motor; suites en verde (incl. Api.Tests offline completa).
+- [ ] **T4 — Api: endpoints transition/assign/comments, detalle extendido, guardián swagger** — Owner: `backend-implementer` — Depends: T3
+  - Paths: `backend/src/Fixedfy.Api/` (Contracts, `IncidentEndpoints` extiende, `IncidentTexts` +4 claves, TenancyProblemWriter 409/422, OpenApi examples + guardián) + tests Api.Tests (integración dual-BD US-1…US-4, matriz de permisos por rol, internos invisibles a Reporter, timeline, aislamiento, gates).
+  - Aceptación: dual-BD real por motor; regresión completa offline; format limpio.
+
+## Web y móvil
+
+- [ ] **T5 — Web: acciones, comentarios, asignación y timeline** — Owner: `web-implementer` — Depends: T4
+  - Paths: `frontend-web/src/features/incidents/` (detalle extendido con acciones por estado/rol, panel de asignación, comentarios público/interno, timeline; lista con chip extendido y `assigned-to`), api-client regenerado vía fixture, i18n, tests.
+  - Aceptación: Vitest+RTL ≥70% del nuevo código; paridad i18n; lint/build/typecheck limpios.
+- [ ] **T6 — Mobile: transiciones, comentarios y timeline** — Owner: `mobile-implementer` — Depends: T4
+  - Paths: `mobile/src/features/ticketing/` + pantallas (acciones por rol, comentarios con marca interna, timeline read-only; lista con chip y asignado), i18n, tests Jest (anti-XSS incluido).
+  - Aceptación: Jest en verde; typecheck/lint/i18n-check limpios.
+- [ ] **T7 — Verificación spec↔código** — Owner: orquestador (`openspec-verify-change`) — Depends: T6
+  - Aceptación: requisitos/escenarios del delta satisfechos o con triage; evidencia en tasks.
+- [ ] **T8 — Cierre (sync + archivo + PR)** — Owner: orquestador — Depends: T7
+  - Aceptación: triage; sync `openspec/specs/ticketing-lifecycle/`; archivo; PR apilada base `main`; auditoría OWASP de puerta de fase (Fase 2: 005–008) tras fusionar 008.
