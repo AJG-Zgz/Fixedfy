@@ -1371,4 +1371,170 @@ body {
   gap: var(--ff-space-2);
 }
 
+/* ===== 13. Incidencias (features/incidents, spec 006 T5) =====================
+   Reutiliza tablas, badges, alertas, campos y botones del sistema (§4). Aporta
+   el ritmo del board, el chip propio de estado `Open`, la fila navegable y el
+   bloque de descripción en texto plano seguro (D2: `white-space: pre-wrap`
+   conserva el Markdown crudo sin render HTML). Tokens D10: cero valores crudos,
+   cero estilos inline (§5). */
+
+/* Páginas del feature (board, alta, detalle): bloques apilados con el ritmo base. */
+.incidents-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+}
+
+.incidents-subtitle {
+  margin: 0;
+  color: var(--ff-color-text-muted);
+}
+
+.incidents-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ff-space-3);
+}
+
+.incidents-loading,
+.incidents-empty {
+  color: var(--ff-color-text-muted);
+  font-style: italic;
+}
+
+/* Fila navegable: el enlace del título es el acceso canónico (teclado/AT); el
+   cursor de la fila refuerza el clic de ratón sin roles falsos. */
+.incidents-row--link {
+  cursor: pointer;
+}
+
+.incidents-row__title {
+  color: var(--ff-color-primary);
+  font-weight: var(--ff-font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: var(--ff-space-1);
+}
+
+/* Referencia humana INC-NNNNNN en monoespaciada (dígito alineado, seleccionable). */
+.incidents-ref {
+  font-family: var(--ff-font-family-mono);
+  font-size: var(--ff-text-sm);
+}
+
+/* Chip de estado del contrato (006 solo `Open`; 007 añadirá variantes). Mismo
+   convenio data-status que los badges de usuarios/taxonomía (§4). */
+.status-badge[data-status='open'] {
+  color: var(--ff-color-primary);
+  border-color: var(--ff-color-primary);
+  background: var(--ff-color-primary-soft);
+}
+
+/* Paginación del board: espejo del patrón de usuarios (§8), misma anatomía. */
+.incidents-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-3);
+}
+
+.incidents-pagination__summary {
+  margin: 0;
+  margin-right: auto;
+  color: var(--ff-color-text-muted);
+  font-size: var(--ff-text-sm);
+}
+
+.incidents-page-button {
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-3);
+  background: transparent;
+  color: var(--ff-color-text);
+  cursor: pointer;
+  font-weight: var(--ff-font-weight-semibold);
+}
+
+.incidents-page-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.incidents-pagination select {
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-2);
+  font: inherit;
+  color: inherit;
+  background: var(--ff-color-bg);
+}
+
+/* Formulario de alta: campos verticales con el ritmo del sistema (§4 .field). */
+.incident-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-4);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-lg);
+  padding: var(--ff-space-4);
+}
+
+.incident-form h3 {
+  margin: 0;
+  font-size: var(--ff-text-lg);
+}
+
+.incident-form .btn {
+  align-self: flex-start;
+}
+
+/* Detalle read-only (D7): cabecera + fichas de metadatos + descripción. */
+.incident-detail-title {
+  margin: 0;
+  font-size: var(--ff-text-xl);
+}
+
+.incident-detail-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ff-space-2) var(--ff-space-4);
+  margin: 0;
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-4);
+  background: var(--ff-color-bg-subtle);
+}
+
+.incident-detail-fact {
+  display: contents;
+}
+
+.incident-detail-facts dt {
+  color: var(--ff-color-text-muted);
+  font-weight: var(--ff-font-weight-semibold);
+}
+
+.incident-detail-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* D2: la descripción Markdown se pinta como TEXTO PLANO SEGURO — pre-wrap
+   preserva saltos de línea sin interpretar nada (cero HTML, cero innerHTML). */
+.incident-description {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-4);
+  background: var(--ff-color-bg);
+  line-height: var(--ff-line-height-relaxed);
+}
+
+.incident-back {
+  align-self: flex-start;
+}
+
 

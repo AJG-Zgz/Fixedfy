@@ -147,6 +147,9 @@ app.MapTwoFactorEndpoints();
 app.MapCategoryEndpoints();
 app.MapPriorityEndpoints();
 
+// Spec 006: incidencias de Ticketing — crear (US-1), lista (US-2) y detalle (US-3).
+app.MapIncidentEndpoints();
+
 // Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
 // denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita
 // Testing:FaultEndpoint=true. Vive en el pipeline (no inyectable desde WebApplicationFactory antes

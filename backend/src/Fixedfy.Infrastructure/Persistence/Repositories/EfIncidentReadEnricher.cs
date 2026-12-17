@@ -1,0 +1,119 @@
+using Fixedfy.Application.Ticketing.Ports;
+using Fixedfy.Domain.Ticketing;
+using Fixedfy.Domain.Ticketing.ValueObjects;
+using Fixedfy.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Fixedfy.Infrastructure.Persistence.Repositories;
+
+/// <summary>
+/// Enriquecimiento de lectura de incidencias por joins EN LOTE (spec 006, D6/D8; implementa el
+/// puerto exacto <see cref="IIncidentReadEnricher"/>): resuelve los nombres VIVOS de la
+/// taxonomía 005 (renombrar actualiza las listas; snapshot congelado no — D6) y los emails de
+/// creador con la MENOR cantidad de consultas por lote (3 consultas acotadas por los ids del
+/// lote), sin exponer <c>DbContext</c> a Application (AGENTS §2). Los ids no resueltos dentro
+/// del tenant (dato huérfano o cross-tenant — indistinguible) NO aparecen en el diccionario:
+/// Application muestra cadena vacía, sin oráculo.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Aislamiento (AGENTS §3/§15)</b>: el <paramref name="organizationId"/> acota TODAS las
+/// consultas (filtro global de la convención + parámetro explícito; sin
+/// <c>IgnoreQueryFilters</c>). Los emails salen del join <c>Memberships</c> (del tenant) ×
+/// <c>Users</c>: un usuario sin membership en el tenant NO resuelve email aunque exista en la
+/// tabla global de autenticación (D8: dato interno del tenant).
+/// </para>
+/// <para>
+/// <b>Estado de la membership</b>: el join NO exige <c>Status = Active</c> — la atribución de
+/// un incidente ya creado es dato histórico del tenant; la anonimización RGPD (004) es quien
+/// sustituye el email por placeholder. Sin PII hacia fuera: los resultados solo alimentan los
+/// cuerpos de lista/detalle del PROPIO tenant (jamás eventos, auditoría ni logs).
+/// </para>
+/// <para>
+/// Los <c>Contains</c> por lote son consultas parameterizadas de EF (dual-BD; los ids se
+/// comparan como Guid — espacio de proveedor — tras la conversión declarada de cada VO).
+/// </para>
+/// </remarks>
+public sealed class EfIncidentReadEnricher(FixedfyDbContext dbContext) : IIncidentReadEnricher
+{
+    public async Task<IncidentEnrichment> EnrichAsync(
+        OrganizationId organizationId,
+        IReadOnlyCollection<Incident> incidents,
+        CancellationToken cancellationToken = default)
+    {
+        if (incidents.Count == 0)
+        {
+            return new IncidentEnrichment(
+                new Dictionary<Guid, string>(),
+                new Dictionary<Guid, string>(),
+                new Dictionary<Guid, string>());
+        }
+
+        // Nombres VIVOS de la taxonomía del propio tenant (D6): activos e inactivos (el
+        // incidente puede referenciar una entrada desactivada DESPUÉS de su creación).
+        var categoryIds = incidents.Select(incident => incident.CategoryId).Distinct().ToList();
+        var categoryNames = await dbContext.Categories
+            .Where(category => category.OrganizationId == organizationId && categoryIds.Contains(category.Id))
+            .Select(category => new { category.Id, Name = category.Name.Value })
+            .ToDictionaryAsync(row => row.Id.Value, row => row.Name, cancellationToken);
+
+        var priorityIds = incidents.Select(incident => incident.PriorityId).Distinct().ToList();
+        var priorityNames = await dbContext.Priorities
+            .Where(priority => priority.OrganizationId == organizationId && priorityIds.Contains(priority.Id))
+            .Select(priority => new { priority.Id, Name = priority.Name.Value })
+            .ToDictionaryAsync(row => row.Id.Value, row => row.Name, cancellationToken);
+
+        var userEmails = await ResolveUserEmailsAsync(organizationId, incidents, cancellationToken);
+
+        return new IncidentEnrichment(categoryNames, priorityNames, userEmails);
+    }
+
+    /// <summary>
+    /// Emails de creador (D8): primero los miembros del tenant (proyección escalar de
+    /// <c>Memberships</c>), y después los emails de los que además son creadores del lote
+    /// (consulta sobre <c>Users</c>, entidad global de autenticación SIN filtro — el vínculo
+    /// con el tenant ES la membership). Dos consultas acotadas, sin contains sobre columnas
+    /// convertidas ajenas al espacio Guid (dual-BD, sin sorpresas de traducción).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> ResolveUserEmailsAsync(
+        OrganizationId organizationId,
+        IReadOnlyCollection<Incident> incidents,
+        CancellationToken cancellationToken)
+    {
+        var actorGuids = incidents
+            .Select(incident => incident.CreatedBy.Value)
+            .Distinct()
+            .ToList();
+
+        if (actorGuids.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        Guid organization = organizationId;
+
+        var memberUserIds = await dbContext.Memberships
+            .Where(membership => (Guid)membership.OrganizationId == organization)
+            .Select(membership => membership.UserId.Value)
+            .ToListAsync(cancellationToken);
+
+        var targetUserIds = memberUserIds
+            .Where(actorGuids.Contains)
+            .Distinct()
+            .ToList();
+
+        return await ResolveEmailsOfUsersAsync(targetUserIds, cancellationToken);
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> ResolveEmailsOfUsersAsync(
+        List<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        var emails = await dbContext.Users
+            .Where(user => userIds.Contains(user.Id))
+            .Select(user => new { Id = user.Id.Value, Email = user.Email.Value })
+            .ToListAsync(cancellationToken);
+
+        return emails.ToDictionary(row => row.Id, row => row.Email);
+    }
+}

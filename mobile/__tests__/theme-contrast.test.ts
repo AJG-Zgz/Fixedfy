@@ -45,6 +45,11 @@ const AA_PAIRS: readonly { fg: TokenName; bg: TokenName; uso: string }[] = [
   { fg: 'dangerText', bg: 'dangerBackground', uso: 'texto de alerta (lockout/reintento)' },
   { fg: 'dangerTextSoft', bg: 'dangerBackground', uso: 'línea de reintento en alerta' },
   { fg: 'dangerTextSoft', bg: 'background', uso: 'error de campo bajo el input' },
+  // Tokens añadidos en spec 006 T6 (ticketing): cada par usado en pantalla.
+  { fg: 'warningText', bg: 'warningBackground', uso: 'banner de cuota (QuotaExceeded)' },
+  { fg: 'successText', bg: 'successBackground', uso: 'aviso post-creación de incidencia' },
+  { fg: 'chipText', bg: 'chipBackground', uso: 'chip de estado en lista/detalle' },
+  { fg: 'chipText', bg: 'background', uso: 'metadatos suaves de fila sobre fondo' },
 ];
 
 describe('MW-A-01: contraste WCAG AA de los tokens de theme.ts', () => {

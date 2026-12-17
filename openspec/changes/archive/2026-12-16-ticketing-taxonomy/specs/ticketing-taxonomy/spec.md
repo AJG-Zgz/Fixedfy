@@ -1,5 +1,9 @@
 # Delta de especificación: ticketing-taxonomy
 
+## Purpose
+
+Define la primera capacidad del contexto Ticketing: taxonomía configurable por organización con agregados `Category` y `Priority` (unicidad de nombre por tenant, desactivación sin borrado físico, límite de 200 entradas por tipo), lectura para cualquier member activo con semilla perezosa de defaults del producto al primer GET de un tenant vacío, mutaciones exclusivas del `TenantAdmin` bajo el permiso `Tenant:Configure`, y auditoría/i18n/contrato observable de toda mutación.
+
 ## ADDED Requirements
 
 ### Requirement: Aggregados de taxonomía por tenant con unicidad y desactivación

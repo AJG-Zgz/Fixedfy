@@ -272,6 +272,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Auto-provisioning anónimo de una organización con su TenantAdmin (spec 003 US-1; rate-limit 5/60 min por IP) */
+        post: operations["provisionOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista paginada de las incidencias del tenant, orden DESC por created-at (permiso Incident:View; spec 006 US-2) */
+        get: operations["listIncidents"];
+        put?: never;
+        /** Crea una incidencia del tenant con referencia única INC-NNNNNN (permiso Incident:Create; spec 006 US-1) */
+        post: operations["createIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle read-only de la incidencia con descripción Markdown cruda (permiso Incident:View; spec 006 US-3) */
+        get: operations["getIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -478,7 +530,7 @@ export interface components {
             status?: number;
             detail?: string;
             instance?: string;
-            /** @description Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory, CategoryDuplicateName, PriorityDuplicateName, TaxonomyLimitExceeded, CategoryNotFound, PriorityNotFound) */
+            /** @description Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SlugTaken, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory, CategoryDuplicateName, PriorityDuplicateName, TaxonomyLimitExceeded, CategoryNotFound, PriorityNotFound, QuotaExceeded, InvalidCategory, InvalidPriority, IncidentNotFound) */
             code: string;
             /** @description Segundos hasta poder reintentar (AccountLocked) */
             "retry-after-seconds"?: number;
@@ -588,6 +640,215 @@ export interface components {
             "sort-order"?: number | null;
             /** @description Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra */
             "is-active"?: boolean | null;
+        };
+        /** @description Cuerpo nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace */
+        ProvisionOrganizationRequest: {
+            /** @description Nombre visible de la organizacion (1..150; trim) */
+            "organization-name"?: string | null;
+            /** @description Identificador de tenant para X-Tenant-Slug (patron kebab; unico global) */
+            slug?: string | null;
+            /**
+             * Format: email
+             * @description Email del TenantAdmin inicial (contacto, no secreto; nunca en logs)
+             */
+            "admin-email"?: string | null;
+            /**
+             * Format: password
+             * @description Contrasena inicial del admin (politica de 002); Obligatorio primer cambio (password-change-required)
+             */
+            "admin-password"?: string | null;
+        };
+        ProvisionOrganizationResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la organizacion
+             */
+            id: string;
+            /** @description Nombre visible de la organizacion */
+            name: string;
+            /** @description Identificador de tenant (X-Tenant-Slug) */
+            slug: string;
+            /**
+             * Format: date-time
+             * @description Alta de la organizacion (UTC)
+             */
+            "created-at": string;
+        };
+        CreateIncidentRequest: {
+            /**
+             * @description Titulo de la incidencia (1..150; trim)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string | null;
+            /**
+             * @description Descripcion en Markdown libre (1..10.000); se muestra como texto plano seguro
+             * @example El equipo no imprime desde ayer; **probado** con otro cable.
+             */
+            description?: string | null;
+            /**
+             * Format: uuid
+             * @description Categoria ACTIVA del propio tenant (005); inexistente/ajena/inactiva => 422 InvalidCategory
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string | null;
+            /**
+             * Format: uuid
+             * @description Prioridad ACTIVA del propio tenant (005); inexistente/ajena/inactiva => 422 InvalidPriority
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string | null;
+        };
+        IncidentResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Referencia humana unica por organizacion (D1)
+             * @example INC-000001
+             */
+            reference?: string;
+            /**
+             * @description Titulo (1..150)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string;
+            /**
+             * @description Descripcion en Markdown CRUDA (solo en el detalle; el render seguro texto-plano es de presentacion)
+             * @example El equipo no imprime desde ayer.
+             */
+            description?: string;
+            /**
+             * @description Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)
+             * @example Open
+             */
+            status?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string;
+            /**
+             * @description Nombre VIVO de la categoria (join en lectura; renombrar actualiza)
+             * @example Hardware
+             */
+            "category-name"?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string;
+            /**
+             * @description Nombre VIVO de la prioridad (join en lectura)
+             * @example Media
+             */
+            "priority-name"?: string;
+            /**
+             * Format: uuid
+             * @description Id del creador (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "created-by"?: string;
+            /**
+             * @description Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "created-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Alta (UTC)
+             * @example 2026-12-16T10:00:00Z
+             */
+            "created-at"?: string;
+            /**
+             * Format: date-time
+             * @description Ultima modificacion (UTC); null hasta la primera mutacion (007)
+             */
+            "updated-at"?: string | null;
+        };
+        /** @description Item de lista SIN description (el Markdown solo en el detalle, US-2) */
+        IncidentListItemResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Referencia humana unica por organizacion (D1)
+             * @example INC-000001
+             */
+            reference?: string;
+            /**
+             * @description Titulo (1..150)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string;
+            /**
+             * @description Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)
+             * @example Open
+             */
+            status?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string;
+            /**
+             * @description Nombre VIVO de la categoria (join en lectura)
+             * @example Hardware
+             */
+            "category-name"?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string;
+            /**
+             * @description Nombre VIVO de la prioridad (join en lectura)
+             * @example Media
+             */
+            "priority-name"?: string;
+            /**
+             * Format: uuid
+             * @description Id del creador (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "created-by"?: string;
+            /**
+             * @description Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "created-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Alta (UTC); la lista va en orden DESC por este campo
+             * @example 2026-12-16T10:00:00Z
+             */
+            "created-at"?: string;
+        };
+        /** @description Envoltorio de paginacion: el total viaja SOLO en la cabecera X-Total-Count, no en el cuerpo */
+        IncidentListResponse: {
+            /** @description Pagina de incidencias SIN description (el Markdown solo en el detalle, US-2) */
+            items?: components["schemas"]["IncidentListItemResponse"][];
+            /**
+             * Format: int32
+             * @description Pagina solicitada (>=1; defecto 1)
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description Tamano de pagina 1..100 (defecto 20)
+             * @example 20
+             */
+            "page-size"?: number;
         };
     };
     responses: never;
@@ -984,6 +1245,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Sin access token Bearer valido (o caducado): problem+json */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Sin permiso User:Invite o sin membership activa */
             403: {
                 headers: {
@@ -1040,6 +1310,15 @@ export interface operations {
             };
             /** @description Cuerpo vacio o campos invalidos (ValidationFailed/InvalidRole) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer valido (o caducado): problem+json */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1625,6 +1904,252 @@ export interface operations {
                 headers: {
                     /** @description Segundos hasta poder reintentar */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    provisionOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProvisionOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Organización creada con admin provisionado; SIN Location por diseño (H10 de 003: no existe GET /organizations/{id} en el MVP) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisionOrganizationResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed) o política de contrasena (WeakPassword) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Slug o email no disponibles (SlugTaken/EmailNotAvailable; 409 genérico, sin oráculo de existencias) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit de provisioning (5/60 min por IP; RateLimitExceeded con cabecera Retry-After) */
+            429: {
+                headers: {
+                    /** @description Segundos hasta poder reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limiter no disponible (RateLimiterUnavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listIncidents: {
+        parameters: {
+            query?: {
+                /** @description Página 1-based (default 1); <1 o no numérico => 400 ValidationFailed */
+                page?: number;
+                /** @description Items por página (default 20); techo 100; <1 o no numérico => 400 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de incidencias SIN description (el Markdown solo en el detalle, US-2); el total viaja SOLO en la cabecera X-Total-Count */
+            200: {
+                headers: {
+                    /** @description Total EXACTO de incidencias del tenant */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentListResponse"];
+                };
+            };
+            /** @description Paginación inválida (ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Incident:View, sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidencia creada con cuerpo completo; Location /api/v1/incidents/{id} */
+            201: {
+                headers: {
+                    /** @description URI de la incidencia creada */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed; defensivo Incident.Invalid* de dominio) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer válido (o caducado) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Incident:Create, sin membership activa o cuota mensual superada (QuotaExceeded) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Taxonomía inválida (InvalidCategory/InvalidPriority: inexistente, de otro tenant o inactiva; respuesta idéntica, sin oráculo) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detalle completo (la descripción Markdown cruda SOLO aquí; el render seguro texto-plano es de presentación, D2) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            /** @description Access token ausente o inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Incident:View o sin membership activa */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos, no filtra existencias) */
+            404: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

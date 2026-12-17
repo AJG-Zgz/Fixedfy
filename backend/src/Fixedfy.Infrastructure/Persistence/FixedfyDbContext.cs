@@ -74,6 +74,26 @@ public class FixedfyDbContext(
     /// </summary>
     public DbSet<Priority> Priorities => Set<Priority>();
 
+    /// <summary>
+    /// Incidencias del ticketing (spec 006): raíz del agregado creada por los members del
+    /// tenant. Sujeta al filtro global por <see cref="FixedfyDbContext.CurrentTenantId"/> vía la
+    /// convención (declara <c>OrganizationId</c> no nullable) y al índice único
+    /// <c>(OrganizationId, Reference)</c> que arbitra la unicidad de la referencia humana (D1).
+    /// Sin FKs: la validez de taxonomía/actor es lógica (validación en Application; joins de
+    /// lectura en Infrastructure).
+    /// </summary>
+    public DbSet<Incident> Incidents => Set<Incident>();
+
+    /// <summary>
+    /// Contador de referencias por tenant (spec 006, D1): una fila por organización con el
+    /// último número emitido; el incremento atómico vive en <c>EfReferenceCounter</c> (puerto
+    /// <c>IReferenceCounter</c>). Registro de Infrastructure (patrón <c>AuditLogRecord</c>:
+    /// Application solo ve el puerto). Sujeta al filtro global por
+    /// <see cref="FixedfyDbContext.CurrentTenantId"/> vía la convención (declara
+    /// <c>OrganizationId</c> no nullable, que además es su clave primaria).
+    /// </summary>
+    public DbSet<ReferenceCounterRecord> ReferenceCounters => Set<ReferenceCounterRecord>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -48,4 +48,17 @@ export const SCREEN_COLORS = {
   primary: '#1673D1',
   primaryDisabled: '#1E3A5F',
   onPrimary: '#FFFFFF',
+  /**
+   * Tokens añadidos en spec 006 T6 (lista/crear/detalle de incidencias). Cada
+   * par texto/fondo entra al gate AA de `__tests__/theme-contrast.test.ts`:
+   * warning (banner de cuota 403) y success (aviso post-creación) sobre fondo
+   * oscuro, y la etiqueta del chip de estado/taxonomía.
+   */
+  warningBorder: '#FBBF24',
+  warningBackground: '#3F2A0D',
+  warningText: '#FDE68A',
+  successBackground: '#12351F',
+  successText: '#A7F3C0',
+  chipBackground: '#1E3A5F',
+  chipText: '#BFDBFE',
 } as const;

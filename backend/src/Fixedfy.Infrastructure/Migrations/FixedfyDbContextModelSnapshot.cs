@@ -40,6 +40,12 @@
 // Category/Priority (tablas Categories/Priorities) con los índices de la convención de tenant
 // (IX_*_OrganizationId) y los únicos (OrganizationId, NameKey). Validado con
 // `dotnet ef migrations has-pending-model-changes` (sin deriva de esquema).
+//
+// EDICIÓN MANUAL de la migración `AddIncidents` (spec 006, T3, 2026-12-16): entidades
+// Incident (tabla Incidents: índice único (OrganizationId, Reference) + índice
+// (OrganizationId, CreatedAt) + índice de convención) y ReferenceCounterRecord (tabla
+// ReferenceCounters: PK OrganizationId, token de concurrencia Version). Validado con
+// `dotnet ef migrations has-pending-model-changes` (sin deriva de esquema).
 using System;
 using Fixedfy.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -351,6 +357,62 @@ namespace Fixedfy.Infrastructure.Migrations
                     b.ToTable("Categories", (string)null);
                 });
 
+            modelBuilder.Entity("Fixedfy.Domain.Ticketing.Incident", b =>
+                {
+                    b.Property<Guid>("Id")
+                        ;
+
+                    b.Property<Guid>("CategoryId")
+                        ;
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        ;
+
+                    b.Property<Guid>("CreatedBy")
+                        ;
+
+                    b.Property<string>("DescriptionMarkdown")
+                        .IsRequired()
+                        ;
+
+                    b.Property<Guid>("OrganizationId")
+                        ;
+
+                    b.Property<Guid>("PriorityId")
+                        ;
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        ;
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        ;
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        ;
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        ;
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("OrganizationId", "CreatedAt")
+                        .HasDatabaseName("IX_Incidents_OrganizationId_CreatedAt");
+
+                    b.HasIndex("OrganizationId", "Reference")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Incidents_OrganizationId_Reference");
+
+                    b.ToTable("Incidents", (string)null);
+                });
+
             modelBuilder.Entity("Fixedfy.Domain.Ticketing.Priority", b =>
                 {
                     b.Property<Guid>("Id")
@@ -439,6 +501,25 @@ namespace Fixedfy.Infrastructure.Migrations
                         .HasDatabaseName("IX_AuditLogs_TenantId_OccurredAt");
 
                     b.ToTable("AuditLogs", (string)null);
+                });
+
+            modelBuilder.Entity("Fixedfy.Infrastructure.Persistence.ReferenceCounterRecord", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        ;
+
+                    b.Property<int>("LastNumber")
+                        ;
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        ;
+
+                    b.HasKey("OrganizationId");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.ToTable("ReferenceCounters", (string)null);
                 });
 
             modelBuilder.Entity("Fixedfy.Domain.Identity.Membership", b =>

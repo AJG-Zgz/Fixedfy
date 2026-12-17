@@ -59,6 +59,11 @@ public static class MessagingSetup
             // Updated, PriorityCreated/Updated (+ variantes Failed) y TaxonomySeeded (semilla
             // perezosa D3, solo si ESTA petición sembró); el resto de requests sin entrada.
             cfg.AddOpenBehavior(typeof(Fixedfy.Application.Ticketing.Behaviors.TaxonomyAuditingBehavior<,>));
+
+            // Auditoría de incidencias de Ticketing (spec 006, T2): acciones IncidentCreated/
+            // IncidentCreateFailed con diff SIN descripción ni emails (ids); el behavior de
+            // taxonomía queda INTACTO (otra familia de acciones, misma tabla).
+            cfg.AddOpenBehavior(typeof(Fixedfy.Application.Ticketing.Behaviors.IncidentAuditingBehavior<,>));
         });
 
         return services;

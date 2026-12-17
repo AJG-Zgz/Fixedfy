@@ -214,6 +214,105 @@ internal static class TaxonomyTestSupport
 
     public static string Json(string? value) => JsonSerializer.Serialize(value);
 
+    // ------------------------------------------------------------------ Spec 006 (T4): incidencias
+
+    /// <summary>Ruta base de los endpoints de incidencias (spec 006 §5).</summary>
+    public const string IncidentsPath = "/api/v1/incidents";
+
+    /// <summary>
+    /// Asegura la semilla perezosa D3 de la taxonomía (GET de ambos recursos) y devuelve el
+    /// PRIMER par activo (id + nombre) de cada lista: datos reales del tenant para los cuerpos
+    /// de creación de incidencias (US-1).
+    /// </summary>
+    public static async Task<(Guid CategoryId, string CategoryName, Guid PriorityId, string PriorityName)>
+        SeedTaxonomyAndGetFirstActiveAsync(HttpClient client, string accessToken)
+    {
+        using var categories = await client.SendAsync(
+            Authenticated(new HttpRequestMessage(HttpMethod.Get, "/api/v1/categories"), accessToken));
+        Assert.Equal(HttpStatusCode.OK, categories.StatusCode);
+        var categoriesBody = JsonDocument.Parse(await categories.Content.ReadAsStringAsync()).RootElement;
+        Assert.True(categoriesBody.GetArrayLength() > 0, "La semilla de categorías no produjo entradas.");
+
+        using var priorities = await client.SendAsync(
+            Authenticated(new HttpRequestMessage(HttpMethod.Get, "/api/v1/priorities"), accessToken));
+        Assert.Equal(HttpStatusCode.OK, priorities.StatusCode);
+        var prioritiesBody = JsonDocument.Parse(await priorities.Content.ReadAsStringAsync()).RootElement;
+        Assert.True(prioritiesBody.GetArrayLength() > 0, "La semilla de prioridades no produjo entradas.");
+
+        var category = categoriesBody[0];
+        var priority = prioritiesBody[0];
+        return (
+            category.GetProperty("id").GetGuid(),
+            category.GetProperty("name").GetString()!,
+            priority.GetProperty("id").GetGuid(),
+            priority.GetProperty("name").GetString()!);
+    }
+
+    /// <summary>Cuerpo kebab de <c>POST /api/v1/incidents</c> (spec 006 §5/US-1).</summary>
+    public static string IncidentJson(string title, string description, Guid categoryId, Guid priorityId) => $$"""
+        {"title":{{Json(title)}},"description":{{Json(description)}},"category-id":"{{categoryId}}","priority-id":"{{priorityId}}"}
+        """;
+
+    /// <summary>Crea una incidencia POR LA API y devuelve su id (assert 201 dentro).</summary>
+    public static async Task<Guid> CreateIncidentAsync(
+        HttpClient client,
+        string accessToken,
+        string title,
+        string description,
+        Guid categoryId,
+        Guid priorityId)
+    {
+        using var response = await client.SendAsync(Authenticated(
+            new HttpRequestMessage(HttpMethod.Post, IncidentsPath)
+            {
+                Content = new StringContent(
+                    IncidentJson(title, description, categoryId, priorityId),
+                    Encoding.UTF8,
+                    "application/json"),
+            }, accessToken));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>
+    /// Último número del contador de referencias del tenant (<c>ReferenceCounters</c>, D1). El
+    /// filtro global de EF exige tenant en contexto; en el scope de TEST no lo hay
+    /// (NullTenantContext) ⇒ IgnoreQueryFilters SOLO en pruebas.
+    /// </summary>
+    public static async Task<int?> ReadReferenceCounterLastNumberAsync(FixedfyApiFactory factory, Guid tenantId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+
+        var record = await db.ReferenceCounters
+            .IgnoreQueryFilters()
+            .SingleOrDefaultAsync(counter => counter.OrganizationId == tenantId);
+
+        return record?.LastNumber;
+    }
+
+    /// <summary>
+    /// Lectura de la tabla <c>AuditLogs</c> para verificación (idéntico patrón al helper privado
+    /// de <c>CategoriesEndpointsTests</c>, aquí compartido por los tests de incidencias).
+    /// </summary>
+    public static async Task<List<(Guid? TenantId, Guid? ActorId, string? EntityId, string? Diff)>>
+        ReadAuditEntriesAsync(FixedfyApiFactory factory, string action)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
+
+        var records = await db.AuditLogs
+            .IgnoreQueryFilters()
+            .Where(record => record.Action == action)
+            .ToListAsync();
+
+        return records
+            .Select(record => (record.TenantId, record.ActorId, record.EntityId, record.Diff))
+            .ToList();
+    }
+
     /// <summary>Lee el ProblemDetails (cuerpo kebab-case) de una respuesta de error.</summary>
     public static async Task<(HttpStatusCode Status, string? Code, JsonElement Body)> ReadProblemAsync(
         HttpResponseMessage response)

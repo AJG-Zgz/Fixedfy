@@ -29,7 +29,7 @@ public static class OrganizationEndpoints
 
         group.MapPost("", ProvisionAsync)
             .AllowAnonymous()
-            .WithName("ProvisionOrganization")
+            .WithName("provisionOrganization")
             .Accepts<ProvisionOrganizationRequest>("application/json")
             .Produces<ProvisionOrganizationResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)

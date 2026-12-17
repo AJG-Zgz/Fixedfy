@@ -67,6 +67,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddFixedfyBilling(configuration, environmentName);
         services.AddFixedfyIdentity(configuration, environmentName);
         services.AddFixedfyTaxonomy();
+        services.AddFixedfyTicketingIncidents();
         return services;
     }
 
@@ -371,6 +372,26 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ICategoryRepository, EfCategoryRepository>();
         services.AddScoped<IPriorityRepository, EfPriorityRepository>();
         services.AddScoped<ITaxonomyAuditLogger, EfTaxonomyAuditLogger>();
+        return services;
+    }
+
+    /// <summary>
+    /// Persistencia del ticketing de incidencias (spec 006, tarea T3): repositorio del agregado
+    /// <c>Incident</c>, contador ATÓMICO de referencias, directorio de usuarios y enriquecedor
+    /// de lectura (proyecciones por join), y el auditor del puerto propio de Ticketing. Scoped
+    /// como los demás servicios de persistencia: comparten el <c>DbContext</c> de la petición,
+    /// de modo que el incremento del contador, el staging del agregado y el commit único del
+    /// caso de uso van en UNA transacción (D1; el árbol transaccional está documentado en
+    /// <c>EfReferenceCounter</c>/<c>EfIncidentRepository</c>). Sin configuración: las
+    /// incidencias no tienen proveedores ni opciones (006).
+    /// </summary>
+    private static IServiceCollection AddFixedfyTicketingIncidents(this IServiceCollection services)
+    {
+        services.AddScoped<IIncidentRepository, EfIncidentRepository>();
+        services.AddScoped<IReferenceCounter, EfReferenceCounter>();
+        services.AddScoped<IUserDirectory, EfUserDirectory>();
+        services.AddScoped<IIncidentReadEnricher, EfIncidentReadEnricher>();
+        services.AddScoped<IIncidentAuditLogger, EfIncidentAuditLogger>();
         return services;
     }
 

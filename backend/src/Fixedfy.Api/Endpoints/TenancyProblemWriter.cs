@@ -268,6 +268,50 @@ public static class TenancyProblemWriter
             return (StatusCodes.Status403Forbidden, "Forbidden");
         }
 
+        // ------------------------------------------------------------------ Spec 006 (T4): incidencias
+        //
+        // Contrato ENTREGADO por T2 (IncidentErrors, notas de enrutado HTTP): 422 UNIFORME de
+        // taxonomía (inexistente ≡ cross-tenant ≡ inactiva, sin oráculo — D6/US-1), 404 UNIFORME
+        // de detalle (inexistente ≡ cross-tenant, sin oráculo — US-3), 400 de FORMA (el
+        // validador FluentValidation la anticipa; aquí es defensa en profundidad del Domain, con
+        // el código genérico "BadRequest" y SIN detail propio — patrón de los VO de 005) y 500 de
+        // DEFECTO con código estable (ReferenceConflict tras agotar reintentos y
+        // Reference.CounterNegative/CounterOverflow de un contador corrupto: señal de bug que
+        // NUNCA debe caer en el 500 genérico sin código).
+        if (error.Code == "Incident.InvalidCategory")
+        {
+            return (StatusCodes.Status422UnprocessableEntity, "InvalidCategory");
+        }
+
+        if (error.Code == "Incident.InvalidPriority")
+        {
+            return (StatusCodes.Status422UnprocessableEntity, "InvalidPriority");
+        }
+
+        if (error.Code == "Incident.NotFound")
+        {
+            return (StatusCodes.Status404NotFound, "IncidentNotFound");
+        }
+
+        if (error.Code == "Incident.ReferenceConflict")
+        {
+            return (StatusCodes.Status500InternalServerError, "ReferenceConflict");
+        }
+
+        if (error.Code.StartsWith("Incident.Invalid", StringComparison.Ordinal))
+        {
+            // InvalidTitle/InvalidDescription/InvalidReference (códigos de DOMAIN, revalidados por
+            // los VOs): el contrato de forma del cliente es ValidationFailed (primera línea).
+            return (StatusCodes.Status400BadRequest, "BadRequest");
+        }
+
+        if (error.Code.StartsWith("Reference.", StringComparison.Ordinal))
+        {
+            // Contador corrupto (Reference.CounterNegative/CounterOverflow): 500 con el código
+            // corto estable (CounterNegative/CounterOverflow) — señal de bug rastreable.
+            return (StatusCodes.Status500InternalServerError, error.Code["Reference.".Length..]);
+        }
+
         // Defecto genérico: sin filtrar la clave interna (ni existencia ni causa).
         return (StatusCodes.Status400BadRequest, "BadRequest");
     }
@@ -283,7 +327,9 @@ public static class TenancyProblemWriter
             ? detail
             : TicketingTexts.TryGetDetail(code, TicketingTexts.UICultureOf(httpContext), out var ticketingDetail)
                 ? ticketingDetail
-                : null;
+                : IncidentTexts.TryGetDetail(code, IncidentTexts.UICultureOf(httpContext), out var incidentDetail)
+                    ? incidentDetail
+                    : null;
 
     /// <summary>Ventana de rate limit en segundos para la cabecera <c>Retry-After</c>.</summary>
     public static TimeSpan RetryAfterFrom(AuthOptions options, int windowMinutes)

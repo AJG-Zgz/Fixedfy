@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: users + me/change-password) y specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify) y specs/005 (ticketing-taxonomy: categorias y prioridades del tenant, sin borrado fisico) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api (T1–T6). Sirve para fijar y verificar el pipeline de generación del api-client de forma determinista; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: organizaciones + users + me/change-password), specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify; RGPD me/export y DELETE /me), specs/005 (ticketing-taxonomy: categorias y prioridades del tenant, sin borrado fisico) y specs/006 (ticketing-create-incident: crear/listar/detalle de incidencias con cuota y contador de referencias) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api con operationIds camel en TODO el doc vivo y Location/401 declarativos de las mutaciones (T8): es la fuente UNICA de regeneración del api-client web y móvil; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
     "version": "v1"
   },
   "servers": [
@@ -482,6 +482,16 @@
               }
             }
           },
+          "401": {
+            "description": "Sin access token Bearer valido (o caducado): problem+json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Sin permiso User:Invite o sin membership activa",
             "content": {
@@ -564,6 +574,16 @@
           },
           "403": {
             "description": "Sin permiso User:Manage o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin access token Bearer valido (o caducado): problem+json",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1234,6 +1254,317 @@
                 }
               }
             },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations": {
+      "post": {
+        "operationId": "provisionOrganization",
+        "summary": "Auto-provisioning anónimo de una organización con su TenantAdmin (spec 003 US-1; rate-limit 5/60 min por IP)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProvisionOrganizationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Organización creada con admin provisionado; SIN Location por diseño (H10 de 003: no existe GET /organizations/{id} en el MVP)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionOrganizationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación de forma (ValidationFailed) o política de contrasena (WeakPassword)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Slug o email no disponibles (SlugTaken/EmailNotAvailable; 409 genérico, sin oráculo de existencias)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit de provisioning (5/60 min por IP; RateLimitExceeded con cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta poder reintentar",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rate limiter no disponible (RateLimiterUnavailable)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents": {
+      "get": {
+        "operationId": "listIncidents",
+        "summary": "Lista paginada de las incidencias del tenant, orden DESC por created-at (permiso Incident:View; spec 006 US-2)",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Página 1-based (default 1); <1 o no numérico => 400 ValidationFailed",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Items por página (default 20); techo 100; <1 o no numérico => 400",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de incidencias SIN description (el Markdown solo en el detalle, US-2); el total viaja SOLO en la cabecera X-Total-Count",
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total EXACTO de incidencias del tenant",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginación inválida (ValidationFailed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Incident:View, sin membership activa o gate pendiente (PasswordChangeRequired/TwoFactorRequired)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createIncident",
+        "summary": "Crea una incidencia del tenant con referencia única INC-NNNNNN (permiso Incident:Create; spec 006 US-1)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIncidentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Incidencia creada con cuerpo completo; Location /api/v1/incidents/{id}",
+            "headers": {
+              "Location": {
+                "description": "URI de la incidencia creada",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación de forma (ValidationFailed; defensivo Incident.Invalid* de dominio)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin access token Bearer válido (o caducado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Incident:Create, sin membership activa o cuota mensual superada (QuotaExceeded)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Taxonomía inválida (InvalidCategory/InvalidPriority: inexistente, de otro tenant o inactiva; respuesta idéntica, sin oráculo)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}": {
+      "get": {
+        "operationId": "getIncident",
+        "summary": "Detalle read-only de la incidencia con descripción Markdown cruda (permiso Incident:View; spec 006 US-3)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle completo (la descripción Markdown cruda SOLO aquí; el render seguro texto-plano es de presentación, D2)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Incident:View o sin membership activa",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos, no filtra existencias)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2004,7 +2335,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory, CategoryDuplicateName, PriorityDuplicateName, TaxonomyLimitExceeded, CategoryNotFound, PriorityNotFound)"
+            "description": "Codigo estable del contrato (p. ej. InvalidCredentials, EmailNotAvailable, SlugTaken, SelfManagement, LastActiveAdmin, PasswordChangeRequired, TwoFactorRequired, TwoFactorTokenInvalid, TwoFactorCodeInvalid, TwoFactorLocked, TwoFactorAlreadyEnabled, TwoFactorNotPending, TwoFactorNotEnabled, TwoFactorMandatory, CategoryDuplicateName, PriorityDuplicateName, TaxonomyLimitExceeded, CategoryNotFound, PriorityNotFound, QuotaExceeded, InvalidCategory, InvalidPriority, IncidentNotFound)"
           },
           "retry-after-seconds": {
             "type": "integer",
@@ -2168,6 +2499,262 @@
             "type": "boolean",
             "nullable": true,
             "description": "Desactivar (false) o reactivar (true); omitido = sin cambio; nunca se borra"
+          }
+        }
+      },
+      "ProvisionOrganizationRequest": {
+        "type": "object",
+        "description": "Cuerpo nullable a proposito: un JSON incompleto produce 400 ValidationFailed, no un fallo de enlace",
+        "additionalProperties": false,
+        "properties": {
+          "organization-name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nombre visible de la organizacion (1..150; trim)"
+          },
+          "slug": {
+            "type": "string",
+            "nullable": true,
+            "description": "Identificador de tenant para X-Tenant-Slug (patron kebab; unico global)"
+          },
+          "admin-email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true,
+            "description": "Email del TenantAdmin inicial (contacto, no secreto; nunca en logs)"
+          },
+          "admin-password": {
+            "type": "string",
+            "format": "password",
+            "nullable": true,
+            "description": "Contrasena inicial del admin (politica de 002); Obligatorio primer cambio (password-change-required)"
+          }
+        }
+      },
+      "ProvisionOrganizationResponse": {
+        "type": "object",
+        "required": ["id", "name", "slug", "created-at"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la organizacion"
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre visible de la organizacion"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Identificador de tenant (X-Tenant-Slug)"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alta de la organizacion (UTC)"
+          }
+        }
+      },
+      "CreateIncidentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Titulo de la incidencia (1..150; trim)",
+            "example": "Impresora atascada en recepcion"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Descripcion en Markdown libre (1..10.000); se muestra como texto plano seguro",
+            "example": "El equipo no imprime desde ayer; **probado** con otro cable."
+          },
+          "category-id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Categoria ACTIVA del propio tenant (005); inexistente/ajena/inactiva => 422 InvalidCategory",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "priority-id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Prioridad ACTIVA del propio tenant (005); inexistente/ajena/inactiva => 422 InvalidPriority",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          }
+        }
+      },
+      "IncidentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la incidencia",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Referencia humana unica por organizacion (D1)",
+            "example": "INC-000001"
+          },
+          "title": {
+            "type": "string",
+            "description": "Titulo (1..150)",
+            "example": "Impresora atascada en recepcion"
+          },
+          "description": {
+            "type": "string",
+            "description": "Descripcion en Markdown CRUDA (solo en el detalle; el render seguro texto-plano es de presentacion)",
+            "example": "El equipo no imprime desde ayer."
+          },
+          "status": {
+            "type": "string",
+            "description": "Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)",
+            "example": "Open"
+          },
+          "category-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la categoria",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "category-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la categoria (join en lectura; renombrar actualiza)",
+            "example": "Hardware"
+          },
+          "priority-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la prioridad",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "priority-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la prioridad (join en lectura)",
+            "example": "Media"
+          },
+          "created-by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del creador (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "created-by-email": {
+            "type": "string",
+            "description": "Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)",
+            "example": "reporter@fixedfy.test"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alta (UTC)",
+            "example": "2026-12-16T10:00:00Z"
+          },
+          "updated-at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Ultima modificacion (UTC); null hasta la primera mutacion (007)"
+          }
+        }
+      },
+      "IncidentListItemResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Item de lista SIN description (el Markdown solo en el detalle, US-2)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la incidencia",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Referencia humana unica por organizacion (D1)",
+            "example": "INC-000001"
+          },
+          "title": {
+            "type": "string",
+            "description": "Titulo (1..150)",
+            "example": "Impresora atascada en recepcion"
+          },
+          "status": {
+            "type": "string",
+            "description": "Estado del ciclo de vida (006 solo 'Open'; transiciones en 007)",
+            "example": "Open"
+          },
+          "category-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la categoria",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "category-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la categoria (join en lectura)",
+            "example": "Hardware"
+          },
+          "priority-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la prioridad",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "priority-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la prioridad (join en lectura)",
+            "example": "Media"
+          },
+          "created-by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del creador (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "created-by-email": {
+            "type": "string",
+            "description": "Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)",
+            "example": "reporter@fixedfy.test"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alta (UTC); la lista va en orden DESC por este campo",
+            "example": "2026-12-16T10:00:00Z"
+          }
+        }
+      },
+      "IncidentListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Envoltorio de paginacion: el total viaja SOLO en la cabecera X-Total-Count, no en el cuerpo",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentListItemResponse"
+            },
+            "description": "Pagina de incidencias SIN description (el Markdown solo en el detalle, US-2)"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pagina solicitada (>=1; defecto 1)",
+            "example": "1"
+          },
+          "page-size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Tamano de pagina 1..100 (defecto 20)",
+            "example": "20"
           }
         }
       }
