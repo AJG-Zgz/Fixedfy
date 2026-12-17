@@ -11,6 +11,9 @@ import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { SecuritySettingsPage } from '../features/auth/two-factor/pages/SecuritySettingsPage';
 import { TwoFactorChallengePage } from '../features/auth/two-factor/pages/TwoFactorChallengePage';
+import { CreateIncidentPage } from '../features/incidents/pages/CreateIncidentPage';
+import { IncidentDetailPage } from '../features/incidents/pages/IncidentDetailPage';
+import { IncidentsListPage } from '../features/incidents/pages/IncidentsListPage';
 import { AccountDeletedPage } from '../features/privacy/pages/AccountDeletedPage';
 import { PrivacySettingsPage } from '../features/privacy/pages/PrivacySettingsPage';
 import { TaxonomySettingsPage } from '../features/taxonomy/pages/TaxonomySettingsPage';
@@ -34,6 +37,9 @@ import { HomePage } from '../pages/HomePage';
  *   gate 2FA queda exceptuado de su propio guard para no bloquearse a sí mismo.
  * - WEB-02/T8 añade `/settings/privacy` (export + borrado RGPD) dentro de los
  *   gates y `/account-deleted` como pantalla pública del ciclo de sesión.
+ * - Spec 006 (T5) añade el board de incidencias: `/incidents` (lista),
+ *   `/incidents/new` (crear) y `/incidents/:id` (detalle read-only) dentro de
+ *   los gates y `AppLayout`, mismo patrón que la familia de 004/005.
  * - La autoridad sigue siendo el backend (403 por BD cada petición); los guards
  *   son UX, nunca control de autorización.
  */
@@ -69,6 +75,13 @@ export function App() {
               <Route element={<TwoFactorGate />}>
                 <Route element={<AppLayout />}>
                   <Route index element={<HomePage />} />
+                  {/* Spec 006 (T5): board compartido del tenant (D3) — lista, alta y
+                      detalle read-only (D7). Visible a toda sesión: Reporter/Agent/
+                      Admin tienen Incident:View/Create (catálogo 003); la autoridad
+                      son los permisos en el backend (403 → paneles traducidos). */}
+                  <Route path="incidents" element={<IncidentsListPage />} />
+                  <Route path="incidents/new" element={<CreateIncidentPage />} />
+                  <Route path="incidents/:id" element={<IncidentDetailPage />} />
                   <Route path="users" element={<UsersPage />} />
                   <Route path="settings/security" element={<SecuritySettingsPage />} />
                   <Route path="settings/privacy" element={<PrivacySettingsPage />} />

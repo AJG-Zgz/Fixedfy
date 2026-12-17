@@ -6,6 +6,7 @@ import {
   PRIVACY_DELETE_ERROR_CODES,
   PRIVACY_EXPORT_ERROR_CODES,
 } from '../features/privacy/api/privacy-errors';
+import { INCIDENT_ERROR_CODES } from '../features/incidents/api/incidents-errors';
 import { TAXONOMY_ERROR_CODES } from '../features/taxonomy/api/taxonomy-errors';
 import { USERS_ERROR_CODES } from '../features/users/api/users-errors';
 import en from '../i18n/locales/en.json';
@@ -41,7 +42,7 @@ const AUTH_KEYS = [
 
 // spec 003 (T7): navegación del shell autenticado; spec 004 (WEB-01): entrada de
 // seguridad; (WEB-02): entrada de privacidad RGPD; spec 005 (T5): taxonomía.
-const NAV_KEYS = ['nav.home', 'nav.label', 'nav.security', 'nav.privacy', 'nav.taxonomy'];
+const NAV_KEYS = ['nav.home', 'nav.incidents', 'nav.label', 'nav.security', 'nav.privacy', 'nav.taxonomy'];
 
 // Espejo local de la política del VO `Password` (mensajes zod compartidos por
 // invitación y cambio propio).
@@ -292,6 +293,66 @@ const TAXONOMY_KEYS = [
   ...TAXONOMY_ERROR_CODES.map((code) => `taxonomy.errors.${code}`),
 ];
 
+// spec 006 (T5): incidencias — board paginado (lista), formulario de alta con
+// selectores de taxonomía solo-activos, detalle read-only en texto plano (D2),
+// chip de estado (006 solo `Open`, ratificación D5) y errores por código
+// ProblemDetails del contrato de T4/T8 (paridad ES/EN verificada aquí).
+const INCIDENTS_KEYS = [
+  'incident.list.title',
+  'incident.list.subtitle',
+  'incident.list.new',
+  'incident.list.empty',
+  'incident.list.paginationSummary',
+  'incident.list.previousPage',
+  'incident.list.nextPage',
+  'incident.list.pageSize',
+  'incident.list.columns.reference',
+  'incident.list.columns.title',
+  'incident.list.columns.status',
+  'incident.list.columns.category',
+  'incident.list.columns.priority',
+  'incident.list.columns.reporter',
+  'incident.list.columns.created',
+  'incident.status.Open',
+  'incident.status.unknown',
+  'incident.detail.heading',
+  'incident.detail.subtitle',
+  'incident.detail.description',
+  'incident.detail.updated',
+  'incident.detail.notUpdated',
+  'incident.detail.back',
+  'incident.form.heading',
+  'incident.form.title',
+  'incident.form.subtitle',
+  'incident.form.fieldTitle',
+  'incident.form.fieldDescription',
+  'incident.form.fieldDescriptionHint',
+  'incident.form.fieldCategory',
+  'incident.form.categoryPlaceholder',
+  'incident.form.fieldPriority',
+  'incident.form.priorityPlaceholder',
+  'incident.form.noCategories',
+  'incident.form.noPriorities',
+  'incident.form.submit',
+  'incident.form.submitting',
+  'incident.form.back',
+  'incident.created',
+  'incident.createdDismiss',
+  'incident.unknownReference',
+  'incident.unknownCategory',
+  'incident.unknownPriority',
+  'incident.unknownReporter',
+  'incident.unknownDate',
+  'incident.unknownTitle',
+  'incident.validation.titleRequired',
+  'incident.validation.titleTooLong',
+  'incident.validation.descriptionRequired',
+  'incident.validation.descriptionTooLong',
+  'incident.validation.categoryRequired',
+  'incident.validation.priorityRequired',
+  ...INCIDENT_ERROR_CODES.map((code) => `incident.errors.${code}`),
+];
+
 const EXPECTED_KEYS = [
   ...BASE_KEYS,
   ...AUTH_KEYS,
@@ -302,6 +363,7 @@ const EXPECTED_KEYS = [
   ...TWO_FACTOR_KEYS,
   ...PRIVACY_KEYS,
   ...TAXONOMY_KEYS,
+  ...INCIDENTS_KEYS,
 ].sort();
 
 type JsonTree = Record<string, unknown>;
@@ -378,6 +440,10 @@ describe('paridad de keys i18n (T7.3, espejo del job CI 9.2)', () => {
     for (const code of TAXONOMY_ERROR_CODES) {
       expect(es.taxonomy.errors).toHaveProperty(code);
       expect(en.taxonomy.errors).toHaveProperty(code);
+    }
+    for (const code of INCIDENT_ERROR_CODES) {
+      expect(es.incident.errors).toHaveProperty(code);
+      expect(en.incident.errors).toHaveProperty(code);
     }
   });
 

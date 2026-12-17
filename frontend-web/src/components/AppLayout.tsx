@@ -28,6 +28,14 @@ export function AppLayout() {
             <NavLink to="/" end className="app-nav__link">
               {t('nav.home')}
             </NavLink>
+            {/* Incidencias (spec 006 T5): board compartido del tenant (D3), visible a
+                toda sesión — Reporter/Agent/Admin tienen Incident:View (catálogo 003).
+                La autoridad del permiso es el backend por petición; el enlace nunca
+                es control de autorización (AGENTS §3: los controles visuales no
+                autorizan). */}
+            <NavLink to="/incidents" className="app-nav__link">
+              {t('nav.incidents')}
+            </NavLink>
             <NavLink to="/users" className="app-nav__link">
               {t('users.title')}
             </NavLink>
