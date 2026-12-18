@@ -108,6 +108,10 @@ Una organización nueva se provisiona; un **Reporter** crea una incidencia con a
 
 SSO/OIDC, SMS/Twilio, chat en vivo, calendarios SLA complejos, IA triage, facturación fiscal/Stripe, rol Auditor, adjuntos presigned S3, bus de eventos externo, multi-región, tablets. (Coincide con README §3.5 y §12: v1.1+.)
 
+### 5.1 Candidatas registradas (v1.1)
+
+- **016 `persistence-uow` — Normalización Repository + UnitOfWork transversal** (propuesta 2026-12-18 por el usuario; ver `specs/016-persistence-uow/CANDIDATE.md`): puerto explícito `IUnitOfWork` (Application → Infrastructure/EF) para commit por caso de uso y transacciones testables; normalizar repos en los 6 bounded contexts. Los repos ya existen; la ganancia es uniformidad/testabilidad, no capacidad. **Ejecutar tras fusionar 007**, alcance incremental (Ticketing primero). Requiere spec propia (§1 SDD) con dual-BD completo.
+
 ## 6. Criterios de cierre del MVP
 
 1. Checklist de §1 completo.
