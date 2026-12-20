@@ -441,9 +441,13 @@ public sealed class IncidentEndpointsTests
             {
                 "id", "reference", "title", "status", "category-id", "category-name",
                 "priority-id", "priority-name", "created-by", "created-by-email", "created-at",
+                "assigned-to", "assigned-to-email", // 007: ciclo de vida en la lista (spec §5)
             }.OrderBy(name => name, StringComparer.Ordinal),
             first.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
         Assert.DoesNotContain("description", first.EnumerateObject().Select(property => property.Name)); // US-2
+        Assert.True(first.TryGetProperty("assigned-to", out var assignedTo)); // sin asignar aún: null
+        Assert.True(assignedTo.ValueKind is JsonValueKind.Null);
+        Assert.Equal(string.Empty, first.GetProperty("assigned-to-email").GetString());
         Assert.Equal(categoryId, first.GetProperty("category-id").GetGuid());
         Assert.Equal(categoryName, first.GetProperty("category-name").GetString());
         Assert.Equal(priorityName, first.GetProperty("priority-name").GetString());

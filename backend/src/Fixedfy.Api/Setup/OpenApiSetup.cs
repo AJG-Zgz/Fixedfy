@@ -234,6 +234,56 @@ public static class OpenApiSetup
                     Annotate(schema, "Page", "Página solicitada (≥1; defecto 1)", "1");
                     Annotate(schema, "PageSize", "Tamaño de página 1..100 (defecto 20); el total va SOLO en la cabecera X-Total-Count", "20");
                     break;
+                // Spec 007 (T4a, §5): cuerpos y respuestas del ciclo de vida, MISMO patrón y ancla
+                // kebab. transition (to kebab exacto), assign (XOR assignee-id/auto), comments
+                // (1..5.000 tras recortar; is-internal exige Incident:CommentInternal, D9) y las
+                // respuestas de estado (200 mutada) y detalle (200 con comments/timeline).
+                case nameof(TransitionIncidentRequest):
+                    Annotate(schema, "To", "Estado destino kebab-case EXACTO: open | in-progress | resolved | closed (máquina D5; Closed es terminal)", "in-progress");
+                    break;
+                case nameof(AssignIncidentRequest):
+                    Annotate(schema, "AssigneeId", "Id de un Agent o TenantAdmin ACTIVO del propio tenant (self-assignment permitido); XOR con auto → 400", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Auto", "true = round-robin entre Agents activos del tenant (D3); XOR con assignee-id → 400", "true");
+                    break;
+                case nameof(AddIncidentCommentRequest):
+                    Annotate(schema, "Body", "Comentario en texto (1..5.000 tras recortar; Markdown almacenado, texto plano seguro)", "Revisado el equipo: cambiado el cable y funciona.");
+                    Annotate(schema, "IsInternal", "true = comentario interno (solo Agent/Admin con Incident:CommentInternal; Reporter → 403, D9); ausente = público", "true");
+                    break;
+                case nameof(IncidentStateResponse):
+                    Annotate(schema, "Id", "Identificador de la incidencia", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Reference", "Referencia humana única por organización (D1)", "INC-000001");
+                    Annotate(schema, "Status", "Estado YA aplicado (máquina D5: Open/InProgress/Resolved/Closed)", "InProgress");
+                    Annotate(schema, "AssignedTo", "Id del asignado (null si la incidencia sigue sin asignar)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "AssignedAt", "Momento de la asignación (UTC); null sin asignar", "2026-12-16T10:05:00Z");
+                    Annotate(schema, "UpdatedAt", "Última modificación (UTC); la mutación lo actualiza", "2026-12-16T10:05:00Z");
+                    break;
+                case nameof(IncidentDetailResponse):
+                    Annotate(schema, "AssignedTo", "Id del asignado (null sin asignar)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "AssignedAt", "Momento de la asignación (UTC); null sin asignar", "2026-12-16T10:05:00Z");
+                    Annotate(schema, "Comments", "Conversación del incidente; los comentarios INTERNOS solo aparecen para callers con Incident:CommentInternal (D9 en lectura, sin oráculo)", null);
+                    Annotate(schema, "Timeline", "Proyección read-only del AuditLog (≤50 entradas DESC, D4)", null);
+                    break;
+                case nameof(IncidentCommentItemResponse):
+                    Annotate(schema, "Id", "Identificador del comentario", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "AuthorEmail", "Email del autor (join en lectura; cadena vacía si el id no se resuelve dentro del tenant)", "reporter@fixedfy.test");
+                    Annotate(schema, "Body", "Comentario en texto (Markdown almacenado; el render seguro texto-plano es de presentación)", "Revisado el equipo: cambiado el cable y funciona.");
+                    Annotate(schema, "IsInternal", "true = interno (visible solo para Agent/Admin, D9)", "true");
+                    Annotate(schema, "CreatedAt", "Momento del comentario (UTC)", "2026-12-16T10:06:00Z");
+                    break;
+                case nameof(IncidentTimelineEntryResponse):
+                    Annotate(schema, "At", "Momento del evento (UTC)", "2026-12-16T10:05:00Z");
+                    Annotate(schema, "Action", "Acción de auditoría proyectada (IncidentCreated/IncidentStateChanged/IncidentAssigned/IncidentCommented)", "IncidentStateChanged");
+                    Annotate(schema, "ActorEmail", "Email del actor (join tenant-scoped, US-4)", "agent@fixedfy.test");
+                    Annotate(schema, "Summary", "Resumen estructurado SIN PII más allá del actor-email y SIN el cuerpo de los comentarios (D4/plan §8)", "Estado: de Open a InProgress");
+                    break;
+                case nameof(IncidentCommentResponse):
+                    Annotate(schema, "Id", "Identificador del comentario creado (va en la cabecera Location)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "IncidentId", "Identificador de la incidencia comentada", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "AuthorId", "Id del autor (dato interno del tenant, D8; el email lo expone el DETALLE por join)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "Body", "Comentario tal cual se almacenó (recortado)", "Revisado el equipo: cambiado el cable y funciona.");
+                    Annotate(schema, "IsInternal", "true = interno (visible solo para Agent/Admin, D9)", "true");
+                    Annotate(schema, "CreatedAt", "Momento del comentario (UTC)", "2026-12-16T10:06:00Z");
+                    break;
             }
         }
 
@@ -253,12 +303,14 @@ public static class OpenApiSetup
     }
 
     /// <summary>
-    /// Spec 005 (hallazgo H-01 de T5) + spec 006 (T8, deuda H-05b de 005): declara en el documento
-    /// los elementos del contrato que <c>.Produces</c> de minimal APIs no puede expresar: la
-    /// cabecera <c>Location</c> de los 201 con ruta de recurso creado y el 401 de las mutaciones
-    /// autenticadas (sin Bearer válido el host responde 401 antes del 403). Cobertura: taxonomía
-    /// (005), <c>POST /api/v1/incidents</c> (006) y, desde T8, <c>POST /api/v1/users</c> (201 +
-    /// Location <c>/api/v1/users/&#123;id&#125;</c>) y <c>PATCH /api/v1/users/&#123;id&#125;</c> de 003.
+    /// Spec 005 (hallazgo H-01 de T5) + spec 006 (T8, deuda H-05b de 005) + spec 007 (T4a): declara
+    /// en el documento los elementos del contrato que <c>.Produces</c> de minimal APIs no puede
+    /// expresar: la cabecera <c>Location</c> de los 201 con recurso creado (create incident y,
+    /// desde 007, el comentario con ruta <c>/&#123;id&#125;/comments/&#123;commentId&#125;</c>) y el
+    /// 401 de las mutaciones autenticadas (sin Bearer válido el host responde 401 antes del 403).
+    /// Cobertura: taxonomía (005), <c>POST /api/v1/incidents</c> (006), los 3 POST sub-recurso de
+    /// <c>/incidents/&#123;id&#125;</c> (007: transition/assign → 401; comments → 201+Location+401)
+    /// y <c>POST/PATCH</c> de /users (003).
     /// <c>POST /api/v1/organizations</c> queda FUERA por diseño: es anónimo (401 no aplica) y su 201
     /// NO lleva <c>Location</c> (H10 de 003: no existe GET <c>/organizations/&#123;id&#125;</c> en el MVP).
     /// Se ancla en ruta+verbo del <see cref="ApiDescription"/>, no en el operationId, para no
@@ -288,6 +340,20 @@ public static class OpenApiSetup
                 AddLocationHeader(
                     responses[StatusCodes.Status201Created.ToString(CultureInfo.InvariantCulture)],
                     path + "/{id}");
+                EnsureUnauthorized(responses);
+            }
+            else if (method is "POST" && path is "/api/v1/incidents/{id}/comments")
+            {
+                // Spec 007 (US-3): 201 con Location …/comments/{commentId} (el comentario es el
+                // recurso creado) + 401 de mutación autenticada.
+                AddLocationHeader(
+                    responses[StatusCodes.Status201Created.ToString(CultureInfo.InvariantCulture)],
+                    path + "/{commentId}");
+                EnsureUnauthorized(responses);
+            }
+            else if (method is "POST" && path is "/api/v1/incidents/{id}/transition" or "/api/v1/incidents/{id}/assign")
+            {
+                // Spec 007 (US-1/US-2): 200 sin recurso creado (sin Location); solo 401 declarativo.
                 EnsureUnauthorized(responses);
             }
             else if (method is "PATCH" && path is "/api/v1/categories/{id}" or "/api/v1/priorities/{id}" or "/api/v1/users/{id}")

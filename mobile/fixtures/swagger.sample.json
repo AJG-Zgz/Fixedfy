@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: organizaciones + users + me/change-password), specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify; RGPD me/export y DELETE /me), specs/005 (ticketing-taxonomy: categorias y prioridades del tenant, sin borrado fisico) y specs/006 (ticketing-create-incident: crear/listar/detalle de incidencias con cuota y contador de referencias) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api con operationIds camel en TODO el doc vivo y Location/401 declarativos de las mutaciones (T8): es la fuente UNICA de regeneración del api-client web y móvil; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: organizaciones + users + me/change-password), specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify; RGPD me/export y DELETE /me), specs/005 (ticketing-taxonomy: categorias y prioridades del tenant, sin borrado fisico), specs/006 (ticketing-create-incident: crear/listar/detalle de incidencias con cuota y contador de referencias) y specs/007 (ticketing-lifecycle: transiciones de estado, asignacion manual/round-robin, comentarios publico/interno y timeline en el detalle) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api con operationIds camel en TODO el doc vivo y Location/401 declarativos de las mutaciones (T8): es la fuente UNICA de regeneración del api-client web y móvil; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
     "version": "v1"
   },
   "servers": [
@@ -1354,7 +1354,7 @@
     "/api/v1/incidents": {
       "get": {
         "operationId": "listIncidents",
-        "summary": "Lista paginada de las incidencias del tenant, orden DESC por created-at (permiso Incident:View; spec 006 US-2)",
+        "summary": "Lista paginada de las incidencias del tenant, orden DESC por created-at, items con assigned-to/assigned-to-email (permiso Incident:View; specs 006 US-2 y 007)",
         "parameters": [
           {
             "name": "page",
@@ -1519,7 +1519,7 @@
     "/api/v1/incidents/{id}": {
       "get": {
         "operationId": "getIncident",
-        "summary": "Detalle read-only de la incidencia con descripción Markdown cruda (permiso Incident:View; spec 006 US-3)",
+        "summary": "Detalle read-only de la incidencia: descripción Markdown cruda + ciclo de vida (assigned-to/assigned-at), conversación y timeline (permiso Incident:View; specs 006 US-3 y 007 US-4)",
         "parameters": [
           {
             "name": "id",
@@ -1534,11 +1534,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Detalle completo (la descripción Markdown cruda SOLO aquí; el render seguro texto-plano es de presentación, D2)",
+            "description": "Detalle completo (la descripción Markdown cruda SOLO aquí; los comentarios internos solo aparecen para callers con Incident:CommentInternal, D9; timeline = proyección del AuditLog, D4)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IncidentResponse"
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
                 }
               }
             }
@@ -1565,6 +1565,324 @@
           },
           "404": {
             "description": "Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos, no filtra existencias)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/transition": {
+      "post": {
+        "operationId": "transitionIncident",
+        "summary": "Transición de estado de la incidencia (specs 007 US-1; gate member autenticado — la matriz de roles D2 la aplica Application: Reporter solo confirma cierre Resolved→Closed y reabre Resolved→Open)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionIncidentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Incidencia YA mutada (nuevo estado; cuerpo IncidentStateResponse sin comments/timeline — el detalle es la lectura canónica)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación de forma (ValidationFailed; defensivo InvalidTargetStatus para target kebab fuera del catálogo)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin access token Bearer válido (o caducado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Matriz de roles D2 (TransitionForbidden: Reporter sobre una arista de operador), sin membership activa o gate pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (InvalidTransition: arista fuera de la máquina D5, Closed terminal, perdedora de una transición paralela o comentario en Closed, D8)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/assign": {
+      "post": {
+        "operationId": "assignIncident",
+        "summary": "Asignación de la incidencia: manual (assignee-id) o round-robin entre Agents activos (auto, D3); XOR obligatorio (permiso Incident:Assign; specs 007 US-2)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignIncidentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Incidencia YA asignada (assigned-to/assigned-at; cuerpo IncidentStateResponse sin comments/timeline)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación de forma (ValidationFailed: XOR violado — assignee-id y auto a la vez, o ninguno)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin access token Bearer válido (o caducado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso Incident:Assign (Reporter), sin membership activa o gate pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incidencia YA asignada (AlreadyAssigned, D7: sin desasignación/reasignación en MVP)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regla de negocio uniforme, sin oráculo (InvalidAssignee: Reporter/inactivo/ajeno/Guid vacío; EmptyAgentPool: tenant sin Agents activos para round-robin)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/comments": {
+      "post": {
+        "operationId": "createIncidentComment",
+        "summary": "Añade un comentario público o interno a la conversación (permiso Incident:Comment; la marca is-internal exige Incident:CommentInternal, D9; bloqueado en Closed, D8; specs 007 US-3)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddIncidentCommentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Comentario creado; Location /api/v1/incidents/{id}/comments/{commentId} (el email del autor lo expone el DETALLE por join)",
+            "headers": {
+              "Location": {
+                "description": "URI del comentario creado",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentCommentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación de forma (ValidationFailed: body vacío o >5.000 tras recortar; defensivo CommentBody.*)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin access token Bearer válido (o caducado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "is-internal sin el permiso Incident:CommentInternal (InternalCommentForbidden, D9), sin membership activa o gate pendiente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incidencia en Closed (InvalidTransition, D8: el historial queda congelado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no soportado",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2729,6 +3047,18 @@
             "format": "date-time",
             "description": "Alta (UTC); la lista va en orden DESC por este campo",
             "example": "2026-12-16T10:00:00Z"
+          },
+          "assigned-to": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Id del asignado (007; null sin asignar)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "assigned-to-email": {
+            "type": "string",
+            "description": "Email del asignado (join; cadena vacia sin asignar o si el id no se resuelve dentro del tenant)",
+            "example": "agent@fixedfy.test"
           }
         }
       },
@@ -2755,6 +3085,363 @@
             "format": "int32",
             "description": "Tamano de pagina 1..100 (defecto 20)",
             "example": "20"
+          }
+        }
+      },
+      "TransitionIncidentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "to": {
+            "type": "string",
+            "nullable": true,
+            "description": "Estado destino kebab-case EXACTO: open | in-progress | resolved | closed (maquina D5; Closed es terminal)",
+            "example": "in-progress"
+          }
+        }
+      },
+      "AssignIncidentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "assignee-id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Id de un Agent o TenantAdmin ACTIVO del propio tenant (self-assignment permitido); XOR con auto => 400",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "auto": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "true = round-robin entre Agents activos del tenant (D3); XOR con assignee-id => 400",
+            "example": true
+          }
+        }
+      },
+      "AddIncidentCommentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+            "nullable": true,
+            "description": "Comentario en texto (1..5.000 tras recortar; Markdown almacenado, texto plano seguro)",
+            "example": "Revisado el equipo: cambiado el cable y funciona."
+          },
+          "is-internal": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "true = comentario interno (solo Agent/Admin con Incident:CommentInternal; Reporter => 403, D9); ausente = publico",
+            "example": true
+          }
+        }
+      },
+      "IncidentStateResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Cuerpo 200 de transition/assign: la incidencia YA mutada (sin comments/timeline: el detalle es la lectura canonica)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la incidencia",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Referencia humana unica por organizacion (D1)",
+            "example": "INC-000001"
+          },
+          "title": {
+            "type": "string",
+            "description": "Titulo (1..150)",
+            "example": "Impresora atascada en recepcion"
+          },
+          "description": {
+            "type": "string",
+            "description": "Descripcion en Markdown CRUDA (el render seguro texto-plano es de presentacion)",
+            "example": "El equipo no imprime desde ayer."
+          },
+          "status": {
+            "type": "string",
+            "description": "Estado YA aplicado (maquina D5: Open/InProgress/Resolved/Closed)",
+            "example": "InProgress"
+          },
+          "category-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la categoria",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "category-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la categoria (join en lectura; renombrar actualiza)",
+            "example": "Hardware"
+          },
+          "priority-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la prioridad",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "priority-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la prioridad (join en lectura)",
+            "example": "Media"
+          },
+          "assigned-to": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Id del asignado (null si la incidencia sigue sin asignar)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "assigned-at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Momento de la asignacion (UTC); null sin asignar",
+            "example": "2026-12-16T10:05:00Z"
+          },
+          "created-by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del creador (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "created-by-email": {
+            "type": "string",
+            "description": "Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)",
+            "example": "reporter@fixedfy.test"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alta (UTC)",
+            "example": "2026-12-16T10:00:00Z"
+          },
+          "updated-at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Ultima modificacion (UTC); la mutacion lo actualiza",
+            "example": "2026-12-16T10:05:00Z"
+          }
+        }
+      },
+      "IncidentDetailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Detalle 200 de GET /api/v1/incidents/{id}: cuerpo completo + ciclo de vida + conversacion + timeline (internos filtrados por permiso, D9)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la incidencia",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Referencia humana unica por organizacion (D1)",
+            "example": "INC-000001"
+          },
+          "title": {
+            "type": "string",
+            "description": "Titulo (1..150)",
+            "example": "Impresora atascada en recepcion"
+          },
+          "description": {
+            "type": "string",
+            "description": "Descripcion en Markdown CRUDA (solo en el detalle; el render seguro texto-plano es de presentacion)",
+            "example": "El equipo no imprime desde ayer."
+          },
+          "status": {
+            "type": "string",
+            "description": "Estado del ciclo de vida (Open/InProgress/Resolved/Closed)",
+            "example": "Open"
+          },
+          "category-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la categoria",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "category-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la categoria (join en lectura; renombrar actualiza)",
+            "example": "Hardware"
+          },
+          "priority-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la prioridad",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "priority-name": {
+            "type": "string",
+            "description": "Nombre VIVO de la prioridad (join en lectura)",
+            "example": "Media"
+          },
+          "assigned-to": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Id del asignado (null sin asignar)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "assigned-at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Momento de la asignacion (UTC); null sin asignar",
+            "example": "2026-12-16T10:05:00Z"
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentCommentItemResponse"
+            },
+            "description": "Conversacion del incidente; los comentarios INTERNOS solo aparecen para callers con Incident:CommentInternal (D9 en lectura, sin oraculo)"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentTimelineEntryResponse"
+            },
+            "description": "Proyeccion read-only del AuditLog (<=50 entradas DESC, D4)"
+          },
+          "created-by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del creador (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "created-by-email": {
+            "type": "string",
+            "description": "Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)",
+            "example": "reporter@fixedfy.test"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alta (UTC)",
+            "example": "2026-12-16T10:00:00Z"
+          },
+          "updated-at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Ultima modificacion (UTC); null hasta la primera mutacion"
+          }
+        }
+      },
+      "IncidentCommentItemResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Comentario de la conversacion en el detalle (internos ya filtrados por permiso, D9)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del comentario",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "author-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del autor (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "author-email": {
+            "type": "string",
+            "description": "Email del autor (join; cadena vacia si el id no se resuelve dentro del tenant)",
+            "example": "reporter@fixedfy.test"
+          },
+          "body": {
+            "type": "string",
+            "description": "Comentario en texto (Markdown almacenado; el render seguro texto-plano es de presentacion)",
+            "example": "Revisado el equipo: cambiado el cable y funciona."
+          },
+          "is-internal": {
+            "type": "boolean",
+            "description": "true = interno (visible solo para Agent/Admin, D9)",
+            "example": true
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento del comentario (UTC)",
+            "example": "2026-12-16T10:06:00Z"
+          }
+        }
+      },
+      "IncidentTimelineEntryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Entrada del timeline del detalle (proyeccion del AuditLog, D4; sin PII mas alla del actor-email y sin cuerpo de comentarios)",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento del evento (UTC)",
+            "example": "2026-12-16T10:05:00Z"
+          },
+          "action": {
+            "type": "string",
+            "description": "Accion de auditoria proyectada (IncidentCreated/IncidentStateChanged/IncidentAssigned/IncidentCommented)",
+            "example": "IncidentStateChanged"
+          },
+          "actor-email": {
+            "type": "string",
+            "description": "Email del actor (join tenant-scoped, US-4)",
+            "example": "agent@fixedfy.test"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Resumen estructurado por la proyeccion (sin body de comentarios ni emails en los datos proyectados)",
+            "example": "Estado: de Open a InProgress"
+          }
+        }
+      },
+      "IncidentCommentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Comentario creado (201 de POST /api/v1/incidents/{id}/comments; el email del autor lo expone el DETALLE)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del comentario creado (va en la cabecera Location)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "incident-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la incidencia comentada",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "author-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del autor (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "body": {
+            "type": "string",
+            "description": "Comentario tal cual se almaceno (recortado)",
+            "example": "Revisado el equipo: cambiado el cable y funciona."
+          },
+          "is-internal": {
+            "type": "boolean",
+            "description": "true = interno (visible solo para Agent/Admin, D9)",
+            "example": true
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento del comentario (UTC)",
+            "example": "2026-12-16T10:06:00Z"
           }
         }
       }

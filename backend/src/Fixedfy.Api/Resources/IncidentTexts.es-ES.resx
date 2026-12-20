@@ -63,7 +63,8 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <!-- Spec 006 §8: 3 claves del contrato de errores (422/404). -->
+  <!-- Spec 006 §8: 3 claves del contrato de errores (422/404). Spec 007 §8: 8 claves del ciclo de
+       vida (403 autorización D2/D9, 409 D5/D7/D8, 422 US-2, 400 target kebab). -->
   <data name="InvalidCategory" xml:space="preserve">
     <value>La categoría seleccionada no está disponible en tu organización</value>
   </data>
@@ -72,5 +73,29 @@
   </data>
   <data name="IncidentNotFound" xml:space="preserve">
     <value>La incidencia solicitada no existe</value>
+  </data>
+  <data name="InvalidTransition" xml:space="preserve">
+    <value>Ese cambio de estado no está permitido para la incidencia en su estado actual</value>
+  </data>
+  <data name="AlreadyAssigned" xml:space="preserve">
+    <value>La incidencia ya tiene un responsable asignado</value>
+  </data>
+  <data name="InvalidAssignee" xml:space="preserve">
+    <value>El responsable seleccionado no está disponible en tu organización</value>
+  </data>
+  <data name="EmptyAgentPool" xml:space="preserve">
+    <value>No hay agentes activos disponibles para asignar esta incidencia</value>
+  </data>
+  <data name="TransitionForbidden" xml:space="preserve">
+    <value>No tienes permiso para realizar ese cambio de estado en esta incidencia</value>
+  </data>
+  <data name="AssignForbidden" xml:space="preserve">
+    <value>No tienes permiso para asignar incidencias</value>
+  </data>
+  <data name="InternalCommentForbidden" xml:space="preserve">
+    <value>No tienes permiso para escribir comentarios internos</value>
+  </data>
+  <data name="InvalidTargetStatus" xml:space="preserve">
+    <value>El estado solicitado no es válido</value>
   </data>
 </root>

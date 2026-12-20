@@ -288,6 +288,65 @@ public static class TenancyProblemWriter
             return (StatusCodes.Status422UnprocessableEntity, "InvalidPriority");
         }
 
+        // ------------------------------------------------------------------ Spec 007 (T4a): ciclo de vida
+        //
+        // Contrato ENTREGADO por T2 (IncidentErrors, notas de enrutado HTTP): 409 de CONFLICTO DE
+        // ESTADO (máquina D5, perdedora de la transición paralela y comentarios en Closed — D8
+        // comparten el MISMO código de Domain Incident.InvalidTransition; y ya asignada — D7),
+        // 422 de REGLA DE NEGOCIO (assignee fuera del pool extendido y pool round-robin vacío —
+        // uniformes, sin oráculo de membresía), 403 de AUTORIZACIÓN (la matriz D2 que aplica
+        // Application es la barrera real del gate transition ratificado; la primera barrera de
+        // assign/comments es la política de Api con su 403 genérico "Forbidden") y 400 de FORMA
+        // (target kebab fuera del catálogo: el validador FluentValidation lo anticipa; aquí es
+        // defensa en profundidad CON detail propio). Los errores de forma del VO CommentBody
+        // (CommentBody.Empty/TooLong, propagados por Domain) → 400 genérico "BadRequest" SIN
+        // detail (patrón de los VO de 005/006: la primera línea es ValidationFailed).
+        if (error.Code == "Incident.InvalidTransition")
+        {
+            return (StatusCodes.Status409Conflict, "InvalidTransition");
+        }
+
+        if (error.Code == "Incident.AlreadyAssigned")
+        {
+            return (StatusCodes.Status409Conflict, "AlreadyAssigned");
+        }
+
+        if (error.Code == "Incident.InvalidAssignee")
+        {
+            return (StatusCodes.Status422UnprocessableEntity, "InvalidAssignee");
+        }
+
+        if (error.Code == "Incident.EmptyAgentPool")
+        {
+            return (StatusCodes.Status422UnprocessableEntity, "EmptyAgentPool");
+        }
+
+        if (error.Code == "Incident.TransitionForbidden")
+        {
+            return (StatusCodes.Status403Forbidden, "TransitionForbidden");
+        }
+
+        if (error.Code == "Incident.AssignForbidden")
+        {
+            return (StatusCodes.Status403Forbidden, "AssignForbidden");
+        }
+
+        if (error.Code == "Incident.InternalCommentForbidden")
+        {
+            return (StatusCodes.Status403Forbidden, "InternalCommentForbidden");
+        }
+
+        if (error.Code == "Incident.InvalidTargetStatus")
+        {
+            return (StatusCodes.Status400BadRequest, "InvalidTargetStatus");
+        }
+
+        if (error.Code.StartsWith("CommentBody.", StringComparison.Ordinal))
+        {
+            // Forma del VO (defensa: FluentValidation la valida antes) — sin detail propio.
+            return (StatusCodes.Status400BadRequest, "BadRequest");
+        }
+
         if (error.Code == "Incident.NotFound")
         {
             return (StatusCodes.Status404NotFound, "IncidentNotFound");
