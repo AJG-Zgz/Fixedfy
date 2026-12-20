@@ -376,14 +376,18 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Persistencia del ticketing de incidencias (spec 006, tarea T3): repositorio del agregado
-    /// <c>Incident</c>, contador ATÓMICO de referencias, directorio de usuarios y enriquecedor
-    /// de lectura (proyecciones por join), y el auditor del puerto propio de Ticketing. Scoped
-    /// como los demás servicios de persistencia: comparten el <c>DbContext</c> de la petición,
-    /// de modo que el incremento del contador, el staging del agregado y el commit único del
-    /// caso de uso van en UNA transacción (D1; el árbol transaccional está documentado en
-    /// <c>EfReferenceCounter</c>/<c>EfIncidentRepository</c>). Sin configuración: las
-    /// incidencias no tienen proveedores ni opciones (006).
+    /// Persistencia del ticketing de incidencias (specs 006 y 007, tareas T3): repositorio del
+    /// agregado <c>Incident</c> (con la conversación de la raíz), contador ATÓMICO de
+    /// referencias, guardia de estado de la transición, contador ATÓMICO del round-robin de
+    /// asignación, resolvedor del pool de Agents, lecturas de rol/permiso (REUSA el resolver de
+    /// 003), lector de timeline (proyección del AuditLog), directorio de usuarios y
+    /// enriquecedor de lectura (proyecciones por join), y el auditor del puerto propio de
+    /// Ticketing. Scoped como los demás servicios de persistencia: comparten el
+    /// <c>DbContext</c> de la petición, de modo que los consumos de contador, el staging del
+    /// agregado y el commit único del caso de uso van en UNA transacción (boundary
+    /// transaccional documentado en <c>EfReferenceCounter</c>/<c>EfAssignmentCounter</c>/
+    /// <c>EfIncidentRepository</c>). Sin configuración: las incidencias no tienen proveedores
+    /// ni opciones.
     /// </summary>
     private static IServiceCollection AddFixedfyTicketingIncidents(this IServiceCollection services)
     {
@@ -392,6 +396,16 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IUserDirectory, EfUserDirectory>();
         services.AddScoped<IIncidentReadEnricher, EfIncidentReadEnricher>();
         services.AddScoped<IIncidentAuditLogger, EfIncidentAuditLogger>();
+
+        // Spec 007 (T3): puertos del ciclo de vida — el orquestador ya ratificó que los 361
+        // fails de Api.Tests son por DI pendiente de estos registros (patrón de 006).
+        services.AddScoped<IIncidentStatusGuard, EfIncidentStatusGuard>();   // US-1: UPDATE condicional
+        services.AddScoped<IAgentPoolResolver, EfAgentPoolResolver>();       // US-2: pool D3
+        services.AddScoped<IAssignmentCounter, EfAssignmentCounter>();       // US-2: round-robin D3
+        services.AddScoped<ITenantRoleReader, EfTenantRoleReader>();         // US-1: matriz D2
+        services.AddScoped<ITenantPermissionReader, EfTenantPermissionReader>(); // US-2/US-3: D9
+        services.AddScoped<IIncidentTimelineReader, EfIncidentTimelineReader>(); // US-4: proyección D4
+
         return services;
     }
 

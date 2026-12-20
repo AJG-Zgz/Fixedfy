@@ -6,8 +6,12 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Fixedfy.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// Mapeo EF agnóstico de <see cref="Incident"/> (spec 006, plan §4; tarea T3). Raíz del
-/// ticketing sin entidades hijas en 006: sin navegaciones ni FKs. Declara la propiedad
+/// Mapeo EF agnóstico de <see cref="Incident"/> (specs 006 §3 y 007 §3; tareas T3 de 006 y T3 de
+/// 007). Raíz del agregado SIN FKs: sin relación con taxonomía ni con Users (integridad lógica,
+/// plan §4; el ActorId es un Guid opaco y el email se resuelve por join en lectura con
+/// <c>EfIncidentReadEnricher</c>). 007 añade <c>AssignedTo</c>/<c>AssignedAt</c> y excluye la
+/// navegación de la entidad hija <see cref="IncidentComment"/> (mapeo standalone sin FK, ver
+/// <see cref="IncidentCommentConfiguration"/>). Declara la propiedad
 /// <c>OrganizationId</c> (no nullable, VO con conversión a <c>Guid</c>), por lo que
 /// <see cref="TenantModelConvention"/> le aplica el filtro global de tenant y el índice de
 /// aislamiento automáticamente (mismo patrón que <see cref="CategoryConfiguration"/>, spec
@@ -92,8 +96,26 @@ public sealed class IncidentConfiguration : IEntityTypeConfiguration<Incident>
             .HasConversion(actor => actor.Value, value => ActorId.From(value))
             .IsRequired();
 
+        // Ciclo de vida 007: asignado (Guid opaco, VO con conversión a Guid — nullable: null =
+        // sin asignar) e instante de la asignación. Sin FK a Users (ActorId opaco, D8: el email
+        // se resuelve por join en lectura con EfIncidentReadEnricher).
+        builder.Property(incident => incident.AssignedTo)
+            .HasConversion(actor => actor!.Value, value => ActorId.From(value));
+
+        builder.Property(incident => incident.AssignedAt);
+
         builder.Property(incident => incident.CreatedAt).IsRequired();
         builder.Property(incident => incident.UpdatedAt);
+
+        // Ciclo de vida 007: la conversación es una colección de la ENTIDAD HIJA
+        // IncidentComment, mapeada standalone SIN relación EF (sin FK, integridad lógica,
+        // plan §4 — ver IncidentCommentConfiguration). La navegación de solo lectura se
+        // excluye del modelo: EF la descartaría como navegación con FK shadow + constraint de
+        // BD; la persistencia/lectura de los comentarios pasa por el repositorio, que hidrata
+        // el campo privado `_comments` al cargar y da de alta las nuevas al guardar (AGENTS §2:
+        // las hijas solo vía raíz). Sin esta exclusión EF crearía la relación por convención
+        // y con ella la FK física prohibida por plan §4.
+        builder.Ignore(incident => incident.Comments);
 
         // Regla 2 (D1): dos incidentes del MISMO tenant no comparten Reference. Árbitro final
         // de la unicidad ante carreras (el repositorio traduce la violación del índice).
@@ -112,14 +134,19 @@ public sealed class IncidentConfiguration : IEntityTypeConfiguration<Incident>
     }
 
     /// <summary>
-    /// Materialización del estado persistido. En 006 el único valor legal es <c>Open</c>
-    /// (<see cref="IncidentStatus"/> no expone fábrica por string — D5); 007 añadirá los
-    /// estados de transición y extenderá ESTE conversor. Un valor desconocido en BD es dato
-    /// corrupto y se falla explícitamente (nunca silenciosamente a un estado falso).
+    /// Materialización del estado persistido (máquina D5 de 007: 4 valores legales).
+    /// <see cref="IncidentStatus"/> no expone fábrica por string — D5: fuera del ensamblado solo
+    /// existen los cuatro singletons; el conversor resuelve por valor. Un valor desconocido en
+    /// BD es dato corrupto y se falla explícitamente (nunca silenciosamente a un estado falso).
     /// </summary>
     private static IncidentStatus ParseStatus(string value) =>
-        value == IncidentStatus.OpenValue
-            ? IncidentStatus.Open
-            : throw new InvalidOperationException(
-                $"Unknown incident status '{value}' (spec 006 persists only '{IncidentStatus.OpenValue}').");
+        value switch
+        {
+            IncidentStatus.OpenValue => IncidentStatus.Open,
+            IncidentStatus.InProgressValue => IncidentStatus.InProgress,
+            IncidentStatus.ResolvedValue => IncidentStatus.Resolved,
+            IncidentStatus.ClosedValue => IncidentStatus.Closed,
+            _ => throw new InvalidOperationException(
+                $"Unknown incident status '{value}' (legal values: Open, InProgress, Resolved, Closed — spec 007 D5)."),
+        };
 }
