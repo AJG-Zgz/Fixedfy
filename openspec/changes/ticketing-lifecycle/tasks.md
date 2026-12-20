@@ -19,11 +19,12 @@
   - Acceptance: matriz de roles por handler; errores sin oráculo; sin DbContext/Identity; cobertura ≥80% nueva.
   - ✅ **Evidencia** (commit `d7ed65b`): 221/221 tests verde; cobertura nuevo 95,15%/93,75%; 6 puertos definidos; matriz D2 con 403; guard de estado vía `IIncidentStatusGuard`; auditoría sin PII. Api.Tests rojos por DI → T3 registra los 6 puertos.
 
-- [ ] T3 Persistence: configuraciones, repos, contador de round-robin, proyección timeline, migración `AddIncidentLifecycle`
+- [x] T3 Persistence: configuraciones, repos, contador de round-robin, proyección timeline, migración `AddIncidentLifecycle`
   - Owner: database-implementer
   - Depends on: T2
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` + Migrations + tests dual-BD
   - Acceptance: migración aditiva sin deriva; concurrencia de transición y contador dual-BD; sin SQL de motor.
+  - ✅ **Evidencia** (commit `1074280`): Infra 379/379 (dual Postgres+SQL Server incl.), Api.Tests 415/415 con docker; migración aditiva sin deriva; guard/contador bajo concurrencia real dual; sin SQL de motor; bug del Designer (types Npgsql) corregido.
 
 - [ ] T4 Api: endpoints transition/assign/comments, detalle extendido, guardián swagger, integración
   - Owner: backend-implementer
