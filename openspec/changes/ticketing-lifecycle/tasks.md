@@ -35,11 +35,12 @@
 
 ## Web y móvil
 
-- [ ] T5 Web: acciones por estado/rol, asignación, comentarios, timeline, chip extendido
+- [x] T5 Web: acciones por estado/rol, asignación, comentarios, timeline, chip extendido
   - Owner: web-implementer
   - Depends on: T4
   - Scope: `frontend-web/src/features/incidents/**`, api-client regenerado vía fixture, i18n, tests
   - Acceptance: Vitest+RTL ≥70% nuevo; paridad i18n; lint/build/typecheck limpios.
+  - ✅ **Evidencia** (commit `b2d1086`): 558/558 tests, cobertura feature ≥70%, lint/typecheck/build limpios, i18n paridad, anti-XSS; capacidades por sondeo + downgrade 403 (sin `can()` en 003 — a ratificar en T7).
 
 - [ ] T6 Mobile: transiciones, comentarios, timeline read-only
   - Owner: mobile-implementer

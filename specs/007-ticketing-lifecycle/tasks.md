@@ -26,7 +26,8 @@
 
 ## Web y móvil
 
-- [ ] **T5 — Web: acciones, comentarios, asignación y timeline** — Owner: `web-implementer` — Depends: T4
+- [x] **T5 — Web: acciones, comentarios, asignación y timeline** — Owner: `web-implementer` — Depends: T4
+  - ✅ **Evidencia** (commit `b2d1086`, 2 sesiones): detalle con barra de acciones por estado+rol (confirmación inline solo en Cerrar), panel de asignación (auto para operadores; selector manual solo TenantAdmin — Agent carece de `User:List` y no hay endpoint de pool), comentarios público/interno (toggle solo operador; formulario ausente en Closed — D8), timeline plano con fallback unknown; lista con chip extendido (Pascal normalizado) + `assigned-to-email` (fallback «Sin asignar»; sin acción «Tomar» — decisión mínima documentada). **Tests**: 558/558 verde; cobertura feature ≥70% (nuevo código 100% líneas, mín. branches 72,22%); lint/typecheck/build limpios; `check:api-client` OK (schema canónico intacto); i18n paridad 6/6; anti-XSS con payloads literales. Bug real corregido (ActionBar tragaba el panel de error 403 al degradar). Limitación ratificable en T7: sin `can()` real en 003 (JWT sin rol) → sondeo `GET /users` + downgrade por 403 observado (Reporter converge tras primer 403; UI solo condiciona render, backend autoriza) — alternativa `/me` de permisos propuesta para v1.1.
   - Paths: `frontend-web/src/features/incidents/` (detalle extendido con acciones por estado/rol, panel de asignación, comentarios público/interno, timeline; lista con chip extendido y `assigned-to`), api-client regenerado vía fixture, i18n, tests.
   - Aceptación: Vitest+RTL ≥70% del nuevo código; paridad i18n; lint/build/typecheck limpios.
 - [ ] **T6 — Mobile: transiciones, comentarios y timeline** — Owner: `mobile-implementer` — Depends: T4
