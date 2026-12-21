@@ -1,0 +1,33 @@
+# Tasks 008: File — Adjuntos
+
+> Spec: `specs/008-file-attachments/spec.md` · Plan: `specs/008-file-attachments/plan.md`
+> Marca `[x]` solo con test en verde. Un único Owner por tarea. PR con `Closes specs/008`.
+> Dependencia global: 007 fusionada (`main` `8331464`).
+
+## Backend
+
+- [ ] **T1 — Domain: entidad hija Attachment y evento** — Owner: `backend-implementer` — Depends: none
+  - Paths: `backend/src/Fixedfy.Domain.Ticketing/` (VOs `AttachmentId`/`StorageKey`/`AttachmentFileName`/`StoredContentType`; hija `Attachment` solo vía raíz; `Incident.AddAttachment` con guard D2; evento `IncidentAttachmentAdded`) + tests.
+  - Aceptación: unit ≥80% código nuevo; D2 en Closed; VOs fail-closed; build/format limpios; sin regresión.
+- [ ] **T2 — Application: upload/download/list con validación y cuota** — Owner: `backend-implementer` — Depends: T1
+  - Paths: `backend/src/Fixedfy.Application.Ticketing/` o `backend/src/Fixedfy.Application/` (comando `UploadIncidentAttachment` (flujo: incidente tenant-scoped → D2 → cuota D6 → allowlist+magic bytes D3 → `IFileStorage.SaveAsync` → hija vía raíz → persistir → auditoría sin contenido), query de descarga (attachment→incidente por StorageKey tenant-scoped), detalle con `attachments`; servicio puro de validación de ficheros; validadores) + tests.
+  - Aceptación: unit ≥80%; magic bytes fail-closed; sin DbContext; errores uniformes.
+- [ ] **T3 — Persistence: tabla Attachments, migración y lookup de descarga** — Owner: `database-implementer` — Depends: T2
+  - Paths: `backend/src/Fixedfy.Infrastructure/Persistence/` (`AttachmentConfiguration`, repos/lookup por StorageKey tenant-scoped, hijo vía campo privado de la raíz como comentarios) + migración `AddAttachments` (**Designer neutro — lección 007**) + tests dual-BD (migración, índices, aislamiento, roundtrip LocalFileStorage real con raíz temporal).
+  - Aceptación: migración aditiva sin deriva; dual-BD verde; sin SQL de motor.
+- [ ] **T4 — Api: endpoints de adjuntos, detalle extendido, cabeceras seguras** — Owner: `backend-implementer` — Depends: T3
+  - Paths: `backend/src/Fixedfy.Api/` (`POST /{id}/attachments` multipart, `GET /attachments/{key}` con `Content-Disposition`/`nosniff`/CSP-sandbox, detalle +`attachments`, `AttachmentTexts` ES/EN, TenancyProblemWriter 409/413/415/403, OpenApi examples multipart + guardián + fixture/api-clients) + tests Api.Tests (integración dual-BD US-1…US-3, matriz permisos, aislamiento descarga, seguridad negativa).
+  - Aceptación: dual-BD real; cabeceras probadas; regresión completa; format limpio.
+
+## Web y móvil
+
+- [ ] **T5 — Web: adjuntar, listar y previsualizar** — Owner: `web-implementer` — Depends: T4
+  - Paths: `frontend-web/src/features/incidents/` (sección adjuntos: subir con picker para holders de `Incident:Comment` en estado ≠ Closed, listado, preview imágenes via blob autenticado, descarga resto, errores mapeados), api-client por fixture, i18n, tests.
+  - Aceptación: Vitest+RTL ≥70% nuevo; anti-XSS (nombres texto plano); paridad i18n; lint/build/typecheck.
+- [ ] **T6 — Mobile: adjuntar y previsualizar** — Owner: `mobile-implementer` — Depends: T4
+  - Paths: `mobile/src/features/ticketing/` + pantallas (sección adjuntos, subir con picker existente del SDK — sin deps nuevas no declaradas, preview/descarga autenticada), i18n, tests Jest (anti-XSS).
+  - Aceptación: Jest verde; typecheck/lint/i18n-check; cache invalidada tras subir; PENDING_DYNAMIC_TEST en dispositivo si aplica.
+- [ ] **T7 — Verificación spec↔código** — Owner: orquestador (`openspec-verify-change`) — Depends: T6
+  - Aceptación: requirements/escenarios del delta satisfechos o triageados.
+- [ ] **T8 — Cierre (triage + archivo + PR)** — Owner: orquestador — Depends: T7
+  - Aceptación: triage; sync `openspec/specs/file-attachments/`; archivo; PR base `main`. Tras fusionar 008: **auditoría OWASP de puerta de Fase 2 (005–008)** con `owasp-security-coordinator`.
