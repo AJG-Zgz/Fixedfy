@@ -9,12 +9,14 @@ using MediatR;
 namespace Fixedfy.Application.Ticketing.Queries;
 
 /// <summary>
-/// Detalle read-only de una incidencia del tenant (specs 006 US-3 y 007 US-3/US-4): <c>GET
+/// Detalle read-only de una incidencia del tenant (specs 006 US-3, 007 US-3/US-4 y 008 US-3): <c>GET
 /// /api/v1/incidents/{id}</c>. Cuerpo completo (incluida la descripción Markdown cruda — el
-/// render seguro es de presentación, D2) con el mismo enriquecimiento que la lista (D6/D8) y,
-/// NUEVO en 007, el ciclo de vida: <c>assigned-to/assigned-at</c>, conversación
+/// render seguro es de presentación, D2) con el mismo enriquecimiento que la lista (D6/D8), el
+/// ciclo de vida: <c>assigned-to/assigned-at</c>, conversación
 /// (<see cref="IncidentDetail.Comments"/>) y timeline (D4, proyección del AuditLog vía
-/// <see cref="IIncidentTimelineReader"/>).
+/// <see cref="IIncidentTimelineReader"/>) y, NUEVO en 008, los adjuntos
+/// (<see cref="IncidentDetail.Attachments"/> — metadatos DESC por creación con email del
+/// uploader, D8).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,9 +37,10 @@ namespace Fixedfy.Application.Ticketing.Queries;
 /// autoriza por sí solo.
 /// </para>
 /// <para>
-/// <b>Contrato para T3</b>: <c>EfIncidentRepository.GetAsync</c> debe cargar la colección de
-/// comentarios del agregado (hijas vía raíz); el email del ASIGNADO (y del autor de cada
-/// comentario) lo resuelve <c>EfIncidentReadEnricher</c> ampliando el lote de ids de usuario.
+/// <b>Contrato para T3</b>: <c>EfIncidentRepository.GetAsync</c> debe cargar las colecciones de
+/// comentarios Y ADJUNTOS del agregado (hijas vía raíz — 008 §3); el email del ASIGNADO, del
+/// autor de cada comentario y del UPLOADER de cada adjunto (US-3 de 008) lo resuelve
+/// <c>EfIncidentReadEnricher</c> ampliando el lote de ids de usuario.
 /// </para>
 /// </remarks>
 public sealed record GetIncidentQuery(Guid ActorId, Guid IncidentId) : IQuery<Result<IncidentDetail>>;

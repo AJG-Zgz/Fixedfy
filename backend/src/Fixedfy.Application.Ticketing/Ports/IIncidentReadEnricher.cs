@@ -34,6 +34,13 @@ namespace Fixedfy.Application.Ticketing.Ports;
 /// AUTOR de cada comentario visible del detalle (US-3/US-4), ampliando el conjunto de ids de
 /// usuario del join; la semántica de ausencia (huérfano → cadena vacía) no cambia.
 /// </para>
+/// <summary>
+/// <b>008 (contrato extendido para T3)</b>: además de los emails ya resueltos (creador, asignado,
+/// autores de comentarios), el lote debe resolver el email del UPLOADER de cada adjunto
+/// (<see cref="Incident.Attachments"/> → <see cref="Fixedfy.Domain.Ticketing.Attachment.UploadedBy"/>),
+/// que la proyección <see cref="Queries.AttachmentItem"/> del detalle (US-3) expone como
+/// <c>uploaded-by-email</c>; la semántica de ausencia (huérfano → cadena vacía) no cambia.
+/// </summary>
 /// <para>
 /// <b>PII</b>: los emails de usuario son datos internos del tenant (D8) — este puerto solo los
 /// consume para el cuerpo de lista/detalle del propio tenant; jamás viajan a eventos, auditoría

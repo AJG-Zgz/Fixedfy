@@ -173,13 +173,20 @@ public sealed class FakeQuotaGuard(bool allowed) : IQuotaGuard
 {
     public List<Guid> AllowCreateTicketCalls { get; } = [];
 
+    /// <summary>Registro de llamadas a la cuota de storage (D6-008): orden de guardas del upload.</summary>
+    public List<(Guid TenantId, long Bytes)> AllowAddAttachmentCalls { get; } = [];
+
     public bool AllowCreateTicket(Guid tenantId)
     {
         AllowCreateTicketCalls.Add(tenantId);
         return allowed;
     }
 
-    public bool AllowAddAttachment(Guid tenantId, long bytes) => allowed;
+    public bool AllowAddAttachment(Guid tenantId, long bytes)
+    {
+        AllowAddAttachmentCalls.Add((tenantId, bytes));
+        return allowed;
+    }
 
     public bool AllowInviteUser(Guid tenantId) => allowed;
 }
@@ -467,4 +474,100 @@ public static class TestIncidents
         incident.ClearDomainEvents();
         return incident;
     }
+
+    /// <summary>
+    /// Añade un adjunto POR DOMAIN y limpia los eventos (preparación de estado de test, 008):
+    /// clave opaca válida y VOs en forma (el saneado de Application es previo; aquí llega ya en
+    /// forma). Última en <c>With*</c> para poder controlar el orden de <c>CreatedAt</c>.
+    /// </summary>
+    public static Incident WithAttachment(
+        Incident incident,
+        string fileName,
+        string contentType,
+        long sizeBytes,
+        Guid uploadedBy,
+        DateTimeOffset at,
+        string? storageKey = null)
+    {
+        var attachment = incident.AddAttachment(
+            storageKey ?? Guid.NewGuid().ToString("N"), // clave opaca plana (sin separadores, D4)
+            fileName,
+            contentType,
+            sizeBytes,
+            ActorId.From(uploadedBy),
+            new FixedClock(at));
+
+        if (attachment.IsFailure)
+        {
+            throw new InvalidOperationException($"Test factory: invalid attachment '{fileName}'");
+        }
+
+        incident.ClearDomainEvents();
+        return incident;
+    }
+}
+
+/// <summary>
+/// Storage de ficheros falso (puerto <see cref="Fixedfy.Application.Storage.IFileStorage"/>):
+/// devuelve las claves configuradas EN ORDEN y registra cada <c>SaveAsync</c> (contenido y
+/// content-type canónico recibidos) para probar que el storage solo se toca tras TODAS las
+/// guardas (404/403/409/cuota/413/415) y con el tipo canónico (D3/D4).
+/// </summary>
+public sealed class FakeFileStorage : Fixedfy.Application.Storage.IFileStorage
+{
+    private readonly Queue<string> _keys = new();
+
+    /// <summary>Contenido recibido en cada <c>SaveAsync</c> (el stream debe llegar rebobinado a 0 — copia íntegra).</summary>
+    public List<(Stream Content, string ContentType, long PositionAtSave)> Saved { get; } = [];
+
+    /// <summary>Encola las claves que <c>SaveAsync</c> devolverá, en orden.</summary>
+    public void SeedKeys(params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            _keys.Enqueue(key);
+        }
+    }
+
+    public Task<string> SaveAsync(Stream content, string contentType, CancellationToken cancellationToken = default)
+    {
+        if (_keys.Count == 0)
+        {
+            throw new InvalidOperationException("FakeFileStorage: no keys seeded");
+        }
+
+        // Expone la posición del stream en el momento del save: el contrato del puerto es
+        // copiar ÍNTEGRO, de modo que tras la validación debe llegar a 0 (rebobinado).
+        Saved.Add((content, contentType, content.CanSeek ? content.Position : -1));
+        return Task.FromResult(_keys.Dequeue());
+    }
+
+    public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Stream?>(null);
+
+    public Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(true);
+}
+
+/// <summary>
+/// Lector de adjuntos falso (puerto <see cref="IAttachmentReader"/>): filas por
+/// (organización, clave) — una clave de otro tenant es indistinguible de una inexistente
+/// (ambas devuelven null, como el filtro global EF). Registra las llamadas CON la organización
+/// para probar el lookup tenant-scoped (D5).
+/// </summary>
+public sealed class InMemoryAttachmentReader : IAttachmentReader
+{
+    public Dictionary<(Guid OrganizationId, string StorageKey), AttachmentDownload> Rows { get; } = [];
+    public List<(Guid OrganizationId, string StorageKey)> Calls { get; } = [];
+
+    public Task<AttachmentDownload?> FindAsync(Guid organizationId, string storageKey, CancellationToken cancellationToken = default)
+    {
+        Calls.Add((organizationId, storageKey));
+        return Task.FromResult<AttachmentDownload?>(
+            Rows.TryGetValue((organizationId, storageKey), out var row) ? row : null);
+    }
+
+    /// <summary>Siembra directa de un adjunto del tenant (preparación de estado de test).</summary>
+    public void Seed(Guid organizationId, string storageKey, AttachmentDownload download) =>
+        Rows[(organizationId, storageKey)] = download;
 }
