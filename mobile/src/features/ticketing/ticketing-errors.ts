@@ -12,7 +12,14 @@ import type { components } from '@/api-client/schema';
  * `TenancyProblemWriter` como `ProblemDetails.code` (el prefijo `Incident.` del
  * error de Domain NO viaja al cliente): `TransitionForbidden`/`InvalidTransition`
  * · `AlreadyAssigned`/`InvalidAssignee`/`EmptyAgentPool` ·
- * `InternalCommentForbidden`/`InvalidTargetStatus`. `SessionExpired`/`Forbidden`
+ * `InternalCommentForbidden`/`InvalidTargetStatus`. Spec 008 (T4, adjuntos)
+ * añade `UploadForbidden` (403 de permiso en la subida) y los códigos CON
+ * PUNTO del bloque File (`Attachment.TooLarge`/`Attachment.InvalidType`/
+ * `Attachment.InvalidSize`: el `TenancyProblemWriter` los emite literales; la
+ * clave i18n correspondiente viaja anidada bajo `incident.errors.Attachment.*`
+ * porque i18next usa `.` como separador de clave). El 409 de subida llega como
+ * `InvalidTransition` (D2) y el 404 como `IncidentNotFound` (uniforme), ya
+ * listados. `SessionExpired`/`Forbidden`
  * (403 genérico de la política de Api para assign/comments)/`NetworkError`/
  * `Unknown` son de fallback local para no mostrar nunca un mensaje técnico al
  * usuario. El 401 real se gestiona antes en el api-client (ciclo refresh
@@ -33,6 +40,12 @@ export const TICKETING_ERROR_CODES = [
   'InvalidAssignee',
   'EmptyAgentPool',
   'InternalCommentForbidden',
+  // Spec 008 §5 — adjuntos (subida/descarga). `Attachment.*` llegan con punto
+  // en el ProblemDetails (emisión literal del backend, T4).
+  'UploadForbidden',
+  'Attachment.TooLarge',
+  'Attachment.InvalidType',
+  'Attachment.InvalidSize',
   // Fallbacks locales (nunca texto del servidor en la UI).
   'SessionExpired',
   'Forbidden',
@@ -95,9 +108,16 @@ function fallbackCodeForStatus(status: number): string {
     case 409:
       // Spec 007: el 409 del ciclo de vida es conflicto de estado (`InvalidTransition`
       // máquina D5 / perdedora de carrera / comentario en Closed, D8) o
-      // `AlreadyAssigned` (D7). Sin cuerpo utilizable se degrada al más genérico
+      // `AlreadyAssigned` (D7). En 008 la subida en `Closed` (D2) comparte
+      // `InvalidTransition`. Sin cuerpo utilizable se degrada al más genérico
       // de conflicto (nunca revela cuál, coherente con el 404 uniforme).
       return 'InvalidTransition';
+    case 413:
+      // Spec 008 D3: fichero > 10 MB (corte temprano por Content-Length).
+      return 'Attachment.TooLarge';
+    case 415:
+      // Spec 008 D3: MIME fuera de allowlist o magic bytes no confirmadas.
+      return 'Attachment.InvalidType';
     case 422:
       // Regla de negocio de asignación sin oráculo (InvalidAssignee/EmptyAgentPool).
       return 'InvalidAssignee';

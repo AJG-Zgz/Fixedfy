@@ -28,6 +28,7 @@ import {
   useIncidentDetail,
   useIncidentsPage,
   useTransitionIncident,
+  useUploadIncidentAttachment,
 } from '@/features/ticketing/ticketing-queries';
 
 const mockAuth = { authenticated: true };
@@ -49,6 +50,7 @@ jest.mock('@/features/ticketing/ticketing-api', () => ({
     transitionIncident: jest.fn(),
     assignIncident: jest.fn(),
     addComment: jest.fn(),
+    uploadIncidentAttachment: jest.fn(),
   },
 }));
 
@@ -60,6 +62,9 @@ const createIncidentMock = ticketingApi.createIncident as jest.MockedFunction<ty
 const transitionApiMock = ticketingApi.transitionIncident as jest.MockedFunction<typeof ticketingApi.transitionIncident>;
 const assignApiMock = ticketingApi.assignIncident as jest.MockedFunction<typeof ticketingApi.assignIncident>;
 const addCommentApiMock = ticketingApi.addComment as jest.MockedFunction<typeof ticketingApi.addComment>;
+const uploadApiMock = ticketingApi.uploadIncidentAttachment as jest.MockedFunction<
+  typeof ticketingApi.uploadIncidentAttachment
+>;
 
 const PAGE_FIXTURE = {
   items: [{ id: 'inc-uuid-1', reference: 'INC-000001' }],
@@ -460,6 +465,118 @@ describe('Caché tras mutaciones del ciclo de vida (spec 007 §7 / T6)', () => {
     await waitFor(() => {
       expect(getIncidentMock).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe('Caché tras subir adjuntos (spec 008 §7 / T6)', () => {
+  const UPLOAD_INPUT = {
+    fileName: 'informe.pdf',
+    contentType: 'application/pdf',
+    bytes: new Uint8Array([1, 2, 3]),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAuth.authenticated = true;
+    mockToken.token = jwtOf({ sub: 'user-1', tenant_id: 'org-1' });
+    listIncidentsMock.mockResolvedValue(PAGE_FIXTURE);
+    getIncidentMock.mockResolvedValue(INCIDENT_FIXTURE);
+  });
+
+  function UploadFlow() {
+    const upload = useUploadIncidentAttachment('inc-uuid-1');
+    return (
+      <>
+        <ListProbe />
+        <DetailProbe id="inc-uuid-1" />
+        <Pressable
+          testID="upload-press"
+          onPress={() => {
+            void upload.mutate(UPLOAD_INPUT).catch(() => undefined);
+          }}
+        >
+          <Text>subir</Text>
+        </Pressable>
+      </>
+    );
+  }
+
+  it('Subida ÉXITO → invalida detalle y lista (la fuente del listado es el GET refrescado, D4)', async () => {
+    uploadApiMock.mockResolvedValue({
+      attachment: { id: 'att-1', 'file-name': 'informe.pdf' },
+      attachmentId: 'att-1',
+    });
+    await render(
+      <Harness>
+        <UploadFlow />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    });
+    expect(listIncidentsMock).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByTestId('upload-press'));
+    await waitFor(() => {
+      expect(uploadApiMock).toHaveBeenCalledWith('inc-uuid-1', UPLOAD_INPUT);
+    });
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('Subada 409 (Closed bajo nuestros pies, D2) → propaga el error y AÚN ASÍ reconcilia', async () => {
+    uploadApiMock.mockRejectedValue(
+      new TicketingApiError({ code: 'InvalidTransition', status: 409 }),
+    );
+    await render(
+      <Harness>
+        <UploadFlow />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    });
+    await fireEvent.press(screen.getByTestId('upload-press'));
+    await waitFor(() => {
+      expect(uploadApiMock).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it.each([
+    ['Attachment.TooLarge', 413],
+    ['Attachment.InvalidType', 415],
+    ['Attachment.InvalidSize', 422],
+    ['UploadForbidden', 403],
+  ] as const)('%p (%p) NO muta el agregado → cero invalidación (cero tráfico extra)', async (code, status) => {
+    uploadApiMock.mockRejectedValue(new TicketingApiError({ code, status }));
+    await render(
+      <Harness>
+        <UploadFlow />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    });
+    await fireEvent.press(screen.getByTestId('upload-press'));
+    await waitFor(() => {
+      expect(uploadApiMock).toHaveBeenCalledTimes(1);
+    });
+    // Los refetchs de detalle/lista NO ocurren: solo las cargas iniciales.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    expect(listIncidentsMock).toHaveBeenCalledTimes(1);
   });
 });
 

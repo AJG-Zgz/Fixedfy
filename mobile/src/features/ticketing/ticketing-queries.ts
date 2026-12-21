@@ -6,11 +6,13 @@ import {
   type AssignInput,
   type CreateIncidentInput,
   type CreateIncidentResult,
+  type IncidentAttachment,
   type IncidentComment,
   type IncidentDetail,
   type IncidentState,
   type IncidentsPage,
   type TransitionTarget,
+  type UploadAttachmentInput,
 } from './ticketing-api';
 import {
   IDLE_SNAPSHOT,
@@ -431,6 +433,50 @@ export function useAddIncidentComment(id: string): MutationState<AddCommentInput
 /** True solo para el 409 de conflicto de estado del contrato 007. */
 function isConflict(cause: unknown): boolean {
   return cause instanceof TicketingApiError && cause.status === 409;
+}
+
+/**
+ * `POST /{id}/attachments` multipart (spec 008 US-1, D1/D2). Mismo patrón de
+ * reconciliación que 007: tras el 201 se invalida el detalle
+ * (`['incident', sessionId, id]`, donde viven los `attachments` del contrato) y
+ * el prefijo de lista; el compositor de subida NUNCA siembra la caché a mano —
+ * la fuente de verdad del listado es el `GET /{id}` refrescado (D4: metadatos
+ * canónicos del backend, con `uploaded-by-email` resuelto). El 409 (`Closed`,
+ * D2) también reconcilia: el estado en pantalla quedó obsoleto.
+ *
+ * Los errores `413`/`415`/`422`/`403` (`UploadForbidden`/`QuotaExceeded`) NO
+ * mutan el estado del agregado: se propagan al llamador para traducirlos por
+ * código (`incident.errors.*`) sin invalidar nada (cero tráfico extra).
+ */
+export function useUploadIncidentAttachment(
+  id: string,
+): MutationState<UploadAttachmentInput, IncidentAttachment> {
+  const { sessionId, cache } = useTicketing();
+  const [pending, setPending] = useState(false);
+
+  const mutate = useCallback(
+    async (input: UploadAttachmentInput): Promise<IncidentAttachment> => {
+      setPending(true);
+      try {
+        const result = await ticketingApi.uploadIncidentAttachment(id, input);
+        if (sessionId !== null && id !== '') {
+          reconcile(cache, sessionId, id);
+        }
+        return result.attachment;
+      } catch (cause) {
+        // 409 (incidencia `Closed` bajo nuestros pies, D2) ⇒ reconciliar.
+        if (sessionId !== null && id !== '' && isConflict(cause)) {
+          reconcile(cache, sessionId, id);
+        }
+        throw cause;
+      } finally {
+        setPending(false);
+      }
+    },
+    [sessionId, cache, id],
+  );
+
+  return { pending, mutate };
 }
 
 export interface IncidentCapabilities {

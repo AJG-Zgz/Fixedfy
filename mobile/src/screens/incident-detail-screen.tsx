@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,15 +12,22 @@ import {
 } from 'react-native';
 
 import {
+  attachmentDisplayName,
+  attachmentIdOf,
+  attachmentSizeLabel,
+  attachmentTransfer,
   canCommentStatus,
+  canUploadAttachments,
   formatIncidentDate,
   incidentCommentField,
   incidentStatusLabelKey,
+  isPreviewableImage,
   isUnassignedDetail,
   ticketingErrorKey,
   timelineActionLabelKey,
   TicketingApiError,
   visibleLifecycleActions,
+  type IncidentAttachment,
   type IncidentCommentItem,
   type IncidentTimelineEntry,
   type LifecycleActionDescriptor,
@@ -30,21 +38,26 @@ import {
   useIncidentCapabilities,
   useIncidentDetail,
   useTransitionIncident,
+  useUploadIncidentAttachment,
 } from '@/features/ticketing/ticketing-queries';
 
 import { RADIUS, SCREEN_COLORS, SPACING } from './theme';
 
 /**
- * Detalle de la incidencia (spec 006 US-3 + spec 007 §7 / T6) en
- * `app/tickets/[id].tsx`. Añade a la vista de 006: acciones de transición por
+ * Detalle de la incidencia (spec 006 US-3 + spec 007 §7 / T6 + spec 008 §7 / T6)
+ * en `app/tickets/[id].tsx`. Añade a la vista de 006: acciones de transición por
  * estado+rol (con confirmación), asignación (round-robin), conversación
- * (pública/interna) y timeline read-only.
+ * (pública/interna), timeline read-only y la sección de ADJUNTOS (listado D4,
+ * subida con picker del SDK D1/D2, preview de imágenes D5 y descarga a caché
+ * privada con aviso).
  *
- * Seguridad (D2 anti-XSS, MASVS): la descripción, los comentarios y las
- * entradas del timeline son Markdown/texto CRUDO del contrato y se pintan como
- * <Text> de React Native — SIN WebView, SIN HTML, sin parseo. `<Text>` no
- * interpreta HTML: un `<script>...</script>` sale literal. Cubierto por el guard
- * estático `ticketing-security.test.ts` y por tests de render.
+ * Seguridad (D2 anti-XSS, MASVS): la descripción, los comentarios, las entradas
+ * del timeline y los NOMBRES de adjunto son texto CRUDO del contrato y se pintan
+ * como <Text> de React Native — SIN WebView, SIN HTML, sin parseo. `<Text>` no
+ * interpreta HTML: un `<script>...</script>` sale literal. El preview de
+ * imágenes usa SOLO `<Image source={{uri: 'file://…'}}>` sobre la caché privada
+ * (nunca un visor HTML). Cubierto por el guard estático
+ * `ticketing-security.test.ts` y por tests de render.
  *
  * Autorización: la matriz D2 (estado+rol) gobierna SOLO el render (qué se
  * muestra). La app NUNCA autoriza: la barrera real es el backend (403/409/422
@@ -104,6 +117,7 @@ export function IncidentDetailScreen({
   const transition = useTransitionIncident(incidentId);
   const assign = useAssignIncident(incidentId);
   const addComment = useAddIncidentComment(incidentId);
+  const upload = useUploadIncidentAttachment(incidentId);
 
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   // Acción pendiente de confirmación (transición): la UI confirma antes de mutar.
@@ -115,6 +129,19 @@ export function IncidentDetailScreen({
   const [commentText, setCommentText] = useState('');
   const [commentInternal, setCommentInternal] = useState(false);
   const [commentErrorKey, setCommentErrorKey] = useState<string | null>(null);
+
+  // ── Adjuntos (spec 008) ────────────────────────────────────────────────────
+  // Clave i18n del último fallo de subida/descarga (nunca texto del servidor).
+  const [attachmentErrorKey, setAttachmentErrorKey] = useState<string | null>(null);
+  // Nombre cacheado del último guardado (aviso `attachment-saved`; se interpola
+  // como parámetro de t(), nunca como contenido interpretado).
+  const [savedNoticeName, setSavedNoticeName] = useState<string | null>(null);
+  // Descarga/preview en curso (el botón se autoinvalida; la subida usa `pending`).
+  const [transferBusy, setTransferBusy] = useState(false);
+  // Preview abierto: índice de la fila + `file://` ya resuelto en caché privada.
+  const [preview, setPreview] = useState<{ readonly index: number; readonly uri: string } | null>(
+    null,
+  );
 
   const showNotice = justCreated && noticeDismissed === false;
   const busy = actionBusy || transition.pending || assign.pending || addComment.pending;
@@ -167,7 +194,64 @@ export function IncidentDetailScreen({
     }
   }, [addComment, commentText, commentInternal]);
 
+  /**
+   * Picker del sistema → mutación de subida (spec 008 US-1). `null` = el
+   * usuario canceló: ni tráfico ni mensaje. Los pre-guards locales del transfer
+   * (`Attachment.*` con status 0) y los errores del backend (403/409/413/415/
+   * 422/404) se traducen por código vía `incident.errors.*`.
+   */
+  const submitUpload = useCallback(async (): Promise<void> => {
+    setAttachmentErrorKey(null);
+    try {
+      const input = await attachmentTransfer.pickAttachment();
+      if (input === null) {
+        return;
+      }
+      await upload.mutate(input);
+    } catch (cause) {
+      setAttachmentErrorKey(errorKeyFor(cause));
+    }
+  }, [upload]);
+
+  /**
+   * Descarga autenticada (`GET /{id}/attachments/{attachmentId}`, Enmienda 1) y
+   * guardado en la caché privada. Devuelve el `file://` para el preview o
+   * `null` si falló (error ya mapeado). El aviso `attachment-saved` se muestra
+   * en ambos usos: compartir fuera de la app está fuera de alcance MVP (008 §1).
+   */
+  const saveToCache = useCallback(
+    async (attachment: IncidentAttachment): Promise<string | null> => {
+      setAttachmentErrorKey(null);
+      setTransferBusy(true);
+      try {
+        const saved = await attachmentTransfer.saveToCache(incidentId, attachment);
+        setSavedNoticeName(saved.fileName);
+        return saved.uri;
+      } catch (cause) {
+        setAttachmentErrorKey(errorKeyFor(cause));
+        return null;
+      } finally {
+        setTransferBusy(false);
+      }
+    },
+    [incidentId],
+  );
+
+  /** Toggle del preview de imagen (D5): abrir ⇒ caché privada + `<Image file://>`. */
+  const togglePreview = useCallback(
+    async (attachment: IncidentAttachment, index: number): Promise<void> => {
+      if (preview !== null && preview.index === index) {
+        setPreview(null);
+        return;
+      }
+      const uri = await saveToCache(attachment);
+      setPreview(uri === null ? null : { index, uri });
+    },
+    [preview, saveToCache],
+  );
+
   const actions = data === null ? [] : visibleLifecycleActions(data.status, role);
+  const detailAttachments: readonly IncidentAttachment[] = data?.attachments ?? [];
   const detailComments: readonly IncidentCommentItem[] = data?.comments ?? [];
   const detailTimeline: readonly IncidentTimelineEntry[] = data?.timeline ?? [];
   const assigneeEmail = data?.['assigned-to-email'];
@@ -175,6 +259,10 @@ export function IncidentDetailScreen({
   const statusValue = data?.status;
   const canComment = data !== null && canCommentStatus(statusValue);
   const showAssign = data !== null && canAssign && unassigned && statusValue !== 'Closed';
+  // D2 (008): en `Closed` la subida es 409 seguro → el botón no se ofrece. La
+  // autoridad del permiso (`Incident:Comment`, D1) sigue siendo el backend (403).
+  const canUpload = data !== null && canUploadAttachments(statusValue);
+  const attachmentBusy = upload.pending || transferBusy;
 
   return (
     <ScrollView
@@ -302,6 +390,163 @@ export function IncidentDetailScreen({
             <Text style={styles.description} testID="incident-description">
               {data.description ?? ''}
             </Text>
+          </View>
+
+          {/* ── Adjuntos (spec 008 US-1/US-2/US-3) ─────────────────────────── */}
+          <View style={styles.section} testID="attachments-section">
+            <Text style={styles.sectionHeading} accessibilityRole="header">
+              {t('incident.attachment.heading')}
+            </Text>
+
+            {canUpload && (
+              <Pressable
+                testID="attachment-add"
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  upload.pending ? 'incident.attachment.uploading' : 'incident.attachment.add',
+                )}
+                accessibilityState={{ disabled: busy || attachmentBusy }}
+                disabled={busy || attachmentBusy}
+                onPress={() => {
+                  void submitUpload();
+                }}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  (busy || attachmentBusy) && styles.buttonDisabled,
+                  pressed && !(busy || attachmentBusy) && styles.pressed,
+                ]}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {t(upload.pending ? 'incident.attachment.uploading' : 'incident.attachment.add')}
+                </Text>
+              </Pressable>
+            )}
+
+            {detailAttachments.length === 0 ? (
+              <Text style={styles.emptyText} testID="attachments-empty">
+                {t('incident.attachment.none')}
+              </Text>
+            ) : (
+              detailAttachments.map((attachment, index) => {
+                const key = attachmentIdOf(attachment);
+                const name = attachmentDisplayName(attachment);
+                const sizeLabel = attachmentSizeLabel(attachment['size-bytes']);
+                const rawType = attachment['content-type'];
+                const contentType = typeof rawType === 'string' ? rawType.trim() : '';
+                const rawUploader = attachment['uploaded-by-email'];
+                const uploader = typeof rawUploader === 'string' ? rawUploader.trim() : '';
+                const metaParts: string[] = [];
+                if (sizeLabel !== null) {
+                  metaParts.push(`${t('incident.attachment.size')}: ${sizeLabel}`);
+                }
+                if (contentType !== '') {
+                  metaParts.push(`${t('incident.attachment.type')}: ${contentType}`);
+                }
+                const previewOpen = preview !== null && preview.index === index;
+                return (
+                  <View
+                    key={key !== '' ? key : `attachment-${String(index)}`}
+                    style={styles.attachmentCard}
+                  >
+                    {/* D2 anti-XSS (008): el nombre saneado (D8) se pinta como
+                        TEXTO PLANO; nunca como atributo interpretado. */}
+                    <Text
+                      style={styles.attachmentName}
+                      numberOfLines={1}
+                      accessibilityLabel={t('incident.attachment.name')}
+                      testID={`attachment-name-${String(index)}`}
+                    >
+                      {name !== '' ? name : t('incident.attachment.unknownName')}
+                    </Text>
+                    <Text style={styles.attachmentMeta} testID={`attachment-meta-${String(index)}`}>
+                      {metaParts.join(' · ')}
+                    </Text>
+                    {uploader !== '' && (
+                      <Text style={styles.attachmentMeta} testID={`attachment-by-${String(index)}`}>
+                        {`${t('incident.attachment.by')}: ${uploader}`}
+                      </Text>
+                    )}
+                    <View style={styles.attachmentActions}>
+                      {isPreviewableImage(attachment) && (
+                        <Pressable
+                          testID={`attachment-preview-${String(index)}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={t(
+                            previewOpen ? 'incident.attachment.closePreview' : 'incident.attachment.preview',
+                          )}
+                          accessibilityState={{ disabled: busy || attachmentBusy }}
+                          disabled={busy || attachmentBusy}
+                          onPress={() => {
+                            void togglePreview(attachment, index);
+                          }}
+                          style={({ pressed }) => [
+                            styles.smallButton,
+                            (busy || attachmentBusy) && styles.buttonDisabled,
+                            pressed && !(busy || attachmentBusy) && styles.pressed,
+                          ]}
+                        >
+                          <Text style={styles.smallButtonText}>
+                            {t(
+                              previewOpen
+                                ? 'incident.attachment.closePreview'
+                                : 'incident.attachment.preview',
+                            )}
+                          </Text>
+                        </Pressable>
+                      )}
+                      <Pressable
+                        testID={`attachment-download-${String(index)}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('incident.attachment.download')}
+                        accessibilityState={{ disabled: busy || attachmentBusy }}
+                        disabled={busy || attachmentBusy}
+                        onPress={() => {
+                          void saveToCache(attachment);
+                        }}
+                        style={({ pressed }) => [
+                          styles.smallButton,
+                          (busy || attachmentBusy) && styles.buttonDisabled,
+                          pressed && !(busy || attachmentBusy) && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.smallButtonText}>{t('incident.attachment.download')}</Text>
+                      </Pressable>
+                    </View>
+                    {/* D5 (008): preview SOLO de imágenes seguras, desde la
+                        caché privada (`file://`), con <Image> nativo — sin
+                        WebView ni visor HTML. */}
+                    {previewOpen && preview !== null && (
+                      <Image
+                        testID={`preview-image-${String(index)}`}
+                        source={{ uri: preview.uri }}
+                        style={styles.previewImage}
+                        resizeMode="contain"
+                        accessibilityLabel={t('incident.attachment.preview')}
+                      />
+                    )}
+                  </View>
+                );
+              })
+            )}
+
+            {savedNoticeName !== null && (
+              <View
+                style={styles.notice}
+                accessibilityRole="status"
+                accessibilityLiveRegion="polite"
+                testID="attachment-saved"
+              >
+                <Text style={styles.noticeText}>
+                  {t('incident.attachment.downloaded', { name: savedNoticeName })}
+                </Text>
+              </View>
+            )}
+
+            {attachmentErrorKey !== null && (
+              <View style={styles.alert} accessibilityRole="alert" testID="attachment-error">
+                <Text style={styles.alertText}>{t(attachmentErrorKey)}</Text>
+              </View>
+            )}
           </View>
 
           {/* ── Acciones de ciclo de vida (transición + asignación) ───────── */}
@@ -797,6 +1042,36 @@ const styles = StyleSheet.create({
     color: SCREEN_COLORS.textSecondary,
     fontSize: 15,
     lineHeight: 22,
+  },
+  attachmentCard: {
+    borderWidth: 1,
+    borderColor: SCREEN_COLORS.border,
+    borderRadius: RADIUS,
+    padding: SPACING.md,
+    gap: SPACING.xs,
+  },
+  attachmentName: {
+    color: SCREEN_COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  attachmentMeta: {
+    color: SCREEN_COLORS.textMuted,
+    fontSize: 12,
+  },
+  attachmentActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    flexWrap: 'wrap',
+  },
+  previewImage: {
+    width: '100%',
+    height: 240,
+    borderRadius: RADIUS,
+    borderWidth: 1,
+    borderColor: SCREEN_COLORS.border,
+    backgroundColor: SCREEN_COLORS.surface,
   },
   timelineItem: {
     borderLeftWidth: 2,

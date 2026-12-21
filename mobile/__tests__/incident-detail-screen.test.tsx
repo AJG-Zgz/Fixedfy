@@ -1,12 +1,17 @@
 /**
- * Spec 006 T6 (detalle) + Spec 007 §7 (T6 móvil) — pantalla de detalle con los
- * hooks mockeados (patrón `login-screen.test.tsx` de 004: sin red ni provider).
- * Cubre: campos read-only, ASIGNADO (señal canónica `null` del detalle),
- * acciones de transición POR ESTADO+ROL (matriz D2 para RENDER), transición
- * éxito + 409 mapeado, comentario público/interno + visibilidad, timeline
- * render y el assert ANTI-XSS (descripción/comentarios/timeline como TEXTO
- * PLANO: sin WebView, sin HTML, sin ejecución). Incluye la ruta
- * `app/tickets/[id].tsx` (normalización defensiva de params).
+ * Spec 006 T6 (detalle) + Spec 007 §7 (T6 móvil) + Spec 008 §7 (T6 adjuntos) —
+ * pantalla de detalle con los hooks mockeados (patrón `login-screen.test.tsx`
+ * de 004: sin red ni provider). Cubre: campos read-only, ASIGNADO (señal
+ * canónica `null` del detalle), acciones de transición POR ESTADO+ROL (matriz
+ * D2 para RENDER), transición éxito + 409 mapeado, comentario público/interno +
+ * visibilidad, timeline render, la sección ADJUNTOS de 008 (subida éxito +
+ * cancelación, errores 413/409/pre-guard mapeados a `incident.errors.*`,
+ * preview D5 con toggle sin re-descarga, descarga a caché con aviso, vacío y
+ * botón oculto en `Closed`) y el assert ANTI-XSS (descripción/comentarios/
+ * timeline/NOMBRES de adjunto como TEXTO PLANO: sin WebView, sin HTML, sin
+ * ejecución). Incluye la ruta `app/tickets/[id].tsx` (normalización defensiva
+ * de params). El transfer se mockea: picker/`file://` reales son
+ * `PENDING_DYNAMIC_TEST` (T7, dispositivo).
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
@@ -17,8 +22,10 @@ import {
   useIncidentCapabilities,
   useIncidentDetail,
   useTransitionIncident,
+  useUploadIncidentAttachment,
 } from '@/features/ticketing/ticketing-queries';
 import { TicketingApiError } from '@/features/ticketing/ticketing-errors';
+import { attachmentTransfer } from '@/features/ticketing/attachment-transfer';
 import { IncidentDetailScreen } from '@/screens/incident-detail-screen';
 import TicketDetailRoute from '../app/tickets/[id]';
 import { i18n } from '@/i18n';
@@ -29,6 +36,24 @@ jest.mock('@/features/ticketing/ticketing-queries', () => ({
   useTransitionIncident: jest.fn(),
   useAssignIncident: jest.fn(),
   useAddIncidentComment: jest.fn(),
+  useUploadIncidentAttachment: jest.fn(),
+}));
+
+// Transferencia de adjuntos MOCKEADA (el picker/FileSystem reales son
+// PENDING_DYNAMIC_TEST en T7): la pantalla solo conoce la interfaz. El objeto
+// mock se construye DENTRO de la factory: `jest.mock` se eleva sobre los
+// `require` que generan los imports, y una factory que referencie una variable
+// declarada después del bloque de imports se ejecuta en TDZ/`undefined` (la
+// pantalla terminaba usando un transfer muerto: el error caía a
+// `incident.errors.Unknown`). La referencia a los `jest.fn()` se toma DESPUÉS
+// de los imports (`import.mocked` canónico): el registry de jest devuelve la
+// misma instancia mockeada al barrel `@/features/ticketing` y a esta ruta.
+jest.mock('@/features/ticketing/attachment-transfer', () => ({
+  attachmentTransfer: {
+    pickAttachment: jest.fn(),
+    saveToCache: jest.fn(),
+  },
+  createAttachmentTransfer: jest.fn(),
 }));
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
@@ -45,6 +70,16 @@ const capsMock = useIncidentCapabilities as jest.MockedFunction<typeof useIncide
 const transitionMock = useTransitionIncident as jest.MockedFunction<typeof useTransitionIncident>;
 const assignMock = useAssignIncident as jest.MockedFunction<typeof useAssignIncident>;
 const commentMock = useAddIncidentComment as jest.MockedFunction<typeof useAddIncidentComment>;
+const uploadMock = useUploadIncidentAttachment as jest.MockedFunction<
+  typeof useUploadIncidentAttachment
+>;
+// Referencia al MISMO objeto exportado por el módulo mockeado (el barrel que
+// consume la pantalla resuelve la misma ruta física → mismo registry key).
+const mockAttachmentTransfer = attachmentTransfer as jest.Mocked<
+  Pick<typeof attachmentTransfer, 'pickAttachment' | 'saveToCache'>
+>;
+const pickAttachmentMock = mockAttachmentTransfer.pickAttachment;
+const saveToCacheMock = mockAttachmentTransfer.saveToCache;
 
 const MALICIOUS_DESCRIPTION =
   '<script>alert(1)</script> <img src="x" onerror="alert(2)"> **negrita** literal';
@@ -64,6 +99,40 @@ const BASE_DETAIL = {
   'updated-at': null,
   comments: [],
   timeline: [],
+  attachments: [],
+};
+
+// ── Fixtures de adjuntos (spec 008) ──────────────────────────────────────────
+// Campos kebab-case EXACTOS del contrato (`AttachmentItemResponse`, fixture
+// swagger T8): id cableado, nombre SANEABLE como texto, tipo canónico D3.
+const ATT_PDF = {
+  id: 'att-1',
+  'file-name': 'informe.pdf',
+  'content-type': 'application/pdf',
+  'size-bytes': 2048,
+  'uploaded-by-email': 'agent@fixedfy.test',
+  'created-at': '2026-12-16T10:10:00Z',
+};
+
+// Nombre hostil: el `<script>` debe salir LITERAL en pantalla (D2 anti-XSS de
+// 008): `<Text>` no interpreta HTML. Con tipo PDF no es previsualizable (D5).
+const ATT_XSS = {
+  id: 'att-xss',
+  'file-name': '<script>alert(1)</script>',
+  'content-type': 'application/pdf',
+  'size-bytes': 512,
+  'uploaded-by-email': 'reporter@fixedfy.test',
+  'created-at': '2026-12-16T10:11:00Z',
+};
+
+// PNG: único tipo del trío con botón preview (imagen segura D5).
+const ATT_PNG = {
+  id: 'att-2',
+  'file-name': 'captura.png',
+  'content-type': 'image/png',
+  'size-bytes': 1024,
+  'uploaded-by-email': 'agent@fixedfy.test',
+  'created-at': '2026-12-16T10:12:00Z',
 };
 
 function successState(data: Record<string, unknown>) {
@@ -83,6 +152,17 @@ function wireMutations(mutate: jest.Mock) {
   transitionMock.mockReturnValue({ pending: false, mutate });
   assignMock.mockReturnValue({ pending: false, mutate });
   commentMock.mockReturnValue({ pending: false, mutate });
+  uploadMock.mockReturnValue({ pending: false, mutate });
+}
+
+/** Defaults del transfer mock (cancelación + guardado trivial). */
+function wireTransferDefaults(): void {
+  pickAttachmentMock.mockResolvedValue(null);
+  saveToCacheMock.mockResolvedValue({
+    uri: 'file:///private/cache/att-1--informe.pdf',
+    fileName: 'att-1--informe.pdf',
+    byteLength: 2048,
+  });
 }
 
 /**
@@ -413,6 +493,193 @@ describe('Timeline read-only (D4) — spec 007 US-4', () => {
     );
     await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
     expect(screen.getByTestId('timeline-meta-0').children.join('')).toContain('Evento');
+  });
+});
+
+describe('Adjuntos (spec 008 §7/T6): subida, preview, descarga y anti-XSS', () => {
+  const UPLOAD_INPUT = {
+    fileName: 'informe.pdf',
+    contentType: 'application/pdf',
+    sourceUri: 'content://docs/provider/informe.pdf',
+  };
+
+  /** Silencio el mutator de subida con su propio mock (el resto, compartidos). */
+  function wireUpload(mutate: jest.Mock): void {
+    uploadMock.mockReturnValue({ pending: false, mutate });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    void i18n.changeLanguage('es');
+    capsMock.mockReturnValue(agentCaps());
+    detailMock.mockReturnValue(successState(BASE_DETAIL));
+    wireMutations(jest.fn().mockResolvedValue({}));
+    wireTransferDefaults();
+  });
+
+  it('Sección presente: heading «Adjuntos», Open ofrece subir, vacío → attachments-empty', async () => {
+    await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    const section = screen.getByTestId('attachments-section');
+    expect(within(section).getByText('Adjuntos')).toBeTruthy();
+    expect(within(section).getByText('Adjuntar fichero')).toBeTruthy();
+    expect(screen.getByTestId('attachments-empty').children.join('')).toBe(
+      'Todavía no hay adjuntos.',
+    );
+    expect(screen.queryByTestId('attachment-name-0')).toBeNull();
+  });
+
+  it('Closed → botón de subida OCULTO (409 seguro, D2) pero el listado sigue visible', async () => {
+    detailMock.mockReturnValue(
+      successState({ ...BASE_DETAIL, status: 'Closed', attachments: [ATT_PDF] }),
+    );
+    await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    expect(screen.queryByTestId('attachment-add')).toBeNull();
+    expect(screen.getByTestId('attachment-name-0').children.join('')).toBe('informe.pdf');
+    expect(screen.getByTestId('attachment-download-0')).toBeTruthy();
+  });
+
+  it('Fila renderizada: nombre + meta (tamaño/tipo canónicos) + autor; sin preview en PDF (D5)', async () => {
+    detailMock.mockReturnValue(successState({ ...BASE_DETAIL, attachments: [ATT_PDF] }));
+    await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    expect(screen.getByTestId('attachment-name-0').children.join('')).toBe('informe.pdf');
+    expect(screen.getByTestId('attachment-meta-0').children.join('')).toBe(
+      'Tamaño: 2 KB · Tipo: application/pdf',
+    );
+    expect(screen.getByTestId('attachment-by-0').children.join('')).toBe(
+      'Subido por: agent@fixedfy.test',
+    );
+    // D5: previsualización SOLO para imágenes seguras; el PDF solo se descarga.
+    expect(screen.queryByTestId('attachment-preview-0')).toBeNull();
+    expect(screen.queryByTestId('attachments-empty')).toBeNull();
+  });
+
+  it('AntiXSS_NombreAdjunto_sePintaComoTextoPlano (sin WebView, sin HTML interpretado)', async () => {
+    detailMock.mockReturnValue(successState({ ...BASE_DETAIL, attachments: [ATT_XSS] }));
+    const tree = await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    expect(screen.getByTestId('attachment-name-0').children.join('')).toBe(
+      '<script>alert(1)</script>',
+    );
+    const serialized = JSON.stringify(tree.toJSON());
+    expect(serialized).toContain('<script>alert(1)</script>');
+    expect(serialized).not.toMatch(/webview/i);
+    expect(serialized).not.toMatch(/"script"/i);
+  });
+
+  it('SubidaÉxito → mutate con la entrada del picker y listado refrescado (invalidación → GET)', async () => {
+    const uploadMutate = jest.fn().mockResolvedValue(ATT_PDF);
+    wireUpload(uploadMutate);
+    pickAttachmentMock.mockResolvedValue(UPLOAD_INPUT);
+    const tree = await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    await fireEvent.press(screen.getByTestId('attachment-add'));
+    await waitFor(() => {
+      expect(uploadMutate).toHaveBeenCalledWith(UPLOAD_INPUT);
+    });
+    expect(screen.queryByTestId('attachment-error')).toBeNull();
+    // El refresco del listado lo provoca la invalidación del hook (probada en
+    // `ticketing-queries.test.tsx`); aquí se simula el GET siguiente: el detalle
+    // vuelve con el adjunto y la pantalla lo pinta (la pantalla NUNCA siembra).
+    detailMock.mockReturnValue(successState({ ...BASE_DETAIL, attachments: [ATT_PDF] }));
+    await tree.rerender(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    expect(screen.queryByTestId('attachments-empty')).toBeNull();
+    expect(screen.getByTestId('attachment-name-0').children.join('')).toBe('informe.pdf');
+  });
+
+  it('Cancelación del picker → null: ni tráfico, ni mensaje, ni cambios', async () => {
+    const uploadMutate = jest.fn();
+    wireUpload(uploadMutate);
+    pickAttachmentMock.mockResolvedValue(null); // wireTransferDefaults: cancelado
+    await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    await fireEvent.press(screen.getByTestId('attachment-add'));
+    await waitFor(() => {
+      expect(pickAttachmentMock).toHaveBeenCalledTimes(1);
+    });
+    expect(uploadMutate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('attachment-error')).toBeNull();
+    expect(screen.getByTestId('attachments-empty')).toBeTruthy();
+  });
+
+  it.each([
+    [413, 'Attachment.TooLarge', 'El fichero supera el límite de 10 MB.'],
+    [409, 'InvalidTransition', 'Ese cambio de estado no es válido para la incidencia.'],
+  ] as const)(
+    'error %p backend (%p) → attachment-error con t(incident.errors.*) y nada cambia',
+    async (status, code, expectedMessage) => {
+      const uploadMutate = jest
+        .fn()
+        .mockRejectedValue(new TicketingApiError({ code, status }));
+      wireUpload(uploadMutate);
+      pickAttachmentMock.mockResolvedValue(UPLOAD_INPUT);
+      await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+      await fireEvent.press(screen.getByTestId('attachment-add'));
+      const alert = await screen.findByTestId('attachment-error');
+      expect(within(alert).getByText(expectedMessage)).toBeTruthy();
+      // Sin oráculo de estado en cliente: el listado sigue intacto, sin aviso.
+      expect(screen.getByTestId('attachments-empty')).toBeTruthy();
+      expect(screen.queryByTestId('attachment-saved')).toBeNull();
+    },
+  );
+
+  it('Pre-guard local del transfer (Attachment.InvalidType, status 0) → i18n sin subir nada', async () => {
+    const uploadMutate = jest.fn();
+    wireUpload(uploadMutate);
+    pickAttachmentMock.mockRejectedValue(
+      new TicketingApiError({ code: 'Attachment.InvalidType', status: 0 }),
+    );
+    await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    await fireEvent.press(screen.getByTestId('attachment-add'));
+    const alert = await screen.findByTestId('attachment-error');
+    expect(within(alert).getByText('Ese tipo de fichero no está permitido.')).toBeTruthy();
+    expect(uploadMutate).not.toHaveBeenCalled();
+  });
+
+  it('Descarga → saveToCache por attachmentId y aviso attachment-saved (nombre cacheado)', async () => {
+    detailMock.mockReturnValue(successState({ ...BASE_DETAIL, attachments: [ATT_PDF] }));
+    await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    await fireEvent.press(screen.getByTestId('attachment-download-0'));
+    await waitFor(() => {
+      expect(saveToCacheMock).toHaveBeenCalledWith('inc-uuid-1', ATT_PDF);
+    });
+    const notice = await screen.findByTestId('attachment-saved');
+    expect(within(notice).getByText('Guardado en la caché de la app: att-1--informe.pdf.')).toBeTruthy();
+    expect(screen.queryByTestId('attachment-error')).toBeNull();
+    // El guardado no es subida: el listado no cambia de tamaño ni de contenido.
+    expect(screen.getAllByTestId('attachment-name-0')).toHaveLength(1);
+  });
+
+  it('Preview imagen (D5): toggle abre <Image file:// privado> y cerrar NO re-descarga', async () => {
+    detailMock.mockReturnValue(successState({ ...BASE_DETAIL, attachments: [ATT_PNG] }));
+    saveToCacheMock.mockResolvedValue({
+      uri: 'file:///private/cache/att-2--captura.png',
+      fileName: 'att-2--captura.png',
+      byteLength: 1024,
+    });
+    const tree = await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    expect(screen.getByTestId('attachment-preview-0')).toBeTruthy();
+    expect(screen.queryByTestId('preview-image-0')).toBeNull();
+    // Abrir: descarga autenticada → caché privada → `<Image source={{uri}}>` .
+    await fireEvent.press(screen.getByTestId('attachment-preview-0'));
+    const image = await screen.findByTestId('preview-image-0');
+    expect(image).toBeTruthy();
+    expect(JSON.stringify(tree.toJSON())).toContain('file:///private/cache/att-2--captura.png');
+    expect(saveToCacheMock).toHaveBeenCalledTimes(1);
+    // Cerrar (mismo botón, etiqueta «Ocultar»): toggle SÍNCRONO, cero red extra.
+    await fireEvent.press(screen.getByTestId('attachment-preview-0'));
+    expect(screen.queryByTestId('preview-image-0')).toBeNull();
+    expect(saveToCacheMock).toHaveBeenCalledTimes(1);
+    // Preview = guardado en caché (mismo camino): también avisa, sin WebView.
+    expect(JSON.stringify(tree.toJSON())).not.toMatch(/webview/i);
+  });
+
+  it('Fallo de descarga (404 uniforme) → attachment-error traducido, sin aviso de guardado', async () => {
+    detailMock.mockReturnValue(successState({ ...BASE_DETAIL, attachments: [ATT_PDF] }));
+    saveToCacheMock.mockRejectedValue(
+      new TicketingApiError({ code: 'IncidentNotFound', status: 404 }),
+    );
+    await render(<IncidentDetailScreen incidentId="inc-uuid-1" />);
+    await fireEvent.press(screen.getByTestId('attachment-download-0'));
+    const alert = await screen.findByTestId('attachment-error');
+    expect(within(alert).getByText('La incidencia no existe o ya no está disponible.')).toBeTruthy();
+    expect(screen.queryByTestId('attachment-saved')).toBeNull();
   });
 });
 
