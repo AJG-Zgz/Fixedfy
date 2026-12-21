@@ -57,7 +57,8 @@
   - Acceptance: requirements/escenarios del delta satisfechos o con triage.
   - ✅ **Evidencia**: No critical; 2 warnings triageados (W1 capacidades convergentes ACCEPTED/mejora `/me` v1.1; W2 asignación manual UI limitada ACCEPTED/endpoint pool v1.1); PENDING_DYNAMIC_TEST en dispositivo móvil registrado para revisión.
 
-- [ ] T8 Cierre: triage, sync de specs, archivo y PR
+- [x] T8 Cierre: triage, sync de specs, archivo y PR
   - Owner: orquestador
   - Depends on: T7
   - Acceptance: triage; sync `openspec/specs/ticketing-lifecycle/`; archivo; PR base `main`; auditoría OWASP de puerta de fase (Fase 2: 005–008) tras fusionar 008.
+  - ✅ **Evidencia** (commits `3be3696` + `861b935`): triage W1/W2 ACCEPTED (mejoras v1.1); sync + archivo `2026-12-21-ticketing-lifecycle` (validate passed); PR a `main`.
