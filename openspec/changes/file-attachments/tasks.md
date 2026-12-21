@@ -12,11 +12,12 @@
   - Acceptance: unit ≥80% nuevo; D2 en Closed; VOs fail-closed; build/format limpios.
   - ✅ **Evidencia** (commit `330bed6`): 289/289 tests; cobertura nuevo ≥80%; VOs fail-closed con allowlist expuesta para T2/T3; hija vía raíz patrón `_comments`; evento sin PII.
 
-- [ ] T2 Application: `UploadIncidentAttachment` (cuota + allowlist/magic bytes + IFileStorage + hija vía raíz), lookup de descarga, detalle +`attachments`, validadores
+- [x] T2 Application: `UploadIncidentAttachment` (cuota + allowlist/magic bytes + IFileStorage + hija vía raíz), lookup de descarga, detalle +`attachments`, validadores
   - Owner: backend-implementer
   - Depends on: T1
   - Scope: `backend/src/Fixedfy.Application.Ticketing/**` + `backend/src/Fixedfy.Application/**` (solo si un puerto pide ajuste) + tests
   - Acceptance: unit ≥80% nuevo; magic bytes fail-closed; sin DbContext; errores uniformes (404→403→409→cuota→413/415).
+  - ✅ **Evidencia** (commit `6d2d265`): 301/301 tests; cobertura 95,6%/83,1%; magic bytes fail-closed con MIME mentiroso probado; orden de errores determinista; auditoría sin contenido; contrato T3/T4 entregado.
 
 - [ ] T3 Persistence: `AttachmentConfiguration`, lookup por StorageKey tenant-scoped, migración `AddAttachments` (Designer neutro — lección 007)
   - Owner: database-implementer
