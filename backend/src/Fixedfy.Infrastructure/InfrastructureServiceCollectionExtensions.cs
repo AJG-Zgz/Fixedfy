@@ -396,6 +396,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IUserDirectory, EfUserDirectory>();
         services.AddScoped<IIncidentReadEnricher, EfIncidentReadEnricher>();
         services.AddScoped<IIncidentAuditLogger, EfIncidentAuditLogger>();
+        services.AddScoped<IAttachmentReader, EfAttachmentReader>(); // spec 008 (T3): lookup D5
 
         // Spec 007 (T3): puertos del ciclo de vida — el orquestador ya ratificó que los 361
         // fails de Api.Tests son por DI pendiente de estos registros (patrón de 006).

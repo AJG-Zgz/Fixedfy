@@ -111,6 +111,22 @@ public class FixedfyDbContext(
     public DbSet<IncidentComment> IncidentComments => Set<IncidentComment>();
 
     /// <summary>
+    /// Adjuntos de una incidencia (spec 008 §3): entidad HIJA de la raíz <see cref="Incident"/>
+    /// que se persiste y se lee SIEMPRE a través de ella (el repositorio hidrata la colección
+    /// privada <c>_attachments</c> y da de alta las nuevas vía raíz). Registro de Infrastructure
+    /// (patrón <c>IncidentComment</c>: Application solo ve la colección del agregado). Sujeta al
+    /// filtro global por <see cref="FixedfyDbContext.CurrentTenantId"/> mediante el filtro
+    /// explícito de <see cref="OnModelCreating"/>: la entidad NO declara la propiedad
+    /// <c>OrganizationId</c> (el Domain de 008 la lleva como propiedad SHADOW de Infrastructure,
+    /// ver <c>AttachmentConfiguration</c>), de modo que la convención no puede construir su
+    /// filtro por reflexión de propiedad CLR y el filtro se declara AQUÍ con <c>EF.Property</c>,
+    /// replicando EXACTAMENTE el contrato de la convención para columnas no nullable (ver
+    /// <see cref="TenantModelConvention.BuildTenantFilter"/>: comparación nullificada ⇒ con
+    /// contexto sin tenant, cero filas — jamás «todas»).
+    /// </summary>
+    public DbSet<Fixedfy.Domain.Ticketing.Attachment> Attachments => Set<Fixedfy.Domain.Ticketing.Attachment>();
+
+    /// <summary>
     /// Contador del round-robin de asignación por <c>(OrganizationId, CategoryId)</c> (spec 007,
     /// D3): una fila por pareja; el incremento atómico vive en <c>EfAssignmentCounter</c> (puerto
     /// <c>IAssignmentCounter</c>). Registro de Infrastructure (patrón
@@ -136,19 +152,25 @@ public class FixedfyDbContext(
         // access enraizados en el contexto. Un filtro sobre ITenantContext congelaría en el
         // modelo cacheado el tenant de la primera petición (fuga de aislamiento).
         //
-        // IncidentComment (spec 007) declara SU filtro ANTES de la convención: su columna de
-        // tenant es una propiedad SHADOW de Infrastructure (la entidad de Domain no la lleva),
-        // y la convención construye su filtro por reflexión de propiedad CLR — imposible sobre
-        // shadow. El filtro de abajo replica el contrato EXACTO de la convención para columnas
-        // no nullable (BuildTenantFilter: comparación nullificada con CurrentTenantId ⇒ con
-        // contexto sin tenant resuelto el SQL pliega a WHERE FALSE / 0 = 1 / WHERE 0 — cero
-        // filas, jamás «todas»; mismo patrón verificado empíricamente en EF 8). La convención
-        // (que no pisa filtros existentes) sigue aportando el índice mono-columna de
-        // aislamiento con get-or-create.
+        // IncidentComment (spec 007) y Attachment (spec 008) declaran SU filtro ANTES de la
+        // convención: su columna de tenant es una propiedad SHADOW de Infrastructure (la entidad
+        // de Domain no la lleva), y la convención construye su filtro por reflexión de propiedad
+        // CLR — imposible sobre shadow. El filtro de abajo replica el contrato EXACTO de la
+        // convención para columnas no nullable (BuildTenantFilter: comparación nullificada con
+        // CurrentTenantId ⇒ con contexto sin tenant resuelto el SQL pliega a WHERE FALSE / 0 = 1
+        // / WHERE 0 — cero filas, jamás «todas»; mismo patrón verificado empíricamente en EF 8).
+        // La convención (que no pisa filtros existentes) sigue aportando el índice mono-columna
+        // de aislamiento con get-or-create.
         modelBuilder
             .Entity<Fixedfy.Domain.Ticketing.IncidentComment>()
             .HasQueryFilter(comment =>
                 EF.Property<Guid>(comment, TenantModelConvention.OrganizationIdPropertyName)
+                == CurrentTenantId);
+
+        modelBuilder
+            .Entity<Fixedfy.Domain.Ticketing.Attachment>()
+            .HasQueryFilter(attachment =>
+                EF.Property<Guid>(attachment, TenantModelConvention.OrganizationIdPropertyName)
                 == CurrentTenantId);
 
         TenantModelConvention.Apply(modelBuilder, this);

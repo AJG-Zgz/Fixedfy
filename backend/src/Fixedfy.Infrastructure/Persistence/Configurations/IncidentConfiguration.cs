@@ -117,6 +117,13 @@ public sealed class IncidentConfiguration : IEntityTypeConfiguration<Incident>
         // y con ella la FK física prohibida por plan §4.
         builder.Ignore(incident => incident.Comments);
 
+        // 008: los adjuntos son la SEGUNDA colección de la raíz (entidad hija Attachment,
+        // mapeada standalone SIN relación EF — sin FK, integridad lógica, plan §4, ver
+        // AttachmentConfiguration). Misma exclusión que la conversación: sin ella EF crearía la
+        // relación por convención y con ella la FK física prohibida por plan §4; el repositorio
+        // hidrata el campo privado `_attachments` al cargar y da de alta las nuevas al guardar.
+        builder.Ignore(incident => incident.Attachments);
+
         // Regla 2 (D1): dos incidentes del MISMO tenant no comparten Reference. Árbitro final
         // de la unicidad ante carreras (el repositorio traduce la violación del índice).
         builder.HasIndex(incident => new { incident.OrganizationId, incident.Reference })
