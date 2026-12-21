@@ -86,7 +86,47 @@
     },
     "status": {
       "Open": "Open",
+      "InProgress": "In progress",
+      "Resolved": "Resolved",
+      "Closed": "Closed",
       "unknown": "Unknown status"
+    },
+    "transition": {
+      "heading": "Actions",
+      "start": "Start work",
+      "resolve": "Resolve",
+      "close": "Close",
+      "reopen": "Reopen",
+      "confirm": "Confirm: {{action}}?",
+      "confirmYes": "Confirm",
+      "confirmNo": "Cancel"
+    },
+    "assign": {
+      "assignedTo": "Assignee",
+      "unassigned": "Unassigned",
+      "auto": "Assign to me (round-robin)"
+    },
+    "comment": {
+      "heading": "Comments",
+      "none": "There are no comments yet.",
+      "new": "New comment",
+      "placeholder": "Write a comment…",
+      "internalBadge": "Internal",
+      "internalLabel": "Internal comment",
+      "submit": "Comment",
+      "empty": "The comment cannot be empty.",
+      "tooLong": "The comment cannot exceed 5,000 characters."
+    },
+    "timeline": {
+      "heading": "History",
+      "empty": "There is no history yet.",
+      "action": {
+        "IncidentCreated": "Created",
+        "IncidentStateChanged": "Status change",
+        "IncidentAssigned": "Assignment",
+        "IncidentCommented": "Comment",
+        "unknown": "Event"
+      }
     },
     "detail": {
       "heading": "Incident",
@@ -132,6 +172,13 @@
       "IncidentNotFound": "The incident does not exist or is no longer available.",
       "QuotaExceeded": "Your organization exceeded its incident quota. Contact your administrator.",
       "ValidationFailed": "Check the form fields and try again.",
+      "TransitionForbidden": "You do not have permission to perform this status change.",
+      "InvalidTransition": "That status change is not valid for the incident.",
+      "InvalidTargetStatus": "The target status is not valid.",
+      "AlreadyAssigned": "The incident already has an assignee.",
+      "InvalidAssignee": "The assignee is not an active agent or admin in your organization.",
+      "EmptyAgentPool": "Your organization has no active agents to assign.",
+      "InternalCommentForbidden": "You do not have permission to write internal comments.",
       "SessionExpired": "Your session has expired. Please sign in again.",
       "Forbidden": "You do not have permission to view or create incidents.",
       "NetworkError": "Could not reach the server. Check your connection.",

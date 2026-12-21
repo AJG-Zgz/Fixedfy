@@ -41,7 +41,7 @@ const AA_PAIRS: readonly { fg: TokenName; bg: TokenName; uso: string }[] = [
   { fg: 'textPrimary', bg: 'background', uso: 'título de pantalla' },
   { fg: 'textSecondary', bg: 'background', uso: 'labels y botón secundario' },
   { fg: 'textMuted', bg: 'background', uso: 'subtítulo y hints' },
-  { fg: 'textPrimary', bg: 'surface', uso: 'texto dentro del input' },
+  { fg: 'textPrimary', bg: 'surface', uso: 'texto dentro del input (login/2FA y comentario 007)' },
   { fg: 'dangerText', bg: 'dangerBackground', uso: 'texto de alerta (lockout/reintento)' },
   { fg: 'dangerTextSoft', bg: 'dangerBackground', uso: 'línea de reintento en alerta' },
   { fg: 'dangerTextSoft', bg: 'background', uso: 'error de campo bajo el input' },

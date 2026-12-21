@@ -13,6 +13,7 @@ import {
 import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
+  assignedEmailOfList,
   formatIncidentDate,
   hasNextIncidentPage,
   incidentTotalPages,
@@ -115,6 +116,16 @@ export function IncidentsListScreen({ onOpenIncident, onCreateNew }: IncidentsLi
               {formatIncidentDate(item['created-at']) ?? t('incident.unknownDate')}
             </Text>
           </View>
+          {/* Asignado (spec 007): la LISTA serializa `""` sin asignar (a diferencia
+              del detalle, que usa `null`). `assignedEmailOfList` normaliza ambos. */}
+          <Text
+            style={styles.metaMuted}
+            numberOfLines={1}
+            accessibilityLabel={t('incident.assign.assignedTo')}
+            testID={`incident-row-assignee-${index}`}
+          >
+            {assignedEmailOfList(item['assigned-to-email']) ?? t('incident.assign.unassigned')}
+          </Text>
         </Pressable>
       );
     },

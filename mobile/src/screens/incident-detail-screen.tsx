@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -6,28 +6,51 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
-import { formatIncidentDate, ticketingErrorKey } from '@/features/ticketing';
-import { incidentStatusLabelKey } from '@/features/ticketing/incident-status';
-import { useIncidentDetail } from '@/features/ticketing/ticketing-queries';
+import {
+  canCommentStatus,
+  formatIncidentDate,
+  incidentCommentField,
+  incidentStatusLabelKey,
+  isUnassignedDetail,
+  ticketingErrorKey,
+  timelineActionLabelKey,
+  TicketingApiError,
+  visibleLifecycleActions,
+  type IncidentCommentItem,
+  type IncidentTimelineEntry,
+  type LifecycleActionDescriptor,
+} from '@/features/ticketing';
+import {
+  useAddIncidentComment,
+  useAssignIncident,
+  useIncidentCapabilities,
+  useIncidentDetail,
+  useTransitionIncident,
+} from '@/features/ticketing/ticketing-queries';
 
 import { RADIUS, SCREEN_COLORS, SPACING } from './theme';
 
 /**
- * Detalle read-only de la incidencia (spec 006 US-3 / D7, tarea T6) en
- * `app/tickets/[id].tsx`. La descripción es Markdown CRUDO del contrato y se
- * pinta como <Text> de texto plano tal cual (D2): SIN WebView, SIN HTML, sin
- * parseo — el mismo requisito anti-XSS que la web T5, cubierto por test
- * (`__tests__/incident-detail-screen.test.tsx` y el guard estático
- * `ticketing-security.test.ts`).
+ * Detalle de la incidencia (spec 006 US-3 + spec 007 §7 / T6) en
+ * `app/tickets/[id].tsx`. Añade a la vista de 006: acciones de transición por
+ * estado+rol (con confirmación), asignación (round-robin), conversación
+ * (pública/interna) y timeline read-only.
  *
- * 404 → `incident.errors.IncidentNotFound` + volver (respuesta uniforme para
- * inexistente y cross-tenant, US-3: la app no puede revelar existencia). Los
- * demás errores se traducen por código estable; los 401 persistentes los
- * gestiona el `SessionGate`. `justCreated` (param de ruta `created=1` tras el
- * POST) muestra el aviso de éxito una sola vez, desechable (patrón web T5).
+ * Seguridad (D2 anti-XSS, MASVS): la descripción, los comentarios y las
+ * entradas del timeline son Markdown/texto CRUDO del contrato y se pintan como
+ * <Text> de React Native — SIN WebView, SIN HTML, sin parseo. `<Text>` no
+ * interpreta HTML: un `<script>...</script>` sale literal. Cubierto por el guard
+ * estático `ticketing-security.test.ts` y por tests de render.
+ *
+ * Autorización: la matriz D2 (estado+rol) gobierna SOLO el render (qué se
+ * muestra). La app NUNCA autoriza: la barrera real es el backend (403/409/422
+ * por código estable, traducidos por `incident.errors.*`). El `role` móvil se
+ * deriva defensivamente y hoy es `null` (sin claim de rol) ⇒ render Agent-like
+ * (limitación documentada en `ticketing-context.tsx`).
  */
 
 export interface IncidentDetailScreenProps {
@@ -60,6 +83,16 @@ function DetailRow({
   );
 }
 
+/** Traduce un fallo de mutación a su clave i18n (nunca texto del servidor). */
+function errorKeyFor(cause: unknown): string {
+  return cause instanceof TicketingApiError ? ticketingErrorKey(cause.code) : 'incident.errors.Unknown';
+}
+
+/** Clave de la acción (testID estable): una por descriptor, sin `any`. */
+function actionTestId(action: LifecycleActionDescriptor['action']): string {
+  return `transition-${action}`;
+}
+
 export function IncidentDetailScreen({
   incidentId,
   justCreated = false,
@@ -67,9 +100,81 @@ export function IncidentDetailScreen({
 }: IncidentDetailScreenProps) {
   const { t } = useTranslation();
   const { status, data, error } = useIncidentDetail(incidentId);
+  const { role, canAssign, canCommentInternal } = useIncidentCapabilities();
+  const transition = useTransitionIncident(incidentId);
+  const assign = useAssignIncident(incidentId);
+  const addComment = useAddIncidentComment(incidentId);
+
   const [noticeDismissed, setNoticeDismissed] = useState(false);
+  // Acción pendiente de confirmación (transición): la UI confirma antes de mutar.
+  const [pendingAction, setPendingAction] = useState<LifecycleActionDescriptor | null>(null);
+  // Clave i18n del último error de acción (transición/asignación), o `null`.
+  const [actionErrorKey, setActionErrorKey] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const [commentText, setCommentText] = useState('');
+  const [commentInternal, setCommentInternal] = useState(false);
+  const [commentErrorKey, setCommentErrorKey] = useState<string | null>(null);
 
   const showNotice = justCreated && noticeDismissed === false;
+  const busy = actionBusy || transition.pending || assign.pending || addComment.pending;
+
+  const runTransition = useCallback(
+    async (descriptor: LifecycleActionDescriptor): Promise<void> => {
+      setPendingAction(null);
+      setActionErrorKey(null);
+      setActionBusy(true);
+      try {
+        await transition.mutate(descriptor.target);
+      } catch (cause) {
+        setActionErrorKey(errorKeyFor(cause));
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [transition],
+  );
+
+  const runAutoAssign = useCallback(async (): Promise<void> => {
+    setActionErrorKey(null);
+    setActionBusy(true);
+    try {
+      await assign.mutate({ mode: 'auto' });
+    } catch (cause) {
+      setActionErrorKey(errorKeyFor(cause));
+    } finally {
+      setActionBusy(false);
+    }
+  }, [assign]);
+
+  const submitComment = useCallback(async (): Promise<void> => {
+    const parsed = incidentCommentField.safeParse(commentText);
+    if (!parsed.success) {
+      // Mensaje de forma = CLAVE i18n (zod emite claves, no texto).
+      setCommentErrorKey(parsed.error.issues[0]?.message ?? 'incident.comment.empty');
+      return;
+    }
+    setCommentErrorKey(null);
+    setActionBusy(true);
+    try {
+      await addComment.mutate({ body: commentText, isInternal: commentInternal });
+      setCommentText('');
+      setCommentInternal(false);
+    } catch (cause) {
+      setCommentErrorKey(errorKeyFor(cause));
+    } finally {
+      setActionBusy(false);
+    }
+  }, [addComment, commentText, commentInternal]);
+
+  const actions = data === null ? [] : visibleLifecycleActions(data.status, role);
+  const detailComments: readonly IncidentCommentItem[] = data?.comments ?? [];
+  const detailTimeline: readonly IncidentTimelineEntry[] = data?.timeline ?? [];
+  const assigneeEmail = data?.['assigned-to-email'];
+  const unassigned = data !== null && isUnassignedDetail(assigneeEmail);
+  const statusValue = data?.status;
+  const canComment = data !== null && canCommentStatus(statusValue);
+  const showAssign = data !== null && canAssign && unassigned && statusValue !== 'Closed';
 
   return (
     <ScrollView
@@ -141,7 +246,7 @@ export function IncidentDetailScreen({
           <View style={styles.row}>
             <Text style={styles.rowLabel}>{t('incident.list.columns.status')}</Text>
             <Text style={styles.chip} testID="incident-status">
-              {t(incidentStatusLabelKey(data.status))}
+              {t(incidentStatusLabelKey(statusValue))}
             </Text>
           </View>
           <DetailRow
@@ -161,6 +266,16 @@ export function IncidentDetailScreen({
             value={data['created-by-email']}
             fallbackKey="incident.unknownReporter"
             testId="incident-reporter"
+          />
+          {/* Asignado (spec 007). Señal canónica del DETALLE: `assigned-to-email`
+              `null` = sin asignar (distinto de la lista, que serializa `""`);
+              `''` = asignado con email no resoluble (aún asignado). `DetailRow`
+              degrada ambos casos al fallback sin pintar el literal crudo. */}
+          <DetailRow
+            labelKey="incident.assign.assignedTo"
+            value={assigneeEmail}
+            fallbackKey="incident.assign.unassigned"
+            testId="incident-assignee"
           />
           <DetailRow
             labelKey="incident.list.columns.created"
@@ -187,6 +302,227 @@ export function IncidentDetailScreen({
             <Text style={styles.description} testID="incident-description">
               {data.description ?? ''}
             </Text>
+          </View>
+
+          {/* ── Acciones de ciclo de vida (transición + asignación) ───────── */}
+          {(actions.length > 0 || showAssign) && (
+            <View style={styles.section} testID="incident-actions">
+              <Text style={styles.sectionHeading} accessibilityRole="header">
+                {t('incident.transition.heading')}
+              </Text>
+
+              {showAssign && (
+                <Pressable
+                  testID="assign-auto"
+                  accessibilityRole="button"
+                  accessibilityLabel={t('incident.assign.auto')}
+                  accessibilityState={{ disabled: busy }}
+                  disabled={busy}
+                  onPress={() => {
+                    void runAutoAssign();
+                  }}
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    busy && styles.buttonDisabled,
+                    pressed && !busy && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.primaryButtonText}>{t('incident.assign.auto')}</Text>
+                </Pressable>
+              )}
+
+              {actions.map((descriptor) => (
+                <Pressable
+                  key={descriptor.action}
+                  testID={actionTestId(descriptor.action)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(descriptor.labelKey)}
+                  accessibilityState={{ disabled: busy }}
+                  disabled={busy}
+                  onPress={() => {
+                    setActionErrorKey(null);
+                    setPendingAction(descriptor);
+                  }}
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    busy && styles.buttonDisabled,
+                    pressed && !busy && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.primaryButtonText}>{t(descriptor.labelKey)}</Text>
+                </Pressable>
+              ))}
+
+              {pendingAction !== null && (
+                <View
+                  style={styles.confirm}
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                  testID="action-confirm"
+                >
+                  <Text style={styles.confirmText}>
+                    {t('incident.transition.confirm', {
+                      action: t(pendingAction.labelKey),
+                    })}
+                  </Text>
+                  <View style={styles.confirmButtons}>
+                    <Pressable
+                      testID="action-confirm-yes"
+                      accessibilityRole="button"
+                      accessibilityLabel={t('incident.transition.confirmYes')}
+                      onPress={() => {
+                        void runTransition(pendingAction);
+                      }}
+                      style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.smallButtonText}>{t('incident.transition.confirmYes')}</Text>
+                    </Pressable>
+                    <Pressable
+                      testID="action-confirm-no"
+                      accessibilityRole="button"
+                      accessibilityLabel={t('incident.transition.confirmNo')}
+                      onPress={() => {
+                        setPendingAction(null);
+                      }}
+                      style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.smallButtonText}>{t('incident.transition.confirmNo')}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              {actionErrorKey !== null && (
+                <View style={styles.alert} accessibilityRole="alert" testID="action-error">
+                  <Text style={styles.alertText}>{t(actionErrorKey)}</Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* ── Conversación (comentarios) ─────────────────────────────────── */}
+          <View style={styles.section} testID="comments-section">
+            <Text style={styles.sectionHeading} accessibilityRole="header">
+              {t('incident.comment.heading')}
+            </Text>
+
+            {detailComments.length === 0 ? (
+              <Text style={styles.emptyText} testID="comments-empty">
+                {t('incident.comment.none')}
+              </Text>
+            ) : (
+              detailComments.map((item, index) => {
+                const isInternal = item['is-internal'] === true;
+                const author = item['author-email'] ?? '';
+                return (
+                  <View key={item.id ?? `comment-${String(index)}`} style={styles.commentCard}>
+                    <View style={styles.commentMeta}>
+                      <Text style={styles.commentAuthor} numberOfLines={1} testID={`comment-author-${String(index)}`}>
+                        {author !== '' ? author : t('incident.unknownReporter')}
+                      </Text>
+                      {isInternal && (
+                        <Text style={styles.internalBadge} testID={`comment-internal-badge-${String(index)}`}>
+                          {t('incident.comment.internalBadge')}
+                        </Text>
+                      )}
+                      <Text style={styles.commentDate} testID={`comment-date-${String(index)}`}>
+                        {formatIncidentDate(item['created-at']) ?? t('incident.unknownDate')}
+                      </Text>
+                    </View>
+                    {/* D2 anti-XSS: cuerpo del comentario como TEXTO PLANO (sin
+                        WebView / sin HTML / sin render Markdown). */}
+                    <Text style={styles.commentBody} testID={`comment-body-${String(index)}`}>
+                      {item.body ?? ''}
+                    </Text>
+                  </View>
+                );
+              })
+            )}
+
+            {canComment && (
+              <View style={styles.composer}>
+                <Text style={styles.rowLabel}>{t('incident.comment.new')}</Text>
+                <TextInput
+                  testID="comment-input"
+                  value={commentText}
+                  onChangeText={setCommentText}
+                  multiline
+                  accessibilityLabel={t('incident.comment.new')}
+                  placeholder={t('incident.comment.placeholder')}
+                  placeholderTextColor={SCREEN_COLORS.textMuted}
+                  style={styles.input}
+                />
+                {commentErrorKey !== null && (
+                  <Text style={styles.fieldError} testID="comment-error">
+                    {t(commentErrorKey)}
+                  </Text>
+                )}
+                <View style={styles.composerFooter}>
+                  {canCommentInternal ? (
+                    <Pressable
+                      testID="comment-internal-toggle"
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: commentInternal }}
+                      onPress={() => {
+                        setCommentInternal((current) => !current);
+                      }}
+                      style={({ pressed }) => [styles.checkbox, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.checkboxText}>
+                        {commentInternal ? '☑' : '☐'} {t('incident.comment.internalLabel')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    testID="comment-submit"
+                    accessibilityRole="button"
+                    accessibilityLabel={t('incident.comment.submit')}
+                    accessibilityState={{ disabled: busy }}
+                    disabled={busy}
+                    onPress={() => {
+                      void submitComment();
+                    }}
+                    style={({ pressed }) => [
+                      styles.smallButton,
+                      styles.composerSubmit,
+                      busy && styles.buttonDisabled,
+                      pressed && !busy && styles.pressed,
+                    ]}
+                  >
+                    <Text style={styles.composerSubmitText}>{t('incident.comment.submit')}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* ── Timeline (proyección del AuditLog, D4 — read-only) ─────────── */}
+          <View style={styles.section} testID="timeline-section">
+            <Text style={styles.sectionHeading} accessibilityRole="header">
+              {t('incident.timeline.heading')}
+            </Text>
+            {detailTimeline.length === 0 ? (
+              <Text style={styles.emptyText} testID="timeline-empty">
+                {t('incident.timeline.empty')}
+              </Text>
+            ) : (
+              detailTimeline.map((entry, index) => {
+                const actor = entry['actor-email'] ?? '';
+                return (
+                  <View key={`timeline-${String(index)}`} style={styles.timelineItem}>
+                    <Text style={styles.timelineMeta} testID={`timeline-meta-${String(index)}`}>
+                      {formatIncidentDate(entry.at) ?? t('incident.unknownDate')} ·{' '}
+                      {t(timelineActionLabelKey(entry.action))}
+                      {actor !== '' ? ` · ${actor}` : ''}
+                    </Text>
+                    {/* D2 anti-XSS: `summary` del contrato como TEXTO PLANO. */}
+                    <Text style={styles.timelineSummary} testID={`timeline-summary-${String(index)}`}>
+                      {entry.summary ?? ''}
+                    </Text>
+                  </View>
+                );
+              })
+            )}
           </View>
         </>
       )}
@@ -303,6 +639,39 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
+  section: {
+    gap: SPACING.sm,
+    marginTop: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: SCREEN_COLORS.border,
+    paddingTop: SPACING.md,
+  },
+  sectionHeading: {
+    color: SCREEN_COLORS.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  emptyText: {
+    color: SCREEN_COLORS.textMuted,
+    fontSize: 14,
+  },
+  primaryButton: {
+    borderRadius: RADIUS,
+    backgroundColor: SCREEN_COLORS.primary,
+    paddingVertical: 12,
+    paddingHorizontal: SPACING.lg,
+    alignItems: 'center',
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  primaryButtonText: {
+    color: SCREEN_COLORS.onPrimary,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  buttonDisabled: {
+    opacity: 0.5,
+  },
   secondaryButton: {
     marginTop: SPACING.md,
     borderRadius: RADIUS,
@@ -317,6 +686,131 @@ const styles = StyleSheet.create({
     color: SCREEN_COLORS.textSecondary,
     fontSize: 15,
     fontWeight: '600',
+  },
+  confirm: {
+    borderWidth: 1,
+    borderColor: SCREEN_COLORS.warningBorder,
+    backgroundColor: SCREEN_COLORS.warningBackground,
+    borderRadius: RADIUS,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+  },
+  confirmText: {
+    color: SCREEN_COLORS.warningText,
+    fontSize: 14,
+  },
+  confirmButtons: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  smallButton: {
+    borderRadius: RADIUS,
+    borderWidth: 1,
+    borderColor: SCREEN_COLORS.border,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  smallButtonText: {
+    color: SCREEN_COLORS.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  composer: {
+    gap: SPACING.sm,
+    marginTop: SPACING.sm,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: SCREEN_COLORS.border,
+    borderRadius: RADIUS,
+    backgroundColor: SCREEN_COLORS.surface,
+    color: SCREEN_COLORS.textPrimary,
+    minHeight: 88,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    textAlignVertical: 'top',
+    fontSize: 15,
+  },
+  fieldError: {
+    color: SCREEN_COLORS.dangerTextSoft,
+    fontSize: 13,
+  },
+  composerFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  checkbox: {
+    paddingVertical: SPACING.xs,
+  },
+  checkboxText: {
+    color: SCREEN_COLORS.textSecondary,
+    fontSize: 14,
+  },
+  composerSubmit: {
+    backgroundColor: SCREEN_COLORS.primary,
+    borderColor: SCREEN_COLORS.primary,
+  },
+  composerSubmitText: {
+    color: SCREEN_COLORS.onPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  commentCard: {
+    borderWidth: 1,
+    borderColor: SCREEN_COLORS.border,
+    borderRadius: RADIUS,
+    padding: SPACING.md,
+    gap: SPACING.xs,
+  },
+  commentMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    flexWrap: 'wrap',
+  },
+  commentAuthor: {
+    color: SCREEN_COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  internalBadge: {
+    backgroundColor: SCREEN_COLORS.chipBackground,
+    color: SCREEN_COLORS.chipText,
+    fontSize: 11,
+    fontWeight: '700',
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 1,
+    overflow: 'hidden',
+  },
+  commentDate: {
+    color: SCREEN_COLORS.textMuted,
+    fontSize: 12,
+  },
+  commentBody: {
+    color: SCREEN_COLORS.textSecondary,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  timelineItem: {
+    borderLeftWidth: 2,
+    borderLeftColor: SCREEN_COLORS.border,
+    paddingLeft: SPACING.md,
+    gap: 2,
+  },
+  timelineMeta: {
+    color: SCREEN_COLORS.textMuted,
+    fontSize: 12,
+  },
+  timelineSummary: {
+    color: SCREEN_COLORS.textSecondary,
+    fontSize: 14,
   },
   pressed: {
     opacity: 0.9,

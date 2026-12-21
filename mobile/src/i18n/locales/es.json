@@ -86,7 +86,47 @@
     },
     "status": {
       "Open": "Abierta",
+      "InProgress": "En curso",
+      "Resolved": "Resuelta",
+      "Closed": "Cerrada",
       "unknown": "Estado desconocido"
+    },
+    "transition": {
+      "heading": "Acciones",
+      "start": "Iniciar trabajo",
+      "resolve": "Resolver",
+      "close": "Cerrar",
+      "reopen": "Reabrir",
+      "confirm": "¿Confirmas: {{action}}?",
+      "confirmYes": "Confirmar",
+      "confirmNo": "Cancelar"
+    },
+    "assign": {
+      "assignedTo": "Asignado a",
+      "unassigned": "Sin asignar",
+      "auto": "Asignarme (round-robin)"
+    },
+    "comment": {
+      "heading": "Comentarios",
+      "none": "Todavía no hay comentarios.",
+      "new": "Nuevo comentario",
+      "placeholder": "Escribe un comentario…",
+      "internalBadge": "Interno",
+      "internalLabel": "Comentario interno",
+      "submit": "Comentar",
+      "empty": "El comentario no puede estar vacío.",
+      "tooLong": "El comentario no puede superar los 5.000 caracteres."
+    },
+    "timeline": {
+      "heading": "Historial",
+      "empty": "Sin historial todavía.",
+      "action": {
+        "IncidentCreated": "Creación",
+        "IncidentStateChanged": "Cambio de estado",
+        "IncidentAssigned": "Asignación",
+        "IncidentCommented": "Comentario",
+        "unknown": "Evento"
+      }
     },
     "detail": {
       "heading": "Incidencia",
@@ -132,6 +172,13 @@
       "IncidentNotFound": "La incidencia no existe o ya no está disponible.",
       "QuotaExceeded": "Tu organización ha superado la cuota de incidencias. Contacta con el administrador.",
       "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "TransitionForbidden": "No tienes permiso para realizar este cambio de estado.",
+      "InvalidTransition": "Ese cambio de estado no es válido para la incidencia.",
+      "InvalidTargetStatus": "El estado de destino no es válido.",
+      "AlreadyAssigned": "La incidencia ya tiene una persona asignada.",
+      "InvalidAssignee": "La persona asignada no es un agente o administrador activo de tu organización.",
+      "EmptyAgentPool": "Tu organización no tiene agentes activos para asignar.",
+      "InternalCommentForbidden": "No tienes permiso para escribir comentarios internos.",
       "SessionExpired": "Tu sesión ha caducado. Inicia sesión de nuevo.",
       "Forbidden": "No tienes permiso para ver o crear incidencias.",
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",

@@ -180,7 +180,7 @@ describe('IncidentsListScreen (spec 006 US-2/D3)', () => {
     expect(onCreateNew).toHaveBeenCalledTimes(1);
   });
 
-  it('EstadoDesconocido → «Estado desconocido» (007 futuro, nunca crudo)', async () => {
+  it('EstadoInProgress_007 → «En curso» (chip extendido, no crudo)', async () => {
     pageMock.mockReturnValue(
       successState({
         items: [{ ...ITEM_1, status: 'InProgress' }],
@@ -190,7 +190,40 @@ describe('IncidentsListScreen (spec 006 US-2/D3)', () => {
       }),
     );
     await render(<IncidentsListScreen />);
+    expect(screen.getByText('En curso')).toBeTruthy();
+  });
+
+  it('EstadoDesconocido → «Estado desconocido» (hueco del contrato, nunca crudo)', async () => {
+    pageMock.mockReturnValue(
+      successState({
+        items: [{ ...ITEM_1, status: 'Reopened' }],
+        page: 1,
+        pageSize: 20,
+        totalCount: 1,
+      }),
+    );
+    await render(<IncidentsListScreen />);
     expect(screen.getByText('Estado desconocido')).toBeTruthy();
+  });
+
+  it('Asignado_en_lista → email; sin asignar ("" de la lista) → «Sin asignar»', async () => {
+    pageMock.mockReturnValue(
+      successState({
+        items: [
+          { ...ITEM_1, 'assigned-to': 'agent-1', 'assigned-to-email': 'agent@fixedfy.test' },
+          { ...ITEM_2, 'assigned-to': null, 'assigned-to-email': '' },
+        ],
+        page: 1,
+        pageSize: 20,
+        totalCount: 2,
+      }),
+    );
+    await render(<IncidentsListScreen />);
+    // La lista serializa "" cuando no hay asignado → señal de «Sin asignar».
+    expect(screen.getByTestId('incident-row-assignee-0').children.join('')).toBe(
+      'agent@fixedfy.test',
+    );
+    expect(screen.getByTestId('incident-row-assignee-1').children.join('')).toBe('Sin asignar');
   });
 });
 

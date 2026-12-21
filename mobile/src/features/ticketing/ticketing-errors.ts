@@ -8,10 +8,16 @@ import type { components } from '@/api-client/schema';
  *
  * Los códigos de salida del backend (006 T2–T4) son: `InvalidCategory`,
  * `InvalidPriority`, `IncidentNotFound`, `QuotaExceeded` y `ValidationFailed`.
- * `SessionExpired`/`Forbidden`/`NetworkError`/`Unknown` son de fallback local
- * para no mostrar nunca un mensaje técnico al usuario. El 401 real se gestiona
- * antes en el api-client (ciclo refresh single-flight de 002); si persiste, la
- * sesión caducó y el `SessionGate` redirige a `/login`.
+ * Spec 007 (T4/T4a) añade los del ciclo de vida, en la forma CORTA que emite el
+ * `TenancyProblemWriter` como `ProblemDetails.code` (el prefijo `Incident.` del
+ * error de Domain NO viaja al cliente): `TransitionForbidden`/`InvalidTransition`
+ * · `AlreadyAssigned`/`InvalidAssignee`/`EmptyAgentPool` ·
+ * `InternalCommentForbidden`/`InvalidTargetStatus`. `SessionExpired`/`Forbidden`
+ * (403 genérico de la política de Api para assign/comments)/`NetworkError`/
+ * `Unknown` son de fallback local para no mostrar nunca un mensaje técnico al
+ * usuario. El 401 real se gestiona antes en el api-client (ciclo refresh
+ * single-flight de 002); si persiste, la sesión caducó y el `SessionGate`
+ * redirige a `/login`.
  */
 export const TICKETING_ERROR_CODES = [
   'InvalidCategory',
@@ -19,6 +25,15 @@ export const TICKETING_ERROR_CODES = [
   'IncidentNotFound',
   'QuotaExceeded',
   'ValidationFailed',
+  // Spec 007 §5/§8 — ciclo de vida (transición / asignación / comentarios).
+  'TransitionForbidden',
+  'InvalidTransition',
+  'InvalidTargetStatus',
+  'AlreadyAssigned',
+  'InvalidAssignee',
+  'EmptyAgentPool',
+  'InternalCommentForbidden',
+  // Fallbacks locales (nunca texto del servidor en la UI).
   'SessionExpired',
   'Forbidden',
   'NetworkError',
@@ -77,6 +92,15 @@ function fallbackCodeForStatus(status: number): string {
       // El contrato siempre trae `IncidentNotFound`; el fallback es defensivo
       // ante un proxy sin cuerpo JSON. No revela existencia (404 uniforme).
       return 'IncidentNotFound';
+    case 409:
+      // Spec 007: el 409 del ciclo de vida es conflicto de estado (`InvalidTransition`
+      // máquina D5 / perdedora de carrera / comentario en Closed, D8) o
+      // `AlreadyAssigned` (D7). Sin cuerpo utilizable se degrada al más genérico
+      // de conflicto (nunca revela cuál, coherente con el 404 uniforme).
+      return 'InvalidTransition';
+    case 422:
+      // Regla de negocio de asignación sin oráculo (InvalidAssignee/EmptyAgentPool).
+      return 'InvalidAssignee';
     default:
       return 'Unknown';
   }
