@@ -71,3 +71,21 @@ public sealed record IncidentCommented(
 {
     public DateTimeOffset OccurredAt { get; init; } = OccurredAt == default ? DateTimeOffset.UtcNow : OccurredAt;
 }
+
+/// <summary>
+/// Evento de adjunto añadido (spec 008, D9; semilla de 009 — Notification). Emite la raíz
+/// en cada <c>Incident.AddAttachment</c> exitoso. Payload mínimo (ids + tamaño + actor):
+/// SIN el nombre del fichero ni el content-type (sin PII ni superficie de auditoría con
+/// datos del contenido — el diff de auditoría de Application lleva el identificador y el
+/// tamaño, nunca el contenido).
+/// </summary>
+public sealed record IncidentAttachmentAdded(
+    IncidentId IncidentId,
+    OrganizationId OrganizationId,
+    AttachmentId AttachmentId,
+    long SizeBytes,
+    ActorId ActorId,
+    DateTimeOffset OccurredAt = default) : IDomainEvent
+{
+    public DateTimeOffset OccurredAt { get; init; } = OccurredAt == default ? DateTimeOffset.UtcNow : OccurredAt;
+}
