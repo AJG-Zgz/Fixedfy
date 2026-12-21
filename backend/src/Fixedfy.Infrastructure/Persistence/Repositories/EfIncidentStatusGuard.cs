@@ -70,11 +70,23 @@ public sealed class EfIncidentStatusGuard(FixedfyDbContext dbContext) : IInciden
         if (affected == 1)
         {
             // Alineación del change tracker con el estado YA persistido: original := actual
-            // (estado nuevo + UpdatedAt) sin segunda escritura (ver remarks). Una entrada
+            // (estado nuevo + UpdatedAt) sin segunda escritura. Una entrada
             // Detached (agregado no cargado por este contexto) no se toca: no hay nada que
             // realinear.
+            //
+            // CORRECCIÓN T4b (bug real detectado por los tests dual-BD de Api, specs/007):
+            // asignar State=Unchanged DIRECTAMENTE hace que EF Core rechace las modificaciones
+            // en memoria (restaura current := original), revirtiendo el agregado YA mutado — el
+            // handler devolvía en el cuerpo 200 el estado ANTERIOR y el diff de auditoría salía
+            // {from,to} idéntico, aunque la fila en BD sí quedaba persistida por el ExecuteUpdate.
+            // La alineación correcta es copiar PRIMERO los valores actuales (ya persistidos) a los
+            // originales y DESPUÉS marcar Unchanged: current := original ya no altera nada y
+            // ningún SaveChanges posterior del mismo contexto reescribe la fila (mismo
+            // comportamiento observable que el test Guard_Success_PersistsTransition_
+            // AndTrackerAlignmentPreventsRevert de Infrastructure.Tests).
             if (entry.State != EntityState.Detached)
             {
+                entry.OriginalValues.SetValues(entry.CurrentValues);
                 entry.State = EntityState.Unchanged;
             }
 
