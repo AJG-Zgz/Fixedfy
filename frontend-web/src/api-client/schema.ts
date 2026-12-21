@@ -375,6 +375,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sube UN adjunto a la incidencia (multipart/form-data con EXACTAMENTE un part "file"; permiso Incident:Comment, D1; bloqueado en Closed, D2; allowlist D3 con magic bytes fail-closed y límite 10 MB; specs 008 US-1) */
+        post: operations["createIncidentAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descarga el contenido del adjunto de la incidencia (permiso Incident:View resuelto sobre la incidencia propietaria; 404 uniforme sin oráculo; cabeceras D5: nosniff + CSP sandbox + Content-Disposition con filename saneado; inline SOLO imágenes seguras; specs 008 US-2, Enmienda 1) */
+        get: operations["downloadAttachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -1030,6 +1064,96 @@ export interface components {
              */
             "updated-at"?: string | null;
         };
+        /** @description Adjunto creado (201 de POST /api/v1/incidents/{id}/attachments); SIN clave de storage ni ruta física (D4 + Enmienda 1: la descarga usa el attachmentId con la propia incidencia) */
+        UploadAttachmentResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador del adjunto (attachmentId): va en la cabecera Location y en la ruta de descarga
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia receptora
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "incident-id"?: string;
+            /**
+             * @description Nombre del fichero SANEADO (D8: separadores/control/traversal eliminados y persistido tal cual)
+             * @example informe-junio.pdf
+             */
+            "file-name"?: string;
+            /**
+             * @description Content-type CANÓNICO de la allowlist D3 (el que confirman las magic bytes, no el declarado por el cliente)
+             * @example application/pdf
+             */
+            "content-type"?: string;
+            /**
+             * Format: int64
+             * @description Tamaño real en bytes (> 0 y ≤ 10 MB, D3)
+             * @example 2048
+             */
+            "size-bytes"?: number;
+            /**
+             * Format: uuid
+             * @description Id del uploader (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "uploaded-by"?: string;
+            /**
+             * @description Email del uploader (join; cadena vacía si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "uploaded-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Momento de la subida (UTC)
+             * @example 2026-12-16T10:07:00Z
+             */
+            "created-at"?: string;
+        };
+        /** @description Adjunto de la incidencia en el detalle (specs 008 US-3); SIN clave de storage ni ruta física (D4 + Enmienda 1: la descarga usa GET /api/v1/incidents/{id}/attachments/{attachmentId}) */
+        AttachmentItemResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador del adjunto (attachmentId): con la propia incidencia resuelve la descarga
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Nombre del fichero SANEADO (D8: separadores/control/traversal eliminados y persistido tal cual)
+             * @example informe-junio.pdf
+             */
+            "file-name"?: string;
+            /**
+             * @description Content-type CANÓNICO de la allowlist D3 (el que confirman las magic bytes, no el declarado por el cliente)
+             * @example application/pdf
+             */
+            "content-type"?: string;
+            /**
+             * Format: int64
+             * @description Tamaño real en bytes (> 0 y ≤ 10 MB, D3)
+             * @example 2048
+             */
+            "size-bytes"?: number;
+            /**
+             * Format: uuid
+             * @description Id del uploader (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "uploaded-by"?: string;
+            /**
+             * @description Email del uploader (join; cadena vacía si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "uploaded-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Momento de la subida (UTC); el listado va en orden DESC por este campo
+             * @example 2026-12-16T10:07:00Z
+             */
+            "created-at"?: string;
+        };
         /** @description Detalle 200 de GET /api/v1/incidents/{id}: cuerpo completo + ciclo de vida + conversacion + timeline (internos filtrados por permiso, D9) */
         IncidentDetailResponse: {
             /**
@@ -1123,6 +1247,8 @@ export interface components {
              * @description Ultima modificacion (UTC); null hasta la primera mutacion
              */
             "updated-at"?: string | null;
+            /** @description Adjuntos de la incidencia (metadatos DESC por creación, specs 008 US-3; SIN clave de storage: la descarga va por /api/v1/incidents/{id}/attachments/{attachmentId}) */
+            attachments?: components["schemas"]["AttachmentItemResponse"][];
         };
         /** @description Comentario de la conversacion en el detalle (internos ya filtrados por permiso, D9) */
         IncidentCommentItemResponse: {
@@ -2774,6 +2900,163 @@ export interface operations {
             };
             /** @description Content-Type no soportado */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createIncidentAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la incidencia receptora (id de otra organización => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description multipart/form-data con EXACTAMENTE un part "file" (D8): el filename del part se sanea en Application (D8) y el MIME declarado debe pertenecer a la allowlist D3 (magic bytes fail-closed). */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description El fichero (allowlist D3: pdf, png, jpeg, gif, webp, txt, csv, zip, docx, xlsx; ≤ 10 MB).
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Adjunto creado; Location /api/v1/incidents/{id}/attachments/{attachmentId} (el cliente SOLO conoce el attachmentId; la clave de storage JAMÁS sale del backend, Enmienda 1) */
+            201: {
+                headers: {
+                    /** @description URI del adjunto creado */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadAttachmentResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed: sin un único part "file"; defensivo AttachmentFileName.*) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer válido (o caducado) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin el permiso Incident:Comment (UploadForbidden) o cuota de storage agotada (QuotaExceeded, D6: con Billing off nunca ocurre) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia en Closed (InvalidTransition, D2: el historial queda congelado) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Fichero por encima de 10 MB (Attachment.TooLarge, D3: capado temprano por Content-Length y cap de buffer por sección) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description MIME declarado fuera de la allowlist D3 o magic bytes que no lo confirman (Attachment.InvalidType, fail-closed) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Fichero vacío de 0 bytes (Attachment.InvalidSize: el agregado exige SizeBytes > 0) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    downloadAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la incidencia propietaria */
+                id: string;
+                /** @description Identificador del adjunto (el cliente SOLO conoce este id; la clave de storage JAMÁS sale del backend) */
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contenido del adjunto con el Content-type CANÓNICO de la allowlist D3 y las cabeceras seguras de la descarga (D5) */
+            200: {
+                headers: {
+                    /** @description Fijo 'nosniff': el navegador jamás adivina el tipo por sniffing (D5). */
+                    "X-Content-Type-Options"?: string;
+                    /** @description Fijo 'sandbox': el contenido servido no puede ejecutar scripts del sitio (D5). */
+                    "Content-Security-Policy"?: string;
+                    /** @description 'inline' SOLO para imágenes seguras (png/jpeg/gif/webp); 'attachment' para el resto. El filename SIEMPRE es el SANEADO de la subida (D8) y viaja también en filename*=UTF-8'' (RFC 5987). */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Sin access token Bearer válido (o caducado) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia o adjunto inexistente, de otra organización, ajeno a esta incidencia o caller sin Incident:View (IncidentNotFound; idéntico en todos los casos, sin oráculo) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

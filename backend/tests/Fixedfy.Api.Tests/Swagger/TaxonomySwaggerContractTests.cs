@@ -45,6 +45,9 @@ public sealed class TaxonomySwaggerContractTests
         typeof(IncidentCommentItemResponse),
         typeof(IncidentTimelineEntryResponse),
         typeof(IncidentCommentResponse),
+        // Spec 008 (T4): adjuntos — 201 de subida y item del detalle (Enmienda 1: SIN storageKey).
+        typeof(UploadAttachmentResponse),
+        typeof(AttachmentItemResponse),
     ];
 
     /// <summary>
@@ -142,6 +145,13 @@ public sealed class TaxonomySwaggerContractTests
         AssertExample(schemas, "IncidentCommentItemResponse", "author-email", expectedExample: "reporter@fixedfy.test");
         AssertExample(schemas, "IncidentTimelineEntryResponse", "actor-email", expectedExample: "agent@fixedfy.test");
         AssertExample(schemas, "IncidentCommentResponse", "is-internal", expectedExample: "true");
+
+        // Spec 008 (T4): los ejemplos de adjuntos anclan en la MISMA forma kebab.
+        AssertExample(schemas, "UploadAttachmentResponse", "file-name", expectedExample: "informe-junio.pdf");
+        AssertExample(schemas, "UploadAttachmentResponse", "content-type", expectedExample: "application/pdf");
+        AssertExample(schemas, "UploadAttachmentResponse", "size-bytes", expectedExample: "2048");
+        AssertExample(schemas, "UploadAttachmentResponse", "created-at", expectedExample: "2026-12-16T10:07:00Z");
+        AssertExample(schemas, "AttachmentItemResponse", "uploaded-by-email", expectedExample: "reporter@fixedfy.test");
     }
 
     [Fact]
@@ -223,6 +233,8 @@ public sealed class TaxonomySwaggerContractTests
                      "listIncidents", "createIncident", "getIncident",
                      // Spec 007 (T4a): ciclo de vida, MISMO estilo camel (barra anti-Pascal).
                      "transitionIncident", "assignIncident", "createIncidentComment",
+                     // Spec 008 (T4): adjuntos, MISMO estilo camel.
+                     "createIncidentAttachment", "downloadAttachment",
                  })
         {
             Assert.Contains(expected, operationIds);
@@ -292,6 +304,59 @@ public sealed class TaxonomySwaggerContractTests
         AssertUnauthorized(invited);
 
         AssertUnauthorized(paths.GetProperty("/api/v1/users/{id}").GetProperty("patch"));
+    }
+
+    /// <summary>
+    /// Spec 008 (T4, §5 + Enmienda 1): los 2 endpoints de adjuntos declaran el patrón del filtro
+    /// declarativo (lo que <c>.Produces</c> de minimal APIs no puede expresar):
+    /// <c>createIncidentAttachment</c> — requestBody multipart/form-data REQUERIDO con EXACTAMENTE
+    /// el part <c>file</c> binario (D8), 201 + Location <c>…/attachments/{attachmentId}</c> (el
+    /// cliente SOLO conoce el attachmentId) + 401; y <c>downloadAttachment</c> — 200 BINARIO
+    /// <c>application/octet-stream</c> con las cabeceras seguras D5 (nosniff / CSP sandbox /
+    /// Content-Disposition) + 401.
+    /// </summary>
+    [Fact]
+    public async Task AttachmentOperations_DeclareMultipartLocationUnauthorizedAndBinaryDownload()
+    {
+        using var document = await GetSwaggerDocumentAsync();
+        var paths = document.RootElement.GetProperty("paths");
+
+        var uploaded = paths.GetProperty("/api/v1/incidents/{id}/attachments").GetProperty("post");
+        Assert.Equal("createIncidentAttachment", uploaded.GetProperty("operationId").GetString());
+
+        // requestBody multipart/form-data REQUERIDO: UN part "file" de tipo binario (D8).
+        var requestBody = uploaded.GetProperty("requestBody");
+        Assert.True(requestBody.GetProperty("required").GetBoolean(), "El requestBody multipart no es requerido.");
+        var multipartSchema = requestBody.GetProperty("content")
+            .GetProperty("multipart/form-data").GetProperty("schema");
+        Assert.Equal("object", multipartSchema.GetProperty("type").GetString());
+        var filePart = multipartSchema.GetProperty("properties").GetProperty("file");
+        Assert.Equal("string", filePart.GetProperty("type").GetString());
+        Assert.Equal("binary", filePart.GetProperty("format").GetString());
+        Assert.Contains(
+            "file",
+            multipartSchema.GetProperty("required").EnumerateArray().Select(required => required.GetString()),
+            StringComparer.Ordinal);
+
+        AssertLocationHeader(uploaded, "/api/v1/incidents/{id}/attachments/{attachmentId}");
+        AssertUnauthorized(uploaded);
+
+        var downloaded = paths.GetProperty("/api/v1/incidents/{id}/attachments/{attachmentId}").GetProperty("get");
+        Assert.Equal("downloadAttachment", downloaded.GetProperty("operationId").GetString());
+
+        // 200 BINARIO (application/octet-stream, schema string/binary) con las cabeceras D5.
+        var ok = downloaded.GetProperty("responses").GetProperty("200");
+        var binary = ok.GetProperty("content").GetProperty("application/octet-stream");
+        Assert.Equal("string", binary.GetProperty("schema").GetProperty("type").GetString());
+        Assert.Equal("binary", binary.GetProperty("schema").GetProperty("format").GetString());
+        foreach (var headerName in new[] { "X-Content-Type-Options", "Content-Security-Policy", "Content-Disposition" })
+        {
+            Assert.True(
+                ok.GetProperty("headers").TryGetProperty(headerName, out _),
+                $"El 200 de la descarga no declara la cabecera D5 '{headerName}'.");
+        }
+
+        AssertUnauthorized(downloaded);
     }
 
     private static async Task<JsonDocument> GetSwaggerDocumentAsync()

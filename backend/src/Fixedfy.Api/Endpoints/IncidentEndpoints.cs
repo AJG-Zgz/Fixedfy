@@ -19,9 +19,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace Fixedfy.Api.Endpoints;
 
 /// <summary>
-/// Endpoints de incidencias — TICKETING (specs 006 US-1…US-3 y 007 US-1…US-4). Api solo traduce
+/// Endpoints de incidencias — TICKETING (specs 006 US-1…US-3, 007 US-1…US-4 y 008 US-1/US-3).
+/// Api solo traduce
 /// HTTP ↔ comandos/queries y <c>Result</c> → ProblemDetails: la autorización la aplican las
-/// políticas por permiso (create/view/assign/comment del catálogo 003, sin permisos nuevos) y,
+/// políticas por permiso (create/view/assign/comment del catálogo 003, sin permisos nuevos; el
+/// adjunto de 008 reusa <c>Incident:Comment</c> para subir, D1) y,
 /// para <c>transition</c>, la MATRIZ DE ROLES D2 en Application (ver decisión ratificada abajo),
 /// el aislamiento vive en repos+convención (detalle: id inexistente y cross-tenant devuelven el
 /// MISMO 404 <c>IncidentNotFound</c>, sin oráculo; lista: filtro global por organización) y las
@@ -60,6 +62,7 @@ public static class IncidentEndpoints
 
         var incidents = app.MapGroup($"/{ApiVersions.V1RoutePrefix}/incidents")
             .WithTags("Ticketing");
+
 
         // US-2: board compartido del tenant (D3). Paginación kebab ?page&pageSize con defaults
         // 1/20; límites (página ≥1, pageSize 1..100) los aplica el validador del query → 400.
@@ -143,6 +146,26 @@ public static class IncidentEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
+
+        // US-1 (008): subida de adjunto (multipart/form-data, UN part "file" por request, D8).
+        // Permiso Incident:Comment (D1: el adjunto es parte de la conversación). El orden
+        // determinista de errores (404 → 403 → 409 → cuota → 413/415) lo aplica el handler de
+        // Application; la Api aporta el CAPADO DEL TRANSPORTE (rechazo temprano por
+        // Content-Length y límite de buffer por sección — ver UploadAttachmentAsync) y compone el
+        // 201 con el email del uploader por IUserDirectory (D8). Location apunta al recurso de
+        // negocio creado (patrón del comentario 007); la clave de storage JAMÁS se expone (D4).
+        incidents.MapPost("/{id:guid}/attachments", UploadAttachmentAsync)
+            .RequireAuthorization(Permissions.IncidentComment)
+            .WithName("createIncidentAttachment")
+            .Produces<UploadAttachmentResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         return app;
     }
@@ -385,6 +408,170 @@ public static class IncidentEndpoints
     }
 
     /// <summary>
+    /// US-1 (008): subida de adjunto multipart (UN part <c>file</c>, D8). El CAPADO DEL
+    /// TRANSPORTE vive aquí (la regla de negocio NO — AGENTS §2): rechazo temprano por
+    /// <c>Content-Length</c> (&gt; 10 MB + margen de overhead multipart → 413 sin leer el
+    /// cuerpo) y límite de buffer por sección (<c>FormOptions.MultipartBodyLengthLimit</c>,
+    /// configurado en Program) → 413 con el MISMO código <c>Attachment.TooLarge</c> de la spec.
+    /// Sin exactamente un part <c>file</c> → 400 <c>ValidationFailed</c> (forma del contrato,
+    /// misma forma que el pipeline FluentValidation). El orden de errores de negocio
+    /// (404 → 403 → 409 → cuota → 413/415) lo aplica el handler de Application.
+    /// </summary>
+    private static async Task<IResult> UploadAttachmentAsync(
+        Guid id,
+        HttpContext httpContext,
+        ISender sender,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetActor(httpContext.User, out var actorId))
+        {
+            await TenancyProblemWriter.WriteAsync(httpContext, AuthErrors.NoActiveMembership);
+            return Results.Empty;
+        }
+
+        // Capado temprano (D3): el overhead multipart (delimitadores, headers del part) es de
+        // transporte, no de negocio, así que la cota del fichero lleva un margen fijo de 64 KB.
+        // Con Content-Length declarado por encima → 413 SIN leer el cuerpo (agotamiento).
+        if (httpContext.Request.ContentLength is { } declaredLength
+            && declaredLength > Attachment.MaxSizeBytes + MultipartOverheadBytes)
+        {
+            await TenancyProblemWriter.WriteAsync(httpContext, AttachmentErrors.TooLarge);
+            return Results.Empty;
+        }
+
+        var (file, sectionTooLarge) = await ReadSingleFormFileAsync(httpContext, cancellationToken);
+        if (sectionTooLarge)
+        {
+            // El cap de buffer por sección (FormOptions.MultipartBodyLengthLimit) lanzó
+            // InvalidDataException: mismo código que el 413 de negocio (Attachment.TooLarge).
+            await TenancyProblemWriter.WriteAsync(httpContext, AttachmentErrors.TooLarge);
+            return Results.Empty;
+        }
+
+        if (file is null)
+        {
+            // Forma del contrato: exactamente UN part "file" (multipart/form-data).
+            await WriteMultipartFormProblemAsync(httpContext);
+            return Results.Empty;
+        }
+
+        var result = await sender.Send(
+            new UploadIncidentAttachmentCommand(
+                actorId,
+                id,
+                file.ContentType,
+                file.FileName,
+                file.OpenReadStream()), // memorizado por el form buffer → posicionable (precondición del comando)
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            // 404 uniforme, 403 UploadForbidden, 409 InvalidTransition (D2), 403 QuotaExceeded
+            // (excepción, no Result), 413/415 y 400 de forma (código genérico BadRequest).
+            await TenancyProblemWriter.WriteAsync(httpContext, result.Error);
+            return Results.Empty;
+        }
+
+        // Cuerpo 201 (US-1): metadatos de la hija + email del uploader por IUserDirectory (D8;
+        // huérfano → cadena vacía, nunca cross-tenant). Location apunta al recurso de negocio
+        // (Enmienda 1); la clave de storage de la hija JAMÁS viaja en la respuesta (D4).
+        var attachment = result.Value;
+        var organizationId = httpContext.RequestServices.GetRequiredService<ITenantContext>()
+            .TenantId is { } tenantId
+            ? OrganizationId.From(tenantId)
+            : null;
+        if (organizationId is null)
+        {
+            await TenancyProblemWriter.WriteAsync(httpContext, IncidentErrors.NoTenantContext);
+            return Results.Empty;
+        }
+
+        var userDirectory = httpContext.RequestServices.GetRequiredService<IUserDirectory>();
+        var uploaderEmail = await userDirectory.GetEmailAsync(
+            attachment.UploadedBy.Value, organizationId.Value, cancellationToken);
+
+        return Results.Created(
+            $"/{ApiVersions.V1RoutePrefix}/incidents/{id}/attachments/{attachment.Id.Value}",
+            new UploadAttachmentResponse(
+                attachment.Id.Value,
+                id,
+                attachment.FileName.Value,
+                attachment.ContentType.Value,
+                attachment.SizeBytes,
+                attachment.UploadedBy.Value,
+                uploaderEmail ?? string.Empty,
+                attachment.CreatedAt));
+    }
+
+    /// <summary>Margen fijo de overhead multipart sobre el límite del fichero (D3) para el capado
+    /// temprano por Content-Length: delimitadores y headers del part son transporte.</summary>
+    private const int MultipartOverheadBytes = 64 * 1024;
+
+    /// <summary>
+    /// Lectura del ÚNICO part <c>file</c> del cuerpo multipart (D8): requiere
+    /// <c>HasFormContentType</c> y exactamente un fichero en <c>form.Files["file"]</c>. El
+    /// <c>ReadFormAsync</c> lanza <see cref="InvalidDataException"/> cuando una sección supera
+    /// el cap de <c>FormOptions.MultipartBodyLengthLimit</c> → se informa como 413 (mismo
+    /// código <c>Attachment.TooLarge</c>) sin filtrar detalles internos.
+    /// </summary>
+    private static async Task<(IFormFile? File, bool SectionTooLarge)> ReadSingleFormFileAsync(
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var request = httpContext.Request;
+        if (!request.HasFormContentType)
+        {
+            return (null, false);
+        }
+
+        IFormCollection form;
+        try
+        {
+            form = await request.ReadFormAsync(cancellationToken);
+        }
+        catch (InvalidDataException)
+        {
+            return (null, true);
+        }
+
+        var files = form.Files.GetFiles("file");
+        return (files.Count == 1 ? files[0] : null, false);
+    }
+
+    /// <summary>
+    /// 400 de FORMA del contrato multipart (sin part <c>file</c> único), ESPEJANDO
+    /// <see cref="ValidationFailedExceptionHandler"/> (código <c>ValidationFailed</c> +
+    /// <c>errors</c> por campo kebab vía <c>IProblemDetailsService</c>): misma forma que el
+    /// pipeline FluentValidation, mismo title/trace-id de <see cref="ProblemDetailsSetup.Customize"/>.
+    /// </summary>
+    private static async Task WriteMultipartFormProblemAsync(HttpContext httpContext)
+    {
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+        };
+        problem.Extensions["code"] = "ValidationFailed";
+        problem.Extensions[ValidationFailedExceptionHandler.ErrorsExtension] =
+            new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["file"] =
+                [
+                    "Exactly one 'file' part (multipart/form-data) is required.",
+                ],
+            };
+
+        var context = new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            ProblemDetails = problem,
+        };
+
+        // Lección net8 del handler de cuota/validación: el status se fija ANTES de escribir.
+        httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+
+        await httpContext.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(context);
+    }
+
+    /// <summary>
     /// Cuerpo 200 de transition/assign (spec 007): la incidencia YA mutada + enriquecimiento
     /// habitual (D6/D8) sobre el tenant del token. Sin tenant resuelto aquí sería una
     /// contradicción de composición (la política de sesión lo exige antes) — 403 defensivo
@@ -457,6 +644,20 @@ public static class IncidentEndpoints
                 entry.ActorEmail,
                 entry.Summary))
             .ToArray(),
+        // US-3 (008): metadatos de adjuntos DESC por creación (ya ordenados por Application),
+        // SIN la clave de storage (D4) — la descarga va por la ruta propia
+        // GET /api/v1/incidents/{id}/attachments/{attachmentId} (Enmienda 1: el cliente solo
+        // conoce el attachmentId; la clave opaca JAMÁS sale del backend).
+        detail.Attachments
+            .Select(attachment => new AttachmentItemResponse(
+                attachment.Id,
+                attachment.FileName,
+                attachment.ContentType,
+                attachment.SizeBytes,
+                attachment.UploadedBy,
+                attachment.UploadedByEmail,
+                attachment.CreatedAt))
+            .ToArray(),
         detail.CreatedBy,
         detail.CreatedByEmail,
         detail.CreatedAt,
@@ -496,9 +697,10 @@ public static class IncidentEndpoints
     /// <summary>
     /// El actor (y el tenant, validado por la política de sesión) salen SOLO del token; un
     /// <c>sub</c> ausente/inválido no es autoridad (patrón 005): 403 vacío que el writer convierte
-    /// en ProblemDetails.
+    /// en ProblemDetails. INTERNAL: lo comparten los grupos de endpoints de incidencias y de
+    /// adjuntos (<see cref="AttachmentEndpoints"/>) — misma fuente de autoridad, sin duplicar.
     /// </summary>
-    private static bool TryGetActor(ClaimsPrincipal principal, out Guid actorId)
+    internal static bool TryGetActor(ClaimsPrincipal principal, out Guid actorId)
     {
         actorId = Guid.Empty;
 

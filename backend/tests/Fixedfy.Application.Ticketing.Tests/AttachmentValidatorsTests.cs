@@ -88,35 +88,30 @@ public class AttachmentValidatorsTests
             .IsValid.Should().BeFalse();
     }
 
-    // ------------------------------------------------------------------ Download
+    // ------------------------------------------------------------------ Download (Enmienda 1)
 
     [Fact]
-    public void Validate_DownloadWithOpaqueKey_IsValid()
+    public void Validate_DownloadWithCompleteTriple_IsValid()
     {
-        _download.Validate(new DownloadAttachmentQuery(Actor, Guid.NewGuid().ToString("N")))
+        _download.Validate(new DownloadAttachmentQuery(Actor, IncidentId, Guid.NewGuid()))
             .IsValid.Should().BeTrue();
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void Validate_DownloadWithBlankKey_IsInvalid(string key)
+    [InlineData("EmptyIncident")]
+    [InlineData("EmptyAttachment")]
+    public void Validate_DownloadWithEmptyPairMember_IsInvalid(string scenario)
     {
-        _download.Validate(new DownloadAttachmentQuery(Actor, key)).IsValid.Should().BeFalse();
-    }
+        var attachmentId = scenario == "EmptyAttachment" ? Guid.Empty : Guid.NewGuid();
+        var incidentId = scenario == "EmptyAttachment" ? IncidentId : Guid.Empty;
 
-    [Fact]
-    public void Validate_DownloadWithOverlongKey_IsInvalid()
-    {
-        // Réplica del VO StorageKey (≤128): una clave sobre-límite no puede existir → 404.
-        var key = new string('a', StorageKey.MaxLength + 1);
-
-        _download.Validate(new DownloadAttachmentQuery(Actor, key)).IsValid.Should().BeFalse();
+        _download.Validate(new DownloadAttachmentQuery(Actor, incidentId, attachmentId))
+            .IsValid.Should().BeFalse();
     }
 
     [Fact]
     public void Validate_DownloadWithEmptyActor_IsInvalid()
     {
-        _download.Validate(new DownloadAttachmentQuery(Guid.Empty, "abc")).IsValid.Should().BeFalse();
+        _download.Validate(new DownloadAttachmentQuery(Guid.Empty, IncidentId, Guid.NewGuid())).IsValid.Should().BeFalse();
     }
 }

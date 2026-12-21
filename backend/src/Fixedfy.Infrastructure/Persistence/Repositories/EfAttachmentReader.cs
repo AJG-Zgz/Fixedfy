@@ -6,11 +6,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Fixedfy.Infrastructure.Persistence.Repositories;
 
 /// <summary>
-/// Lector EF de METADATOS de adjuntos por clave de storage (spec 008, D5; implementa el puerto
-/// exacto <see cref="IAttachmentReader"/>): lookup attachment→incidente TENANT-SCOPED para
-/// <c>GET /api/v1/attachments/{key}</c>. El contenido JAMÁS pasa por aquí (ni por Application):
-/// la Api (T4) abre el stream con <c>IFileStorage.OpenReadAsync</c> — este lector solo devuelve
-/// los metadatos validados (D5/US-2).
+/// Lector EF de METADATOS de adjuntos por clave de storage (spec 008, D5 + ENMIENDA 1;
+/// implementa el puerto exacto <see cref="IAttachmentReader"/>): lookup TENANT-SCOPED por
+/// <c>UX_Attachments_OrganizationId_StorageKey</c>. Tras la Enmienda 1 el flujo vivo de descarga
+/// (<c>GET /api/v1/incidents/&#123;id&#125;/attachments/&#123;attachmentId&#125;</c>) usa
+/// <c>IIncidentRepository.GetAsync</c>; este lector queda como lectura ALTERNATIVA por clave
+/// (contrato y tests de doble barrera conservados). El contenido JAMÁS pasa por aquí: la Api
+/// (T4) abre el stream con <c>IFileStorage.OpenReadAsync</c> — este lector solo devuelve los
+/// metadatos (con la clave como dato interno de Api, jamás serializada).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,7 +53,8 @@ public sealed class EfAttachmentReader(FixedfyDbContext dbContext) : IAttachment
                 EF.Property<Guid>(attachment, AttachmentConfiguration.IncidentIdShadowName),
                 attachment.FileName.Value,
                 attachment.ContentType.Value,
-                attachment.SizeBytes))
+                attachment.SizeBytes,
+                attachment.StorageKey.Value))
             .FirstOrDefaultAsync(cancellationToken);
 
         return download;

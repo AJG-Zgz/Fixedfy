@@ -76,9 +76,10 @@ public class IncidentAttachmentAuditingTests
     public async Task Handle_DownloadQuery_WritesNoAudit()
     {
         // Lectura (§10/consistencia 005/007): la descarga NO se audita en el pipeline.
-        var query = new Queries.DownloadAttachmentQuery(Actor, "abc");
+        var query = new Queries.DownloadAttachmentQuery(Actor, IncidentId, Guid.NewGuid());
         var response = Result<Ports.AttachmentDownload>.Success(
-            new Ports.AttachmentDownload(Guid.NewGuid(), IncidentId, "a.pdf", "application/pdf", 10));
+            new Ports.AttachmentDownload(
+                Guid.NewGuid(), IncidentId, "a.pdf", "application/pdf", 10, "abc"));
 
         await Behavior<Queries.DownloadAttachmentQuery, Result<Ports.AttachmentDownload>>()
             .Handle(query, () => Task.FromResult(response), default);
