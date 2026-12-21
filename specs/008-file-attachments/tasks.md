@@ -6,7 +6,8 @@
 
 ## Backend
 
-- [ ] **T1 — Domain: entidad hija Attachment y evento** — Owner: `backend-implementer` — Depends: none
+- [x] **T1 — Domain: entidad hija Attachment y evento** — Owner: `backend-implementer` — Depends: none
+  - ✅ **Evidencia** (commit `330bed6`): 12 ficheros solo en Domain.Ticketing + tests (4 VOs fail-closed: `StorageKey` rechaza separadores/`..`, `AttachmentFileName` rechaza control/`..`/>255, `StoredContentType` allowlist D3 cerrada con 10 consts + `AllowedValues` expuestos; `Attachment` hija vía raíz con patrón `_comments`; `Incident.AddAttachment` con guard D2 en Closed; evento D9 sin PII). **Tests 289/289** (56 nuevos + regresión 005/006/007); cobertura nuevo ≥80% (VOs 100%, Attachment 93,75% — hueco ctor EF); build/format limpios.
   - Paths: `backend/src/Fixedfy.Domain.Ticketing/` (VOs `AttachmentId`/`StorageKey`/`AttachmentFileName`/`StoredContentType`; hija `Attachment` solo vía raíz; `Incident.AddAttachment` con guard D2; evento `IncidentAttachmentAdded`) + tests.
   - Aceptación: unit ≥80% código nuevo; D2 en Closed; VOs fail-closed; build/format limpios; sin regresión.
 - [ ] **T2 — Application: upload/download/list con validación y cuota** — Owner: `backend-implementer` — Depends: T1

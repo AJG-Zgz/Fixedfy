@@ -5,11 +5,12 @@
 
 ## Backend
 
-- [ ] T1 Domain: hija `Attachment` (VOs `AttachmentId`/`StorageKey`/`AttachmentFileName`/`StoredContentType`), `Incident.AddAttachment` con guard D2, evento `IncidentAttachmentAdded`
+- [x] T1 Domain: hija `Attachment` (VOs `AttachmentId`/`StorageKey`/`AttachmentFileName`/`StoredContentType`), `Incident.AddAttachment` con guard D2, evento `IncidentAttachmentAdded`
   - Owner: backend-implementer
   - Depends on: none
   - Scope: `backend/src/Fixedfy.Domain.Ticketing/**` + tests
   - Acceptance: unit ≥80% nuevo; D2 en Closed; VOs fail-closed; build/format limpios.
+  - ✅ **Evidencia** (commit `330bed6`): 289/289 tests; cobertura nuevo ≥80%; VOs fail-closed con allowlist expuesta para T2/T3; hija vía raíz patrón `_comments`; evento sin PII.
 
 - [ ] T2 Application: `UploadIncidentAttachment` (cuota + allowlist/magic bytes + IFileStorage + hija vía raíz), lookup de descarga, detalle +`attachments`, validadores
   - Owner: backend-implementer
