@@ -51,10 +51,11 @@
 
 ## Verificación y cierre
 
-- [ ] T7 Verificación spec↔código (`openspec-verify-change`)
+- [x] T7 Verificación spec↔código (`openspec-verify-change`)
   - Owner: orquestador
   - Depends on: T6
   - Acceptance: requirements/escenarios del delta satisfechos o con triage.
+  - ✅ **Evidencia**: No critical; 2 warnings triageados (W1 capacidades convergentes ACCEPTED/mejora `/me` v1.1; W2 asignación manual UI limitada ACCEPTED/endpoint pool v1.1); PENDING_DYNAMIC_TEST en dispositivo móvil registrado para revisión.
 
 - [ ] T8 Cierre: triage, sync de specs, archivo y PR
   - Owner: orquestador
