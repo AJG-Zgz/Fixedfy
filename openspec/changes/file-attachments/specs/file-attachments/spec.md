@@ -27,15 +27,15 @@ El sistema SHALL permitir `POST /api/v1/incidents/{id}/attachments` (multipart/f
 
 ### Requirement: Descarga autorizada por incidente con cabeceras seguras
 
-El sistema SHALL permitir `GET /api/v1/attachments/{key}` solo al holder de `Incident:View` del tenant sobre la incidencia propietaria (lookup tenant-scoped por `StorageKey` opaco), respondiendo `404` uniforme para inexistente/ajeno/invisible (sin oráculo), con `Content-Disposition: attachment; filename="saneado"`, `X-Content-Type-Options: nosniff` y `Content-Security-Policy: sandbox` (inline solo para imágenes seguras de la allowlist), y SHALL NUNCA exponer rutas físicas.
+El sistema SHALL permitir `GET /api/v1/incidents/{id}/attachments/{attachmentId}` solo al holder de `Incident:View` del tenant sobre la incidencia propietaria (lookup tenant-scoped por `attachmentId` + verificación de que la incidencia de la ruta es la propietaria), respondiendo `404` uniforme para inexistente/ajeno/invisible (sin oráculo), con `Content-Disposition: attachment; filename="saneado"`, `X-Content-Type-Options: nosniff` y `Content-Security-Policy: sandbox` (inline solo para imágenes seguras de la allowlist), y SHALL NUNCA exponer rutas físicas ni el `storageKey` (el servidor lo resuelve internamente; el cliente solo conoce `attachmentId`).
 
 #### Scenario: Descarga legítima
 - **GIVEN** un Agent con `Incident:View` y el attachment de una incidencia de su tenant
-- **WHEN** `GET /attachments/{key}`
+- **WHEN** `GET /api/v1/incidents/{id}/attachments/{attachmentId}`
 - **THEN** `200` con contenido y cabeceras seguras
 
 #### Scenario: Aislamiento estricto
-- **GIVEN** la misma clave pedida con JWT de otro tenant, o un member sin `Incident:View`
+- **GIVEN** el mismo attachmentId pedido con JWT de otro tenant, o un member sin `Incident:View`
 - **WHEN** `GET`
 - **THEN** `404` uniforme (idéntico a inexistente)
 

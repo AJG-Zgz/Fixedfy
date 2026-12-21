@@ -53,10 +53,10 @@ Autorización por políticas evaluadas contra BD por petición (003); el estado 
 ### US-2: Descargar adjunto
 
 - **Given** un member con `Incident:View` de la incidencia propietaria
-- **When** `GET /api/v1/attachments/{key}`
+- **When** `GET /api/v1/incidents/{id}/attachments/{attachmentId}`
 - **Then** `200` con el contenido, `Content-Type` validado, `Content-Disposition: attachment; filename="…"`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` (inline solo para imágenes seguras).
-- **Given** un id de otro tenant, o clave inexistente, o member sin `Incident:View` → **Then** `404` uniforme (sin oráculo).
-- **Given** la misma clave pedida con JWT de otro tenant → **Then** `404` (aislamiento estricto; la clave es opaca pero nunca global).
+- **Given** un attachmentId ajeno/inexistente, o member sin `Incident:View` → **Then** `404` uniforme (sin oráculo).
+- **Given** el mismo attachmentId pedido con JWT de otro tenant → **Then** `404` (aislamiento estricto). **El `storageKey` jamás sale del backend** (Enmienda 1: el servidor lo resuelve internamente; el cliente solo conoce `attachmentId`).
 
 ### US-3: Listado en el detalle
 
@@ -68,7 +68,7 @@ Autorización por políticas evaluadas contra BD por petición (003); el estado 
 | Método y ruta | Auth | Éxito | Errores |
 |---|---|---|---|
 | `POST /api/v1/incidents/{id}/attachments` (multipart `file`) | `Incident:Comment` | `201` + Location + cuerpo | 401 · 403 · 404 · 409 (D2) · 413 `Attachment.TooLarge` · 415 `Attachment.InvalidType` · 403 `QuotaExceeded` (D6) |
-| `GET /api/v1/attachments/{key}` | `Incident:View` (vía incidente) | `200` stream con cabeceras seguras | 401 · 404 uniforme |
+| `GET /api/v1/incidents/{id}/attachments/{attachmentId}` | `Incident:View` (vía incidente) | `200` stream con cabeceras seguras | 401 · 404 uniforme |
 | `GET /api/v1/incidents/{id}` (extendido) | `Incident:View` | `200` + `attachments` | idem 006/007 |
 
 No breaking: campo nuevo `attachments` en el detalle. Swagger + fixture canónico + api-clients regenerados (patrón 006/007). ProblemDetails ES/EN con códigos `Attachment.TooLarge`/`Attachment.InvalidType` nuevos en `AttachmentTexts` (o sección de `IncidentTexts` — decide el implementador siguiendo el patrón).
