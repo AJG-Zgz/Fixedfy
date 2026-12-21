@@ -19,11 +19,12 @@
   - Acceptance: unit ≥80% nuevo; magic bytes fail-closed; sin DbContext; errores uniformes (404→403→409→cuota→413/415).
   - ✅ **Evidencia** (commit `6d2d265`): 301/301 tests; cobertura 95,6%/83,1%; magic bytes fail-closed con MIME mentiroso probado; orden de errores determinista; auditoría sin contenido; contrato T3/T4 entregado.
 
-- [ ] T3 Persistence: `AttachmentConfiguration`, lookup por StorageKey tenant-scoped, migración `AddAttachments` (Designer neutro — lección 007)
+- [x] T3 Persistence: `AttachmentConfiguration`, lookup por StorageKey tenant-scoped, migración `AddAttachments` (Designer neutro — lección 007)
   - Owner: database-implementer
   - Depends on: T2
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**` + Migrations + tests dual-BD
   - Acceptance: migración aditiva sin deriva; dual-BD verde (incl. aislamiento de descarga y roundtrip LocalFileStorage real).
+  - ✅ **Evidencia** (commit `ec4f3f0`): 401/401 dual (migración validada en SQL Server — lección 007 confirmada), offline 355/355, roundtrip real con LocalFileStorage, contenedores limpiados.
 
 - [ ] T4 Api: `POST /{id}/attachments` (multipart), `GET /attachments/{key}` con cabeceras seguras, detalle extendido, textos ES/EN, guardián swagger + fixture
   - Owner: backend-implementer
