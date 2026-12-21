@@ -51,12 +51,14 @@
 
 ## Verificación y cierre
 
-- [ ] T7 Verificación spec↔código (`openspec-verify-change`)
+- [x] T7 Verificación spec↔código (`openspec-verify-change`)
   - Owner: orquestador
   - Depends on: T6
   - Acceptance: requirements/escenarios del delta satisfechos o triageados.
+  - ✅ **Evidencia**: No critical; 2 warnings triageados (W1 Enmienda 1 ACCEPTED; W2 barrera de rol ACCEPTED); PENDING_DYNAMIC_TEST en dispositivo registrado.
 
-- [ ] T8 Cierre: triage, sync de specs, archivo y PR
+- [x] T8 Cierre: triage, sync de specs, archivo y PR
   - Owner: orquestador
   - Depends on: T7
   - Acceptance: triage; sync `openspec/specs/file-attachments/`; archivo; PR base `main`. Tras fusionar 008: auditoría OWASP de puerta de Fase 2 (005–008) con `owasp-security-coordinator`.
+  - ✅ **Evidencia** (commits `3c7eeac` + archivo): triage; sync (4 requirements a `openspec/specs/file-attachments/`, validate passed); archivo `2026-12-21-file-attachments`; PR a `main`.
