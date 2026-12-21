@@ -42,11 +42,12 @@
   - Acceptance: Vitest+RTL ≥70% nuevo; anti-XSS (filenames texto plano); paridad i18n; lint/build/typecheck.
   - ✅ **Evidencia** (commit `b4f064b`): 591/591 tests; cobertura nuevo 100% líneas; i18n paridad; anti-XSS y sin storageKey en DOM.
 
-- [ ] T6 Mobile: sección adjuntos (picker del SDK sin deps nuevas, preview/descarga autenticada), cache invalidada, i18n, tests Jest
+- [x] T6 Mobile: sección adjuntos (picker del SDK sin deps nuevas, preview/descarga autenticada), cache invalidada, i18n, tests Jest
   - Owner: mobile-implementer
   - Depends on: T4
   - Scope: `mobile/src/features/ticketing/**`, `mobile/app/**`, `mobile/src/i18n/**`, tests
   - Acceptance: Jest verde con anti-XSS; typecheck/lint/i18n-check; PENDING_DYNAMIC_TEST en dispositivo si aplica.
+  - ✅ **Evidencia** (commit `2dc3016`): Jest 610/610; 5 gates verdes; guards de seguridad (0 `/storage/i` en schemas — Enmienda 1 verificada); picker sin deps nuevas; PENDING_DYNAMIC_TEST en dispositivo → T7.
 
 ## Verificación y cierre
 
