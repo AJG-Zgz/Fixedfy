@@ -26,11 +26,12 @@
   - Acceptance: migración aditiva sin deriva; concurrencia de transición y contador dual-BD; sin SQL de motor.
   - ✅ **Evidencia** (commit `1074280`): Infra 379/379 (dual Postgres+SQL Server incl.), Api.Tests 415/415 con docker; migración aditiva sin deriva; guard/contador bajo concurrencia real dual; sin SQL de motor; bug del Designer (types Npgsql) corregido.
 
-- [ ] T4 Api: endpoints transition/assign/comments, detalle extendido, guardián swagger, integración
+- [x] T4 Api: endpoints transition/assign/comments, detalle extendido, guardián swagger, integración
   - Owner: backend-implementer
   - Depends on: T3
   - Scope: `backend/src/Fixedfy.Api/**` + `backend/tests/FixedfyApi.Tests/**`
   - Acceptance: US-1…US-4 dual-BD; matriz de permisos probada; fuga de internos probada; regresión completa; format limpio.
+  - ✅ **Evidencia** (commits `ab2cd08` + `22402bf`): Api.Tests **490/490 dual** con matriz de roles, carrera paralela, fugas de internos y auditoría sin body; guardián swagger + fixture canónico byte-idéntico; format solución limpio; bug real del guard corregido.
 
 ## Web y móvil
 
