@@ -18,10 +18,11 @@
   - Owner: web-implementer · Depends: none
   - Scope: `frontend-web/src/features/incidents/**`, `frontend-web/.env.example`, tests
   - Acceptance: test basename; lint/typecheck/test verde.
-- [ ] T4 — Mobile: purga de adjuntos al logout (MOB-001), allowBackup false (MOB-002)
+- [x] T4 — Mobile: purga de adjuntos al logout (MOB-001), allowBackup false (MOB-002)
   - Owner: mobile-implementer · Depends: none
   - Scope: `mobile/src/**`, `mobile/app.json`, tests
   - Acceptance: test de purga al logout; gates móviles verdes; PENDING_DYNAMIC_TEST (manifest nativo) declarado.
+  - ✅ **Evidencia** (commit `77b7b25`): Jest 26/26 suites · 627/627 (+17); lint/typecheck/i18n/check:api-client limpios; guard estático 19/19; doble mecanismo de purga nunca-rechaza; `allowBackup: false` + rationale iOS (`Paths.cache` = `Library/Caches`, excluido por plataforma). PENDING_DYNAMIC_TEST: manifest nativo (primer prebuild) y purga física en dispositivo.
 - [ ] T5 — Verificación spec↔código (`openspec-verify-change`)
   - Owner: orquestador · Depends: T1–T4
 - [ ] T6 — Cierre (sync + archivo + PR)
