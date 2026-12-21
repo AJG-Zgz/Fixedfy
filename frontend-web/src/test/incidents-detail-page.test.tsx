@@ -39,6 +39,10 @@ vi.mock('../features/incidents/api/incidents-api', async (importOriginal) => {
       transitionIncident: vi.fn(),
       assignIncident: vi.fn(),
       addIncidentComment: vi.fn(),
+      // Spec 008 (T5): completa la interfaz `IncidentsApi` en el mock (la
+      // sección de adjuntos solo usa estos en clics explícitos de esta suite).
+      uploadIncidentAttachment: vi.fn(),
+      downloadIncidentAttachment: vi.fn(),
     },
   };
 });

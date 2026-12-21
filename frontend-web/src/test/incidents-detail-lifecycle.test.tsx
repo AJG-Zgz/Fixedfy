@@ -42,6 +42,11 @@ vi.mock('../features/incidents/api/incidents-api', async (importOriginal) => {
       transitionIncident: vi.fn(),
       assignIncident: vi.fn(),
       addIncidentComment: vi.fn(),
+      // Spec 008 (T5): la sección de adjuntos del detalle añade estos dos
+      // métodos al contrato de la capa; los mocks se completan para que el
+      // harness quede idéntico a la interfaz `IncidentsApi`.
+      uploadIncidentAttachment: vi.fn(),
+      downloadIncidentAttachment: vi.fn(),
     },
   };
 });

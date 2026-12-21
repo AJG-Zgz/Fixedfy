@@ -89,3 +89,51 @@ describe('T6 guard estático: superficies vetadas en el feature ticketing', () =
     expect(detail?.code).toMatch(/testID="incident-description">\s*\{data\.description \?\? ''\}/u);
   });
 });
+
+/**
+ * Spec 008 (file-attachments) T6 — guard Enmienda 1: la clave de storage JAMÁS
+ * llega al cliente. Doble barrera estática:
+ * 1) El CONTRATO: ningún esquema `*Attachment*Response` del fixture swagger
+ *    (fuente única de regeneración, T8) declara propiedades `/storage/i`. Si
+ *    alguien añade `storageKey` al DTO, CI rompe aquí antes de que viaje al
+ *    bundle. (Los escaneos de superficie vetada de arriba ya cubren los
+ *    ficheros nuevos: `attachment-transfer.ts`/`incident-attachments.ts` viven
+ *    bajo `src/features/ticketing`, y la pantalla está en SCOPES.)
+ * 2) El GENERATED: `src/api-client/schema.ts` no menciona `storageKey` ni
+ *    `storage-key`/`storage_key` en ningún identificador o literal (sí puede
+ *    contener la palabra suelta `storage`: es la sonda de `HealthChecks`, sin
+ *    relación con adjuntos). La descarga va SOLO por
+ *    `GET /incidents/{id}/attachments/{attachmentId}`.
+ */
+interface SwaggerSchemaLike {
+  readonly properties?: Record<string, unknown>;
+}
+
+interface SwaggerDocLike {
+  readonly components?: { readonly schemas?: Record<string, SwaggerSchemaLike> };
+}
+
+describe('T6 guard 008 (Enmienda 1): storageKey inalcanzable por contrato', () => {
+  const swaggerPath = path.join(MOBILE_ROOT, 'fixtures', 'swagger.sample.json');
+  const doc = JSON.parse(readFileSync(swaggerPath, 'utf8')) as SwaggerDocLike;
+  const schemas = Object.entries(doc.components?.schemas ?? {});
+  const attachmentSchemas = schemas.filter(([name]) => /Attachment.*Response/u.test(name));
+
+  it('el fixture declara los esquemas de adjunto esperados (el guard no se silena solo)', () => {
+    const names = attachmentSchemas.map(([name]) => name).sort();
+    expect(names).toEqual(['AttachmentItemResponse', 'UploadAttachmentResponse']);
+  });
+
+  it.each(attachmentSchemas)('0 propiedades /storage/i en %s (el id cableado no revela storage)', (name, schema) => {
+    const offenders = Object.keys(schema.properties ?? {}).filter((prop) =>
+      /storage/iu.test(prop),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('el api-client generado no contiene storageKey ni storage-key/storage_key', () => {
+    const generated = readFileSync(path.join(MOBILE_ROOT, 'src', 'api-client', 'schema.ts'), 'utf8');
+    expect(generated).not.toMatch(/storagekey/iu);
+    expect(generated).not.toMatch(/storage[-_]key/iu);
+  });
+});

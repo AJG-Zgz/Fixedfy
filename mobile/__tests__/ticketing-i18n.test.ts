@@ -44,6 +44,19 @@ const INCIDENT_KEYS = [
   'incident.assign.assignedTo',
   'incident.assign.unassigned',
   'incident.assign.auto',
+  'incident.attachment.heading',
+  'incident.attachment.none',
+  'incident.attachment.add',
+  'incident.attachment.uploading',
+  'incident.attachment.name',
+  'incident.attachment.size',
+  'incident.attachment.type',
+  'incident.attachment.by',
+  'incident.attachment.download',
+  'incident.attachment.downloaded',
+  'incident.attachment.preview',
+  'incident.attachment.closePreview',
+  'incident.attachment.unknownName',
   'incident.comment.heading',
   'incident.comment.none',
   'incident.comment.new',
@@ -104,6 +117,10 @@ const INCIDENT_KEYS = [
   'incident.errors.InvalidAssignee',
   'incident.errors.EmptyAgentPool',
   'incident.errors.InternalCommentForbidden',
+  'incident.errors.UploadForbidden',
+  'incident.errors.Attachment.TooLarge',
+  'incident.errors.Attachment.InvalidType',
+  'incident.errors.Attachment.InvalidSize',
   'incident.errors.SessionExpired',
   'incident.errors.Forbidden',
   'incident.errors.NetworkError',
@@ -131,6 +148,37 @@ describe('i18n bloque incident.* (spec 006 §8, móvil)', () => {
     const enKeys = flatten(incidentBlock(en as Record<string, unknown>));
     expect(esKeys.sort()).toEqual(enKeys.sort());
     expect(esKeys.length).toBe(INCIDENT_KEYS.length);
+  });
+
+  it('bloque incident.attachment.* (008): 13 hojas exactas ES↔EN y valores ancla', () => {
+    const attachmentBlock = (source: Record<string, unknown>): Record<string, unknown> =>
+      ((incidentBlock(source)['attachment'] as Record<string, unknown> | undefined) ?? {});
+    const esAttachment = flatten(attachmentBlock(es as Record<string, unknown>));
+    expect(esAttachment.sort()).toEqual(
+      flatten(attachmentBlock(en as Record<string, unknown>)).sort(),
+    );
+    expect(esAttachment).toHaveLength(13);
+    expect(i18n.getFixedT('es')('incident.attachment.heading')).toBe('Adjuntos');
+    expect(i18n.getFixedT('en')('incident.attachment.heading')).toBe('Attachments');
+    // El aviso de guardado interpola el nombre cacheado (param de t(), nunca HTML).
+    expect(
+      i18n.getFixedT('es')('incident.attachment.downloaded', { name: 'att-1--x.pdf' }),
+    ).toBe('Guardado en la caché de la app: att-1--x.pdf.');
+  });
+
+  it('códicos con punto Attachment.* → claves ANIDADAS bajo incident.errors (keySeparator)', () => {
+    expect(i18n.getFixedT('es')('incident.errors.Attachment.TooLarge')).toBe(
+      'El fichero supera el límite de 10 MB.',
+    );
+    expect(i18n.getFixedT('es')('incident.errors.Attachment.InvalidType')).toBe(
+      'Ese tipo de fichero no está permitido.',
+    );
+    expect(i18n.getFixedT('es')('incident.errors.Attachment.InvalidSize')).toBe(
+      'El fichero está vacío.',
+    );
+    expect(i18n.getFixedT('en')('incident.errors.UploadForbidden')).toBe(
+      'You do not have permission to attach files to this incident.',
+    );
   });
 
   it('cada código estable TICKETING_ERROR_CODES tiene su incident.errors.<code>', () => {

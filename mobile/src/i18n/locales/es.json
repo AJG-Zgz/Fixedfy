@@ -106,6 +106,21 @@
       "unassigned": "Sin asignar",
       "auto": "Asignarme (round-robin)"
     },
+    "attachment": {
+      "heading": "Adjuntos",
+      "none": "Todavía no hay adjuntos.",
+      "add": "Adjuntar fichero",
+      "uploading": "Subiendo fichero…",
+      "name": "Nombre",
+      "size": "Tamaño",
+      "type": "Tipo",
+      "by": "Subido por",
+      "download": "Descargar",
+      "downloaded": "Guardado en la caché de la app: {{name}}.",
+      "preview": "Ver",
+      "closePreview": "Ocultar",
+      "unknownName": "Fichero sin nombre"
+    },
     "comment": {
       "heading": "Comentarios",
       "none": "Todavía no hay comentarios.",
@@ -179,6 +194,12 @@
       "InvalidAssignee": "La persona asignada no es un agente o administrador activo de tu organización.",
       "EmptyAgentPool": "Tu organización no tiene agentes activos para asignar.",
       "InternalCommentForbidden": "No tienes permiso para escribir comentarios internos.",
+      "UploadForbidden": "No tienes permiso para adjuntar ficheros a esta incidencia.",
+      "Attachment": {
+        "TooLarge": "El fichero supera el límite de 10 MB.",
+        "InvalidType": "Ese tipo de fichero no está permitido.",
+        "InvalidSize": "El fichero está vacío."
+      },
       "SessionExpired": "Tu sesión ha caducado. Inicia sesión de nuevo.",
       "Forbidden": "No tienes permiso para ver o crear incidencias.",
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",

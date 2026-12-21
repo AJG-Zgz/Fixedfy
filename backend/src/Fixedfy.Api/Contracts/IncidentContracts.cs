@@ -133,12 +133,15 @@ public sealed record IncidentTimelineEntryResponse(
     string Summary);
 
 /// <summary>
-/// Cuerpo 200 de <c>GET /api/v1/incidents/{id}</c> (US-3 de 006 extendido por 007, US-4): cuerpo
-/// completo CON descripción Markdown cruda (D2) + el ciclo de vida nuevo (<c>assigned-to</c>/
-/// <c>assigned-to-email</c>/<c>assigned-at</c>), la conversación (<c>comments</c>, internos filtrados por permiso en
-/// Application — D9 en lectura, sin oráculo) y el <c>timeline</c> (proyección del AuditLog, D4).
-/// El email del asignado (T4c, NO breaking) es <c>null</c> sin asignar y cadena vacía si el id no
-/// se resuelve dentro del tenant (mismo patrón de join que la lista, D8).
+/// Cuerpo 200 de <c>GET /api/v1/incidents/{id}</c> (US-3 de 006 extendido por 007, US-4 y por 008
+/// US-3): cuerpo completo CON descripción Markdown cruda (D2) + el ciclo de vida nuevo
+/// (<c>assigned-to</c>/<c>assigned-to-email</c>/<c>assigned-at</c>), la conversación
+/// (<c>comments</c>, internos filtrados por permiso en Application — D9 en lectura, sin oráculo),
+/// el <c>timeline</c> (proyección del AuditLog, D4) y, NUEVO en 008, los <c>attachments</c>
+/// (metadatos DESC por creación con email del uploader, D8). El email del asignado (T4c, NO
+/// breaking) es <c>null</c> sin asignar y cadena vacía si el id no se resuelve dentro del tenant
+/// (mismo patrón de join que la lista, D8). Los adjuntos NO exponen la clave de storage (D4: la
+/// descarga va por <c>GET /api/v1/attachments/{key}</c>).
 /// </summary>
 public sealed record IncidentDetailResponse(
     Guid Id,
@@ -155,6 +158,7 @@ public sealed record IncidentDetailResponse(
     DateTimeOffset? AssignedAt,
     IReadOnlyList<IncidentCommentItemResponse> Comments,
     IReadOnlyList<IncidentTimelineEntryResponse> Timeline,
+    IReadOnlyList<AttachmentItemResponse> Attachments,
     Guid CreatedBy,
     string CreatedByEmail,
     DateTimeOffset CreatedAt,

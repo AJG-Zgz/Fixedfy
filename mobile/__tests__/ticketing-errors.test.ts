@@ -52,11 +52,19 @@ describe('ticketing-errors: ticketingErrorFromResponse', () => {
     [401, 'SessionExpired'],
     [403, 'Forbidden'],
     [404, 'IncidentNotFound'],
+    // Spec 008 D3: adjuntos sin cuerpo utilizable (proxy) degradan a los
+    // códigos estables de la allowlist.
+    [413, 'Attachment.TooLarge'],
+    [415, 'Attachment.InvalidType'],
     [500, 'Unknown'],
   ] as const)('sin código utilizable en %p → fallback %p (proxy sin JSON)', (status, expected) => {
     const error = ticketingErrorFromResponse(undefined, responseOf(status));
     expect(error.code).toBe(expected);
     expect(error.status).toBe(status);
+  });
+
+  it('409 sin cuerpo → InvalidTransition (subida en Closed comparte conflicto, D2 de 008)', () => {
+    expect(ticketingErrorFromResponse(undefined, responseOf(409)).code).toBe('InvalidTransition');
   });
 
   it('CódigoEnBlancoDelCuerpo_caeAlFallbackDelStatus', () => {

@@ -6,6 +6,8 @@ export {
   type AssignInput,
   type CreateIncidentInput,
   type CreateIncidentResult,
+  type IncidentAttachment,
+  type IncidentAttachmentUpload,
   type IncidentComment,
   type IncidentCommentItem,
   type IncidentDetail,
@@ -16,7 +18,28 @@ export {
   type IncidentTimelineEntry,
   type TicketingApi,
   type TransitionTarget,
+  type UploadAttachmentInput,
+  type UploadAttachmentResult,
 } from './ticketing-api';
+export {
+  attachmentDisplayName,
+  attachmentIdOf,
+  attachmentSizeLabel,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MIME_ALLOWLIST,
+  canUploadAttachments,
+  guessAttachmentContentType,
+  IMAGE_PREVIEW_MIME_TYPES,
+  isPreviewableImage,
+  safeCacheFileName,
+} from './incident-attachments';
+export {
+  attachmentTransfer,
+  createAttachmentTransfer,
+  type AttachmentDownloadApi,
+  type AttachmentTransfer,
+  type SavedAttachment,
+} from './attachment-transfer';
 export {
   IDLE_SNAPSHOT,
   serializeQueryKey,
@@ -117,6 +140,7 @@ export {
   useIncidentDetail,
   useIncidentsPage,
   useTransitionIncident,
+  useUploadIncidentAttachment,
   type CreateIncidentState,
   type IncidentCapabilities,
   type IncidentDetailState,

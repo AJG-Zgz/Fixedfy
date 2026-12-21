@@ -351,6 +351,42 @@ const INCIDENTS_KEYS = [
   'incident.comment.submit',
   'incident.comment.submitting',
   'incident.comment.unknownAuthor',
+  // Spec 008 (T5): sección de adjuntos en el detalle — subida (add/addButton/
+  // uploading/hint), listado con etiquetas (heading/empty/name/type/size/
+  // uploadedAt/uploadedBy + fallbacks unknown*), preview de imágenes solo para
+  // tipos seguros D5 (preview/previewLoading/previewFailed), descarga por
+  // attachmentId (download/downloadButton/downloadFailed) y errores de subida
+  // con redacción propia (tooLarge/invalidType/invalidSize/quota/closed/
+  // uploadFailed); los códigos del cable viajan además por
+  // `incident.errors.*` vía INCIDENT_ERROR_CODES (AttachmentTooLarge,
+  // AttachmentInvalidType, AttachmentInvalidSize, UploadForbidden).
+  'incident.attachment.heading',
+  'incident.attachment.empty',
+  'incident.attachment.add',
+  'incident.attachment.addButton',
+  'incident.attachment.uploading',
+  'incident.attachment.hint',
+  'incident.attachment.name',
+  'incident.attachment.type',
+  'incident.attachment.size',
+  'incident.attachment.uploadedAt',
+  'incident.attachment.uploadedBy',
+  'incident.attachment.unknownName',
+  'incident.attachment.unknownType',
+  'incident.attachment.unknownSize',
+  'incident.attachment.unknownUploader',
+  'incident.attachment.download',
+  'incident.attachment.downloadButton',
+  'incident.attachment.downloadFailed',
+  'incident.attachment.preview',
+  'incident.attachment.previewLoading',
+  'incident.attachment.previewFailed',
+  'incident.attachment.tooLarge',
+  'incident.attachment.invalidType',
+  'incident.attachment.invalidSize',
+  'incident.attachment.quota',
+  'incident.attachment.closed',
+  'incident.attachment.uploadFailed',
   'incident.timeline.heading',
   'incident.timeline.empty',
   'incident.timeline.unknownActor',

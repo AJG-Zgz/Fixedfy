@@ -48,15 +48,16 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
 {
     /// <summary>
     /// Lectura tenant-scoped de la raíz CON su conversación (007 US-4: el detalle monta
-    /// <c>IncidentDetail.Comments</code> desde el agregado). Dos barreras de aislamiento: el
-    /// filtro global de la convención (Incidents) y del filtro declarado para
-    /// <c>IncidentComment</c> en <see cref="FixedfyDbContext.OnModelCreating"/> (propiedad
-    /// shadow de tenant) más el parámetro <paramref name="organizationId"/> explícito en AMBAS
-    /// consultas. Un incidente de otro tenant es indistinguible de uno inexistente
+    /// <c>IncidentDetail.Comments</c> desde el agregado) y CON sus adjuntos (008 US-3: el
+    /// detalle monta <c>IncidentDetail.Attachments</c> desde el agregado). Dos barreras de
+    /// aislamiento: el filtro global de la convención (Incidents) y de los filtros declarados
+    /// para <c>IncidentComment</c>/<c>Attachment</c> en <see cref="FixedfyDbContext.OnModelCreating"/>
+    /// (propiedad shadow de tenant) más el parámetro <paramref name="organizationId"/> explícito
+    /// en TODAS las consultas. Un incidente de otro tenant es indistinguible de uno inexistente
     /// (<see langword="null"/> — sin oráculo, US-1/US-2/US-3). Los comentarios se ordenan en
     /// memoria (<c>CreatedAt</c> asc, desempate ordinal por id — el ORDER BY sobre
     /// <c>DateTimeOffset</c> no es traducible por el proveedor SQLite, motor sandbox, mismo
-    /// precedente de <see cref="ListPagedAsync"/>).
+    /// precedente de <see cref="ListPagedAsync"/>); los adjuntos, DESC (US-3).
     /// </summary>
     public async Task<Incident?> GetAsync(IncidentId incidentId, OrganizationId organizationId, CancellationToken cancellationToken = default)
     {
@@ -91,6 +92,31 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
             });
 
             IncidentCommentCollection.Hydrate(incident, comments);
+        }
+
+        // Adjuntos de la raíz (008, entidad hija mapeada standalone, sin FK): misma mecánica que
+        // la conversación — lectura SIEMPRE con tracking (Unchanged) para que el estampado de
+        // altas de <see cref="SaveChangesAsync"/> distinga nuevas de ya persistidas, e
+        // hidratación de la colección privada `_attachments` de Domain (AGENTS §2). Orden DESC
+        // por CreatedAt con desempate ordinal por id DESC: el listado del detalle es «más
+        // recientes primero» (008 US-3, mismo desempate determinista que Application aplica).
+        // El ORDER BY sobre DateTimeOffset no es traducible por el proveedor SQLite (motor
+        // sandbox, mismo precedente de <see cref="ListPagedAsync"/>): se materializa y se
+        // ordena en memoria.
+        var attachments = await dbContext.Attachments
+            .Where(attachment => EF.Property<Guid>(attachment, AttachmentConfiguration.IncidentIdShadowName) == id
+                && EF.Property<Guid>(attachment, AttachmentConfiguration.OrganizationIdShadowName) == organization)
+            .ToListAsync(cancellationToken);
+
+        if (attachments.Count > 0)
+        {
+            attachments.Sort(static (left, right) =>
+            {
+                var byCreatedAt = right.CreatedAt.CompareTo(left.CreatedAt);
+                return byCreatedAt != 0 ? byCreatedAt : right.Id.Value.CompareTo(left.Id.Value);
+            });
+
+            AttachmentCollection.Hydrate(incident, attachments);
         }
 
         return incident;
@@ -160,16 +186,18 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
     /// el contexto scoped no queda con una transacción a medio abrir) y propaga la original.
     /// </summary>
     /// <remarks>
-    /// 007: antes del save se ESTAMPAN las hijas nuevas de la conversación
-    /// (<see cref="StageNewCommentsAsync"/>): los comentarios creados vía raíz
-    /// (<c>Incident.AddComment</c>) llegan sin propiedades de enlace (shadow) y sin relación EF
-    /// — aquí se les fija <c>IncidentId</c>/<c>OrganizationId</c> SIEMPRE desde la raíz
-    /// propietaria del tenant (jamás de datos externos) y se dan de alta. Un comentario ya
-    /// cargado (tracked Unchanged) no se re-alta.
+    /// <para>
+    /// 007: antes del save se ESTAMPAN las hijas nuevas de la conversación; 008 añade las hijas
+    /// nuevas de los adjuntos (<see cref="StageNewChildren"/>): las hijas creadas vía raíz
+    /// (<c>Incident.AddComment</c>/<c>Incident.AddAttachment</c>) llegan sin propiedades de
+    /// enlace (shadow) y sin relación EF — aquí se les fija <c>IncidentId</c>/<c>OrganizationId</c>
+    /// SIEMPRE desde la raíz propietaria del tenant (jamás de datos externos) y se dan de alta.
+    /// Una hija ya cargada (tracked Unchanged) no se re-alta.
+    /// </para>
     /// </remarks>
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        StageNewComments();
+        StageNewChildren();
 
         try
         {
@@ -218,26 +246,27 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
     }
 
     /// <summary>
-    /// Alta de las hijas nuevas de la conversación (007 US-3, integridad lógica sin FK — plan
-    /// §4): los comentarios añadidos vía <c>Incident.AddComment</c> llegan SIN relación EF
-    /// (la navegación está excluida del modelo) y SIN propiedades de enlace (shadow). Se
-    /// recorren las raíces tracked del contexto y toda hija DETACHED se estampa con
-    /// <c>IncidentId</c>/<c>OrganizationId</c> tomados SIEMPRE de la raíz propietaria (jamás de
-    /// un valor externo — AGENTS §15) y se marca Added. Las hijas cargadas por
-    /// <see cref="GetAsync"/> están tracked (Unchanged) y no se re-alta; los comentarios no
-    /// mutan ni se borran en 007 (sin edición/borrado — fuera de alcance). El barrido corre con
-    /// el detector de cambios desactivado (ver cuerpo: re-entrada del EntityReferenceMap).
+    /// Alta de las hijas nuevas de la raíz (007 US-3 conversación; 008 US-1 adjuntos —
+    /// integridad lógica sin FK, plan §4): las hijas añadidas vía <c>Incident.AddComment</c>/
+    /// <c>Incident.AddAttachment</c> llegan SIN relación EF (la navegación está excluida del
+    /// modelo) y SIN propiedades de enlace (shadow). Se recorren las raíces tracked del
+    /// contexto y toda hija DETACHED se estampa con <c>IncidentId</c>/<c>OrganizationId</c>
+    /// tomados SIEMPRE de la raíz propietaria (jamás de un valor externo — AGENTS §15) y se
+    /// marca Added. Las hijas cargadas por <see cref="GetAsync"/> están tracked (Unchanged) y
+    /// no se re-alta; los comentarios y adjuntos no mutan ni se borran (sin edición/borrado —
+    /// fuera de alcance). El barrido corre con el detector de cambios desactivado (ver cuerpo:
+    /// re-entrada del EntityReferenceMap).
     /// </summary>
-    private void StageNewComments()
+    private void StageNewChildren()
     {
         // El barrido del tracker corre con el DETECTOR DE CAMBIOS DESACTIVADO y restaurado
         // SIEMPRE (higiene del contexto scoped): sin este apagado, Entries<Incident>() fuerza
         // un DetectChanges que, ante una raíz Added con hijas detached en su colección (la
-        // conversación NO es una navegación mapeada), re-entra en el EntityReferenceMap del
-        // change tracker y revienta con «Collection was modified» (evidenciado en la batería
-        // offline de 007). Con el detector desactivado la lectura del tracker y las altas no
-        // compiten por el mapa de referencias; el estado del resto del agregado (la raíz
-        // Modified/Added) ya está descubierto por las operaciones previas del contexto.
+        // conversación/adjuntos NO son navegaciones mapeadas), re-entra en el EntityReferenceMap
+        // del change tracker y revienta con «Collection was modified» (evidenciado en la
+        // batería offline de 007). Con el detector desactivado la lectura del tracker y las
+        // altas no compiten por el mapa de referencias; el estado del resto del agregado (la
+        // raíz Modified/Added) ya está descubierto por las operaciones previas del contexto.
         var autoDetectChanges = dbContext.ChangeTracker.AutoDetectChangesEnabled;
         dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
         try
@@ -258,6 +287,21 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
                     added.Property(IncidentCommentConfiguration.IncidentIdShadowName).CurrentValue =
                         incident.Id.Value;
                     added.Property(IncidentCommentConfiguration.OrganizationIdShadowName).CurrentValue =
+                        incident.OrganizationId.Value;
+                }
+
+                foreach (var attachment in incident.Attachments.ToList())
+                {
+                    var attachmentEntry = dbContext.Entry(attachment);
+                    if (attachmentEntry.State != EntityState.Detached)
+                    {
+                        continue; // ya tracked (Unchanged cargado o Added estampado antes)
+                    }
+
+                    var added = dbContext.Attachments.Add(attachment);
+                    added.Property(AttachmentConfiguration.IncidentIdShadowName).CurrentValue =
+                        incident.Id.Value;
+                    added.Property(AttachmentConfiguration.OrganizationIdShadowName).CurrentValue =
                         incident.OrganizationId.Value;
                 }
             }
@@ -296,5 +340,36 @@ internal static class IncidentCommentCollection
 
         var collection = (List<IncidentComment>)CommentsBackingField.GetValue(incident)!;
         collection.AddRange(comments);
+    }
+}
+
+/// <summary>
+/// Hidratación de la colección privada <c>_attachments</c> de la raíz <see cref="Incident"/>
+/// (008 T3): los adjuntos son de solo lectura hacia fuera y el mapeo es standalone SIN
+/// relación EF (integridad lógica, plan §4), de modo que la única vía de poner las hijas
+/// cargadas dentro del agregado es el campo backing que Domain reserva para ellas (mismo
+/// campo que EF usaría con <c>HasField</c> si la relación existiera — mismo patrón acotado de
+/// <see cref="IncidentCommentCollection"/>). Reflejo acotado a UN campo con verificación
+/// explícita: si Domain renombrase el campo, el fallo es claro en el arranque del primer
+/// GetAsync (nunca un adjunto silenciosamente perdido).
+/// </summary>
+internal static class AttachmentCollection
+{
+    private static readonly FieldInfo AttachmentsBackingField =
+        typeof(Incident).GetField("_attachments", BindingFlags.Instance | BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException(
+            "El campo '_attachments' de Fixedfy.Domain.Ticketing.Incident no se encontró: contrato " +
+            "del agregado 008 (colección privada de la raíz) roto — revisar Domain.Ticketing.");
+
+    /// <summary>Añade las hijas ya persistidas (ordenadas por CreatedAt DESC) a la raíz.</summary>
+    public static void Hydrate(Incident incident, IReadOnlyList<Attachment> attachments)
+    {
+        if (attachments.Count == 0)
+        {
+            return;
+        }
+
+        var collection = (List<Attachment>)AttachmentsBackingField.GetValue(incident)!;
+        collection.AddRange(attachments);
     }
 }

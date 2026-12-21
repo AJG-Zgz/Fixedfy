@@ -106,6 +106,21 @@
       "unassigned": "Unassigned",
       "auto": "Assign to me (round-robin)"
     },
+    "attachment": {
+      "heading": "Attachments",
+      "none": "There are no attachments yet.",
+      "add": "Attach a file",
+      "uploading": "Uploading file…",
+      "name": "Name",
+      "size": "Size",
+      "type": "Type",
+      "by": "Uploaded by",
+      "download": "Download",
+      "downloaded": "Saved to the app cache: {{name}}.",
+      "preview": "Preview",
+      "closePreview": "Hide",
+      "unknownName": "Untitled file"
+    },
     "comment": {
       "heading": "Comments",
       "none": "There are no comments yet.",
@@ -179,6 +194,12 @@
       "InvalidAssignee": "The assignee is not an active agent or admin in your organization.",
       "EmptyAgentPool": "Your organization has no active agents to assign.",
       "InternalCommentForbidden": "You do not have permission to write internal comments.",
+      "UploadForbidden": "You do not have permission to attach files to this incident.",
+      "Attachment": {
+        "TooLarge": "The file exceeds the 10 MB limit.",
+        "InvalidType": "That file type is not allowed.",
+        "InvalidSize": "The file is empty."
+      },
       "SessionExpired": "Your session has expired. Please sign in again.",
       "Forbidden": "You do not have permission to view or create incidents.",
       "NetworkError": "Could not reach the server. Check your connection.",

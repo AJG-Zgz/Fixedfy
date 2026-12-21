@@ -27,6 +27,8 @@ type IncidentResponse = components['schemas']['IncidentResponse'];
 type IncidentDetailResponse = components['schemas']['IncidentDetailResponse'];
 type IncidentStateResponse = components['schemas']['IncidentStateResponse'];
 type IncidentCommentResponse = components['schemas']['IncidentCommentResponse'];
+type UploadAttachmentResponse = components['schemas']['UploadAttachmentResponse'];
+type AttachmentItemResponse = components['schemas']['AttachmentItemResponse'];
 type TransitionIncidentRequest = components['schemas']['TransitionIncidentRequest'];
 type AssignIncidentRequest = components['schemas']['AssignIncidentRequest'];
 type AddIncidentCommentRequest = components['schemas']['AddIncidentCommentRequest'];
@@ -47,6 +49,10 @@ export type IncidentDetail = IncidentDetailResponse;
 export type IncidentState = IncidentStateResponse;
 /** 201 de `POST /comments`. */
 export type IncidentComment = IncidentCommentResponse;
+/** Adjunto creado (201 de `POST /{id}/attachments`, spec 008 US-1). */
+export type IncidentAttachmentUpload = UploadAttachmentResponse;
+/** Item de adjunto del detalle (008 US-3; sin clave de storage — Enmienda 1). */
+export type IncidentAttachment = AttachmentItemResponse;
 /** Entrada del timeline proyectada (proyección del AuditLog, D4). */
 export type IncidentTimelineEntry = components['schemas']['IncidentTimelineEntryResponse'];
 /** Comentario de la conversación en el detalle (D9 ya filtrado por el backend). */
@@ -72,6 +78,33 @@ export type AssignInput =
 export interface AddCommentInput {
   readonly body: string;
   readonly isInternal: boolean;
+}
+
+/**
+ * Input de subida de adjunto (008 D8: UN part `file` por request). Dos
+ * variantes según runtime, ambas con `fileName` (nombre del part; el backend
+ * lo sanea el servidor (D8) y `contentType` (MIME declarado; el backend lo confirma con
+ * magic bytes, D3 fail-closed):
+ * - `sourceUri`: URI local del fichero escogido (`file://`/`content://` del
+ *   picker de `expo-file-system`). En React Native es el camino canónico de
+ *   multipart: RCTNetworking streama el fichero desde disco (plan 008 §8: sin
+ *   buffer completo de 10 MB en JS).
+ * - `bytes`: contenido ya en memoria (tests, react-native-web/dev). Se envía
+ *   como Blob con filename.
+ */
+export type UploadAttachmentInput =
+  | { readonly fileName: string; readonly contentType: string; readonly sourceUri: string }
+  | { readonly fileName: string; readonly contentType: string; readonly bytes: Uint8Array };
+
+/** Resultado de la subida: cuerpo 201 + id resuelto (body o `Location`). */
+export interface UploadAttachmentResult {
+  readonly attachment: IncidentAttachmentUpload;
+  /**
+   * `attachment.id` del 201; si el cuerpo no lo trajera (contrato defensivo),
+   * último segmento de `Location: …/attachments/{attachmentId}`. Vacío si
+   * ninguna fuente lo resuelve.
+   */
+  readonly attachmentId: string;
 }
 
 export interface IncidentsListFilters {
@@ -133,6 +166,22 @@ export interface TicketingApi {
    * `InternalCommentForbidden` · 409 (D8, en `Closed`) · 400 (vacío/>5.000) · 404.
    */
   readonly addComment: (id: string, input: AddCommentInput) => Promise<IncidentComment>;
+  /**
+   * `POST /incidents/{id}/attachments` (spec 008 US-1): multipart con UN part
+   * `file` (D8). Errores normalizados: 403 `UploadForbidden`/`QuotaExceeded` ·
+   * 409 `InvalidTransition` (D2, `Closed`) · 413 `Attachment.TooLarge` · 415
+   * `Attachment.InvalidType` · 422 `Attachment.InvalidSize` · 404 uniforme.
+   */
+  readonly uploadIncidentAttachment: (
+    id: string,
+    input: UploadAttachmentInput,
+  ) => Promise<UploadAttachmentResult>;
+  /**
+   * `GET /incidents/{id}/attachments/{attachmentId}` (008 US-2, Enmienda 1):
+   * bytes autenticados por `attachmentId` (el `storageKey` jamás viaja al
+   * cliente). 404 uniforme sin oráculo (ajeno, inexistente o sin `Incident:View`).
+   */
+  readonly downloadIncidentAttachment: (id: string, attachmentId: string) => Promise<Uint8Array>;
 }
 
 /** `Location: /api/v1/incidents/{id}` → id (último segmento). '' si no aplica. */
@@ -141,6 +190,61 @@ function incidentIdFromLocation(response: Response): string {
   const match = /\/incidents\/([^/?#]+)/iu.exec(location);
   return match?.[1] ?? '';
 }
+
+/** `Location: …/attachments/{attachmentId}` → attachmentId. '' si no aplica. */
+function attachmentIdFromLocation(response: Response): string {
+  const location = response.headers.get('Location') ?? '';
+  const match = /\/attachments\/([^/?#]+)/iu.exec(location);
+  return match?.[1] ?? '';
+}
+
+/**
+ * Parte binaria del part `file` según runtime (008 D8, UN solo part):
+ * - `sourceUri` → objeto RN canónico `{uri, name, type}`: RCTNetworking lo
+ *   streama desde disco (no carga 10 MB en JS). El objeto NO forma parte del
+ *   tipo DOM de `FormData.append` por eso se proyecta en el punto de montaje.
+ * - `bytes` → `Blob` con el MIME declarado (tests/web/dev; el backend confirma
+ *   con magic bytes, D3 fail-closed).
+ * Pura e independiente de `FormData` para poder testear ambas variantes.
+ */
+export type AttachmentFilePart =
+  | { readonly uri: string; readonly name: string; readonly type: string }
+  | Blob;
+
+export function attachmentFilePart(input: UploadAttachmentInput): AttachmentFilePart {
+  if ('sourceUri' in input) {
+    return { uri: input.sourceUri, name: input.fileName, type: input.contentType };
+  }
+  // `slice()` (copia) proyecta `Uint8Array<ArrayBuffer>` exigible por `BlobPart`
+  // en TS ≥5.7: un `ArrayBufferLike` (SharedArrayBuffer posible) no es BlobPart.
+  return new Blob([input.bytes.slice()], { type: input.contentType });
+}
+
+/**
+ * FormData del request multipart (un part `file`). En React Native el `Blob`
+ * global tampoco cabe en la firma DOM de `append(name, value, filename)` para
+ * objetos `{uri}` — se proyecta en la frontera con un cast documentado (el
+ * runtime RN reconoce esa forma como fichero). Sin `any` (AGENTS.md §5).
+ */
+export function buildAttachmentForm(input: UploadAttachmentInput): FormData {
+  const form = new FormData();
+  const part = attachmentFilePart(input);
+  if (part instanceof Blob) {
+    form.append('file', part, input.fileName);
+  } else {
+    form.append('file', part as unknown as string);
+  }
+  return form;
+}
+
+/**
+ * openapi-typescript mapea `format: binary` (part `file` del multipart) a
+ * `string`. El transporte real es `FormData`: openapi-fetch detecta la
+ * instancia y la pasa tal cual, SIN fijar `Content-Type: application/json`
+ * (el runtime añade `multipart/form-data; boundary=…`). El cast vive SOLO
+ * aquí, en la frontera del contrato binario.
+ */
+type AttachmentMultipartBody = { readonly file: string };
 
 /** Construye la API del feature sobre el cliente generado (inyectable en tests). */
 export function createTicketingApi(client: FixedfyApiClient): TicketingApi {
@@ -283,6 +387,57 @@ export function createTicketingApi(client: FixedfyApiClient): TicketingApi {
           throw ticketingErrorFromResponse(error, response);
         }
         return data;
+      } catch (cause) {
+        throw toTicketingError(cause);
+      }
+    },
+
+    async uploadIncidentAttachment(
+      id: string,
+      input: UploadAttachmentInput,
+    ): Promise<UploadAttachmentResult> {
+      try {
+        // UN part `file` (D8); el filename viaja en el propio part (el backend
+        // lo sanea y persiste, D4/D8). El MIME declarado es orientativo: la
+        // autoridad son las magic bytes del servidor (D3, 415 fail-closed).
+        const form = buildAttachmentForm(input);
+        const { data, error, response } = await client.POST(
+          '/api/v1/incidents/{id}/attachments',
+          {
+            params: { path: { id } },
+            body: form as unknown as AttachmentMultipartBody,
+          },
+        );
+        if (!response.ok || data === undefined) {
+          // 403 UploadForbidden/QuotaExceeded · 409 InvalidTransition (D2) ·
+          // 413 Attachment.TooLarge · 415 Attachment.InvalidType · 422
+          // Attachment.InvalidSize · 404 IncidentNotFound (uniforme).
+          throw ticketingErrorFromResponse(error, response);
+        }
+        const bodyId = typeof data.id === 'string' ? data.id.trim() : '';
+        return {
+          attachment: data,
+          attachmentId: bodyId !== '' ? bodyId : attachmentIdFromLocation(response),
+        };
+      } catch (cause) {
+        throw toTicketingError(cause);
+      }
+    },
+
+    async downloadIncidentAttachment(id: string, attachmentId: string): Promise<Uint8Array> {
+      try {
+        // Binario autenticado por attachmentId (Enmienda 1: sin storageKey ni
+        // URL pública). `parseAs: 'arrayBuffer'` evita el módulo Blob de RN;
+        // los bytes vuelven SIEMPRE por el api-client (ciclo 401→refresh de
+        // 002 incluido). 404 uniforme (incidente/adjunto ajeno o sin View).
+        const { data, error, response } = await client.GET(
+          '/api/v1/incidents/{id}/attachments/{attachmentId}',
+          { params: { path: { id, attachmentId } }, parseAs: 'arrayBuffer' },
+        );
+        if (!response.ok || data === undefined) {
+          throw ticketingErrorFromResponse(error, response);
+        }
+        return new Uint8Array(data);
       } catch (cause) {
         throw toTicketingError(cause);
       }

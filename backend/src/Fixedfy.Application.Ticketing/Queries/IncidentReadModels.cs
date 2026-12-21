@@ -48,11 +48,13 @@ public sealed record IncidentListItem(
 }
 
 /// <summary>
-/// Detalle read-only de una incidencia (specs 006 US-3 y 007 US-4): cuerpo completo CON
+/// Detalle read-only de una incidencia (specs 006 US-3, 007 US-4 y 008 US-3): cuerpo completo CON
 /// <c>Description</c> (Markdown crudo; el render seguro texto-plano es de presentación, D2), el
 /// mismo enriquecimiento que la lista y, NUEVO en 007, el ciclo de vida: asignación
 /// (<c>assigned-to</c>/<c>assigned-to-email</c>/<c>assigned-at</c>), conversación (<see cref="Comments"/>) y
-/// <see cref="Timeline"/> (proyección del AuditLog, D4).
+/// <see cref="Timeline"/> (proyección del AuditLog, D4). NUEVO en 008, los <see cref="Attachments"/>:
+/// metadatos de los adjuntos de la incidencia (hijas vía raíz, spec 008 §3) en orden DESC por
+/// creación con el email del uploader por join en lectura (D8).
 /// </summary>
 /// <remarks>
 /// <b>D9 en lectura (sin oráculo)</b>: los comentarios INTERNOS solo aparecen si el caller tiene
@@ -75,6 +77,7 @@ public sealed record IncidentDetail(
     DateTimeOffset? AssignedAt,
     IReadOnlyList<IncidentCommentItem> Comments,
     IReadOnlyList<TimelineEntry> Timeline,
+    IReadOnlyList<AttachmentItem> Attachments,
     Guid CreatedBy,
     string CreatedByEmail,
     DateTimeOffset CreatedAt,
@@ -89,6 +92,14 @@ public sealed record IncidentDetail(
         var comments = incident.Comments
             .Where(comment => includeInternalComments || !comment.IsInternal)
             .Select(comment => IncidentCommentItem.From(comment, enrichment))
+            .ToArray();
+
+        // US-3 (008): adjuntos DESC por creación (los últimos primero). Desempate por Id para
+        // un orden DETERMINISTA e independiente de collations del motor (dual-BD, AGENTS §4).
+        var attachments = incident.Attachments
+            .OrderByDescending(attachment => attachment.CreatedAt)
+            .ThenByDescending(attachment => attachment.Id.Value)
+            .Select(attachment => AttachmentItem.From(attachment, enrichment))
             .ToArray();
 
         return new IncidentDetail(
@@ -108,11 +119,39 @@ public sealed record IncidentDetail(
             incident.AssignedAt,
             comments,
             timeline,
+            attachments,
             incident.CreatedBy.Value,
             enrichment.UserEmails.GetValueOrDefault(incident.CreatedBy.Value, string.Empty),
             incident.CreatedAt,
             incident.UpdatedAt);
     }
+}
+
+/// <summary>
+/// Adjunto proyectado en el detalle (spec 008, US-3): metadatos — id, nombre SANEADO, content-type
+/// canónico de la allowlist D3, tamaño, uploader con email por join en lectura (D8: dato interno
+/// del tenant; id huérfano → cadena vacía) y fecha de creación. SIN la clave de storage (D4:
+/// opaca; la descarga usa la ruta propia <c>GET /api/v1/attachments/{key}</c> — la clave jamás
+/// se expone en el listado del detalle). El incidente propietario es el propio detalle (la
+/// entidad hija no lo porta: la relación la fija la raíz).
+/// </summary>
+public sealed record AttachmentItem(
+    Guid Id,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    Guid UploadedBy,
+    string UploadedByEmail,
+    DateTimeOffset CreatedAt)
+{
+    internal static AttachmentItem From(Attachment attachment, IncidentEnrichment enrichment) => new(
+        attachment.Id.Value,
+        attachment.FileName.Value,
+        attachment.ContentType.Value,
+        attachment.SizeBytes,
+        attachment.UploadedBy.Value,
+        enrichment.UserEmails.GetValueOrDefault(attachment.UploadedBy.Value, string.Empty),
+        attachment.CreatedAt);
 }
 
 /// <summary>

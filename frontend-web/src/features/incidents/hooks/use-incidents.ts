@@ -158,6 +158,32 @@ export function useAddIncidentComment() {
   });
 }
 
+/* ────────────────────────────── Spec 008 (T5): adjuntos ────────────────────────────── */
+
+interface UploadAttachmentVariables {
+  readonly id: string;
+  readonly file: File;
+}
+
+/**
+ * Subida de adjunto (spec 008 US-1). Solo invalida el DETALLE: `attachments`
+ * viaja en su lectura canónica (008 §5) y la LISTA no cambia de proyección
+ * (los adjuntos no están en el item de lista — mismo criterio que el
+ * comentario de 007). El 201 se descarta tras invalidar: la fuente de verdad
+ * del listado (orden DESC incluido) es la relectura del detalle.
+ */
+export function useUploadIncidentAttachment() {
+  const queryClient = useQueryClient();
+  const sessionId = useAuthStore((state) => state.sessionId);
+  return useMutation({
+    mutationFn: ({ id, file }: UploadAttachmentVariables) =>
+      incidentsApi.uploadIncidentAttachment(id, file),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: incidentQueryKey(sessionId, variables.id) });
+    },
+  });
+}
+
 /**
  * Pool visible para el selector manual (solo TenantAdmin, ver capacidades):
  * members Agent/TenantAdmin ACTIVOS del tenant vía `GET /users` de 003 (expose

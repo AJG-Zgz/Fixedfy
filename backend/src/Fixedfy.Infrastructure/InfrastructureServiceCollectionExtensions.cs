@@ -3,6 +3,7 @@ using Fixedfy.Application.Identity.Options;
 using Fixedfy.Application.Identity.Ports;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
+using Fixedfy.Application.Ticketing.Files;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Identity;
 using Fixedfy.Infrastructure.Billing;
@@ -396,6 +397,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IUserDirectory, EfUserDirectory>();
         services.AddScoped<IIncidentReadEnricher, EfIncidentReadEnricher>();
         services.AddScoped<IIncidentAuditLogger, EfIncidentAuditLogger>();
+        services.AddScoped<IAttachmentReader, EfAttachmentReader>(); // spec 008 (T3): lookup D5
 
         // Spec 007 (T3): puertos del ciclo de vida — el orquestador ya ratificó que los 361
         // fails de Api.Tests son por DI pendiente de estos registros (patrón de 006).
@@ -405,6 +407,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ITenantRoleReader, EfTenantRoleReader>();         // US-1: matriz D2
         services.AddScoped<ITenantPermissionReader, EfTenantPermissionReader>(); // US-2/US-3: D9
         services.AddScoped<IIncidentTimelineReader, EfIncidentTimelineReader>(); // US-4: proyección D4
+
+        // Spec 008 (T4 — defecto de composición destapado por los primeros tests de Api):
+        // el handler de subida (T2) consume IFileContentValidator (allowlist D3 + magic bytes
+        // fail-closed) y NADIE lo registraba: cualquier host REAL fallaba al construir el
+        // IRequestHandler (los tests de Application lo construyen a mano y no ejercitan DI).
+        // Servicio PURO y sin estado (solo lee el stream que le entrega la petición) → Singleton.
+        services.TryAddSingleton<IFileContentValidator, FileContentValidator>();
 
         return services;
     }

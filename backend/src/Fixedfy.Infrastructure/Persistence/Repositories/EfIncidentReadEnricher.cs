@@ -10,8 +10,9 @@ namespace Fixedfy.Infrastructure.Persistence.Repositories;
 /// Enriquecimiento de lectura de incidencias por joins EN LOTE (spec 006 D6/D8 y 007; implementa
 /// el puerto exacto <see cref="IIncidentReadEnricher"/>): resuelve los nombres VIVOS de la
 /// taxonomía 005 (renombrar actualiza las listas; snapshot congelado no — D6) y los emails de
-/// USUARIO (007: CREADOR, ASIGNADO y AUTOR de cada comentario cargado de la conversación — la
-/// conversación llega en el lote vía <c>Incident.Comments</c> cuando la raíz se leyó con
+/// USUARIO (007: CREADOR, ASIGNADO y AUTOR de cada comentario cargado de la conversación; 008:
+/// UPLOADER de cada adjunto cargado de la raíz — la conversación y los adjuntos llegan en el
+/// lote vía <c>Incident.Comments</c>/<c>Incident.Attachments</c> cuando la raíz se leyó con
 /// <c>EfIncidentRepository.GetAsync</c>) con la MENOR cantidad de consultas por lote (3
 /// consultas acotadas por los ids del lote), sin exponer <c>DbContext</c> a Application
 /// (AGENTS §2). Los ids no resueltos dentro del tenant (dato huérfano o cross-tenant —
@@ -53,6 +54,8 @@ public sealed class EfIncidentReadEnricher(FixedfyDbContext dbContext) : IIncide
 
         // Nombres VIVOS de la taxonomía del propio tenant (D6): activos e inactivos (el
         // incidente puede referenciar una entrada desactivada DESPUÉS de su creación).
+        // 008: el lote de emails incluye TAMBIÉN el uploader de cada adjunto cargado de la
+        // raíz (la semántica de ausencia — huérfano → cadena vacía en Application — no cambia).
         var categoryIds = incidents.Select(incident => incident.CategoryId).Distinct().ToList();
         var categoryNames = await dbContext.Categories
             .Where(category => category.OrganizationId == organizationId && categoryIds.Contains(category.Id))
@@ -100,6 +103,13 @@ public sealed class EfIncidentReadEnricher(FixedfyDbContext dbContext) : IIncide
             foreach (var comment in incident.Comments)
             {
                 actorGuids.Add(comment.AuthorId.Value);
+            }
+
+            // Uploaders de los adjuntos (008 US-3): la colección de la raíz llega cargada en el
+            // detalle (GetAsync); el email alimenta attachment-item uploaded-by-email.
+            foreach (var attachment in incident.Attachments)
+            {
+                actorGuids.Add(attachment.UploadedBy.Value);
             }
         }
 

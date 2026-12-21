@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Fixedfy API",
-    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: organizaciones + users + me/change-password), specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify; RGPD me/export y DELETE /me), specs/005 (ticketing-taxonomy: categorias y prioridades del tenant, sin borrado fisico), specs/006 (ticketing-create-incident: crear/listar/detalle de incidencias con cuota y contador de referencias) y specs/007 (ticketing-lifecycle: transiciones de estado, asignacion manual/round-robin, comentarios publico/interno y timeline en el detalle) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api con operationIds camel en TODO el doc vivo y Location/401 declarativos de las mutaciones (T8): es la fuente UNICA de regeneración del api-client web y móvil; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
+    "description": "Mini OpenAPI de la superficie operativa de specs/001 (GET /, /health/live, /health/ready), specs/002 (auth), specs/003 (tenancy: organizaciones + users + me/change-password), specs/004 (identity-2fa: login en dos pasos, me/2fa/* y challenge verify; RGPD me/export y DELETE /me), specs/005 (ticketing-taxonomy: categorias y prioridades del tenant, sin borrado fisico), specs/006 (ticketing-create-incident: crear/listar/detalle de incidencias con cuota y contador de referencias) specs/007 (ticketing-lifecycle: transiciones de estado, asignacion manual/round-robin, comentarios publico/interno y timeline en el detalle) y specs/008 (file-attachments: adjuntos de la incidencia — subida multipart validada con allowlist D3 + magic bytes fail-closed, cuota y saneado del filename; listado de metadatos en el detalle; y descarga segura por attachmentId con cabeceras D5 — la clave de storage JAMAS sale del backend, Enmienda 1) con JSON kebab-case del delta api-foundation. Espejo del contrato implementado en backend/src/Fixedfy.Api con operationIds camel en TODO el doc vivo y Location/401 declarativos de las mutaciones (T8): es la fuente UNICA de regeneración del api-client web y móvil; CI (tarea 9.x) generará contra /swagger/v1/swagger.json real con este mismo pipeline.",
     "version": "v1"
   },
   "servers": [
@@ -382,7 +382,11 @@
             "description": "Filtro por estado de membership (contrato en minusculas)",
             "schema": {
               "type": "string",
-              "enum": ["invited", "active", "deactivated"]
+              "enum": [
+                "invited",
+                "active",
+                "deactivated"
+              ]
             }
           },
           {
@@ -392,7 +396,11 @@
             "description": "Filtro por rol de membership (VO sensible a mayusculas)",
             "schema": {
               "type": "string",
-              "enum": ["TenantAdmin", "Agent", "Reporter"]
+              "enum": [
+                "TenantAdmin",
+                "Agent",
+                "Reporter"
+              ]
             }
           }
         ],
@@ -572,8 +580,8 @@
               }
             }
           },
-          "403": {
-            "description": "Sin permiso User:Manage o sin membership activa",
+          "401": {
+            "description": "Sin access token Bearer valido (o caducado): problem+json",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -582,8 +590,8 @@
               }
             }
           },
-          "401": {
-            "description": "Sin access token Bearer valido (o caducado): problem+json",
+          "403": {
+            "description": "Sin permiso User:Manage o sin membership activa",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1763,8 +1771,8 @@
               }
             }
           },
-          "422": {
-            "description": "Regla de negocio uniforme, sin oráculo (InvalidAssignee: Reporter/inactivo/ajeno/Guid vacío; EmptyAgentPool: tenant sin Agents activos para round-robin)",
+          "415": {
+            "description": "Content-Type no soportado",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1773,8 +1781,8 @@
               }
             }
           },
-          "415": {
-            "description": "Content-Type no soportado",
+          "422": {
+            "description": "Regla de negocio uniforme, sin oráculo (InvalidAssignee: Reporter/inactivo/ajeno/Guid vacío; EmptyAgentPool: tenant sin Agents activos para round-robin)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1883,6 +1891,226 @@
           },
           "415": {
             "description": "Content-Type no soportado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/attachments": {
+      "post": {
+        "operationId": "createIncidentAttachment",
+        "summary": "Sube UN adjunto a la incidencia (multipart/form-data con EXACTAMENTE un part \"file\"; permiso Incident:Comment, D1; bloqueado en Closed, D2; allowlist D3 con magic bytes fail-closed y límite 10 MB; specs 008 US-1)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador de la incidencia receptora (id de otra organización => 404 sin filtrar existencias)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "multipart/form-data con EXACTAMENTE un part \"file\" (D8): el filename del part se sanea en Application (D8) y el MIME declarado debe pertenecer a la allowlist D3 (magic bytes fail-closed).",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "El fichero (allowlist D3: pdf, png, jpeg, gif, webp, txt, csv, zip, docx, xlsx; ≤ 10 MB)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Adjunto creado; Location /api/v1/incidents/{id}/attachments/{attachmentId} (el cliente SOLO conoce el attachmentId; la clave de storage JAMÁS sale del backend, Enmienda 1)",
+            "headers": {
+              "Location": {
+                "description": "URI del adjunto creado",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadAttachmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación de forma (ValidationFailed: sin un único part \"file\"; defensivo AttachmentFileName.*)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin access token Bearer válido (o caducado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso Incident:Comment (UploadForbidden) o cuota de storage agotada (QuotaExceeded, D6: con Billing off nunca ocurre)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incidencia en Closed (InvalidTransition, D2: el historial queda congelado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Fichero por encima de 10 MB (Attachment.TooLarge, D3: capado temprano por Content-Length y cap de buffer por sección)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "MIME declarado fuera de la allowlist D3 o magic bytes que no lo confirman (Attachment.InvalidType, fail-closed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fichero vacío de 0 bytes (Attachment.InvalidSize: el agregado exige SizeBytes > 0)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/attachments/{attachmentId}": {
+      "get": {
+        "operationId": "downloadAttachment",
+        "summary": "Descarga el contenido del adjunto de la incidencia (permiso Incident:View resuelto sobre la incidencia propietaria; 404 uniforme sin oráculo; cabeceras D5: nosniff + CSP sandbox + Content-Disposition con filename saneado; inline SOLO imágenes seguras; specs 008 US-2, Enmienda 1)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador de la incidencia propietaria",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del adjunto (el cliente SOLO conoce este id; la clave de storage JAMÁS sale del backend)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contenido del adjunto con el Content-type CANÓNICO de la allowlist D3 y las cabeceras seguras de la descarga (D5)",
+            "headers": {
+              "X-Content-Type-Options": {
+                "description": "Fijo 'nosniff': el navegador jamás adivina el tipo por sniffing (D5).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "description": "Fijo 'sandbox': el contenido servido no puede ejecutar scripts del sitio (D5).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "description": "'inline' SOLO para imágenes seguras (png/jpeg/gif/webp); 'attachment' para el resto. El filename SIEMPRE es el SANEADO de la subida (D8) y viaja también en filename*=UTF-8'' (RFC 5987).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin access token Bearer válido (o caducado)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incidencia o adjunto inexistente, de otra organización, ajeno a esta incidencia o caller sin Incident:View (IncidentNotFound; idéntico en todos los casos, sin oráculo)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2329,11 +2557,19 @@
     "schemas": {
       "HealthStatus": {
         "type": "string",
-        "enum": ["healthy", "degraded"]
+        "enum": [
+          "healthy",
+          "degraded"
+        ]
       },
       "RootResponse": {
         "type": "object",
-        "required": ["service-name", "api-version", "docs-url", "health-url"],
+        "required": [
+          "service-name",
+          "api-version",
+          "docs-url",
+          "health-url"
+        ],
         "properties": {
           "service-name": {
             "type": "string"
@@ -2351,7 +2587,9 @@
       },
       "HealthLiveResponse": {
         "type": "object",
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "$ref": "#/components/schemas/HealthStatus"
@@ -2371,7 +2609,9 @@
       },
       "HealthReadyResponse": {
         "type": "object",
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "$ref": "#/components/schemas/HealthStatus"
@@ -2383,7 +2623,10 @@
       },
       "LoginRequest": {
         "type": "object",
-        "required": ["email", "password"],
+        "required": [
+          "email",
+          "password"
+        ],
         "properties": {
           "email": {
             "type": "string",
@@ -2397,7 +2640,12 @@
       },
       "AuthResponse": {
         "type": "object",
-        "required": ["access-token", "expires-in", "password-change-required", "two-factor-required"],
+        "required": [
+          "access-token",
+          "expires-in",
+          "password-change-required",
+          "two-factor-required"
+        ],
         "properties": {
           "access-token": {
             "type": "string"
@@ -2419,7 +2667,11 @@
       "TwoFactorChallengeResponse": {
         "type": "object",
         "description": "US-2 (spec 004): cuerpo REDUCIDO del primer paso del login con 2FA habilitada. SIN access-token y SIN cookie refresh: la sesion la emite auth/2fa/verify",
-        "required": ["two-factor-required", "two-factor-token", "expires-in"],
+        "required": [
+          "two-factor-required",
+          "two-factor-token",
+          "expires-in"
+        ],
         "properties": {
           "two-factor-required": {
             "type": "boolean",
@@ -2481,7 +2733,10 @@
       "TwoFactorSetupResponse": {
         "type": "object",
         "description": "US-1 (spec 004): secreto Base32 (160 bits) y URI otpauth para el QR. Se muestran UNA sola vez; el servidor solo persiste la cifra AES-256-GCM. Nunca en logs ni estado persistido del cliente",
-        "required": ["secret", "otpauth-uri"],
+        "required": [
+          "secret",
+          "otpauth-uri"
+        ],
         "properties": {
           "secret": {
             "type": "string",
@@ -2496,7 +2751,9 @@
       "RecoveryCodesResponse": {
         "type": "object",
         "description": "Bloque de 10 codigos de recuperacion en claro (formato xxxxx-xxxxx): se muestran UNA sola vez, en el servidor solo persisten hashes HMAC-SHA256",
-        "required": ["recovery-codes"],
+        "required": [
+          "recovery-codes"
+        ],
         "properties": {
           "recovery-codes": {
             "type": "array",
@@ -2508,7 +2765,13 @@
       },
       "UserListItemResponse": {
         "type": "object",
-        "required": ["id", "email", "role", "status", "created-at"],
+        "required": [
+          "id",
+          "email",
+          "role",
+          "status",
+          "created-at"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -2559,7 +2822,13 @@
       },
       "InviteUserResponse": {
         "type": "object",
-        "required": ["id", "email", "role", "status", "password-change-required"],
+        "required": [
+          "id",
+          "email",
+          "role",
+          "status",
+          "password-change-required"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -2599,7 +2868,12 @@
       },
       "ManageUserResponse": {
         "type": "object",
-        "required": ["id", "role", "status", "password-change-required"],
+        "required": [
+          "id",
+          "role",
+          "status",
+          "password-change-required"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -2634,7 +2908,9 @@
       },
       "ProblemDetails": {
         "type": "object",
-        "required": ["code"],
+        "required": [
+          "code"
+        ],
         "properties": {
           "type": {
             "type": "string"
@@ -2675,7 +2951,12 @@
       },
       "CategoryResponse": {
         "type": "object",
-        "required": ["id", "name", "is-active", "created-at"],
+        "required": [
+          "id",
+          "name",
+          "is-active",
+          "created-at"
+        ],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -2749,7 +3030,13 @@
       },
       "PriorityResponse": {
         "type": "object",
-        "required": ["id", "name", "sort-order", "is-active", "created-at"],
+        "required": [
+          "id",
+          "name",
+          "sort-order",
+          "is-active",
+          "created-at"
+        ],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -2851,7 +3138,12 @@
       },
       "ProvisionOrganizationResponse": {
         "type": "object",
-        "required": ["id", "name", "slug", "created-at"],
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "created-at"
+        ],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -3230,6 +3522,104 @@
           }
         }
       },
+      "UploadAttachmentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Adjunto creado (201 de POST /api/v1/incidents/{id}/attachments); SIN clave de storage ni ruta física (D4 + Enmienda 1: la descarga usa el attachmentId con la propia incidencia)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del adjunto (attachmentId): va en la cabecera Location y en la ruta de descarga",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "incident-id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador de la incidencia receptora",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "file-name": {
+            "type": "string",
+            "description": "Nombre del fichero SANEADO (D8: separadores/control/traversal eliminados y persistido tal cual)",
+            "example": "informe-junio.pdf"
+          },
+          "content-type": {
+            "type": "string",
+            "description": "Content-type CANÓNICO de la allowlist D3 (el que confirman las magic bytes, no el declarado por el cliente)",
+            "example": "application/pdf"
+          },
+          "size-bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tamaño real en bytes (> 0 y ≤ 10 MB, D3)",
+            "example": 2048
+          },
+          "uploaded-by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del uploader (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "uploaded-by-email": {
+            "type": "string",
+            "description": "Email del uploader (join; cadena vacía si el id no se resuelve dentro del tenant)",
+            "example": "reporter@fixedfy.test"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento de la subida (UTC)",
+            "example": "2026-12-16T10:07:00Z"
+          }
+        }
+      },
+      "AttachmentItemResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Adjunto de la incidencia en el detalle (specs 008 US-3); SIN clave de storage ni ruta física (D4 + Enmienda 1: la descarga usa GET /api/v1/incidents/{id}/attachments/{attachmentId})",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del adjunto (attachmentId): con la propia incidencia resuelve la descarga",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "file-name": {
+            "type": "string",
+            "description": "Nombre del fichero SANEADO (D8: separadores/control/traversal eliminados y persistido tal cual)",
+            "example": "informe-junio.pdf"
+          },
+          "content-type": {
+            "type": "string",
+            "description": "Content-type CANÓNICO de la allowlist D3 (el que confirman las magic bytes, no el declarado por el cliente)",
+            "example": "application/pdf"
+          },
+          "size-bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tamaño real en bytes (> 0 y ≤ 10 MB, D3)",
+            "example": 2048
+          },
+          "uploaded-by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del uploader (dato interno del tenant, D8)",
+            "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
+          },
+          "uploaded-by-email": {
+            "type": "string",
+            "description": "Email del uploader (join; cadena vacía si el id no se resuelve dentro del tenant)",
+            "example": "reporter@fixedfy.test"
+          },
+          "created-at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento de la subida (UTC); el listado va en orden DESC por este campo",
+            "example": "2026-12-16T10:07:00Z"
+          }
+        }
+      },
       "IncidentDetailResponse": {
         "type": "object",
         "additionalProperties": false,
@@ -3339,6 +3729,13 @@
             "format": "date-time",
             "nullable": true,
             "description": "Ultima modificacion (UTC); null hasta la primera mutacion"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentItemResponse"
+            },
+            "description": "Adjuntos de la incidencia (metadatos DESC por creación, specs 008 US-3; SIN clave de storage: la descarga va por /api/v1/incidents/{id}/attachments/{attachmentId})"
           }
         }
       },

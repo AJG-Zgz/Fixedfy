@@ -10,8 +10,10 @@ namespace Fixedfy.Domain.Ticketing;
 /// (siempre <see cref="IncidentStatus.Open"/>); 007 añade el ciclo de vida: transiciones
 /// (máquina D5 vía <see cref="IncidentStatus.CanTransitionTo"/> + matriz de roles D2
 /// codificada como flags que Application resuelve — Domain no conoce roles), asignación
-/// (D7: sin desasignación ni reasignación en MVP) y comentarios como entidad hija
-/// <see cref="IncidentComment"/> (solo vía raíz; bloqueados en Closed, D8).
+/// (D7: sin desasignación ni reasignación en MVP), comentarios como entidad hija
+/// <see cref="IncidentComment"/> (solo vía raíz; bloqueados en Closed, D8-007) y adjuntos
+/// como entidad hija <see cref="Attachment"/> (solo vía raíz; bloqueados en Closed,
+/// D2-008 — mismo código <c>Incident.InvalidTransition</c>: el historial queda congelado).
 /// La unicidad de <see cref="Reference"/> por tenant la arbitran el contador atómico de
 /// Infrastructure y el índice único <c>(OrganizationId, Reference)</c> de BD (D1): Domain
 /// solo valida la forma y genera la siguiente desde el contador con
@@ -59,12 +61,22 @@ public sealed class Incident : AggregateRoot<IncidentId>
 
     private readonly List<IncidentComment> _comments = [];
 
+    private readonly List<Attachment> _attachments = [];
+
     /// <summary>
     /// Comentarios de la conversación (entidad hija, spec 007 §3). Solo lectura hacia fuera:
     /// el crecimiento es exclusivamente vía raíz (<see cref="AddComment"/>); Infrastructure
     /// configura el acceso por campo para EF Core.
     /// </summary>
     public IReadOnlyCollection<IncidentComment> Comments => _comments.AsReadOnly();
+
+    /// <summary>
+    /// Adjuntos de la incidencia (entidad hija, spec 008 §3). Solo lectura hacia fuera: el
+    /// crecimiento es exclusivamente vía raíz (<see cref="AddAttachment"/>); Infrastructure
+    /// hidrata por el campo privado con la misma mecánica de comentarios (integridad
+    /// lógica, sin relación EF).
+    /// </summary>
+    public IReadOnlyCollection<Attachment> Attachments => _attachments.AsReadOnly();
 
     private Incident() { } // EF Core
 
@@ -249,5 +261,61 @@ public sealed class Incident : AggregateRoot<IncidentId>
         AddDomainEvent(new IncidentCommented(Id, OrganizationId, comment.Id, authorId, isInternal, clock.UtcNow));
 
         return Result.Success(comment);
+    }
+
+    /// <summary>
+    /// Añade un adjunto a la incidencia (spec 008, US-1; D2/D3/D4/D9). La entidad hija se
+    /// crea SOLO vía la raíz (AGENTS §2) y la colección se expone de solo lectura.
+    /// Reglas: bloqueado en <see cref="IncidentStatus.Closed"/> (D2-008 — MISMO código
+    /// <c>Incident.InvalidTransition</c> que la máquina y los comentarios de 007: el
+    /// historial queda congelado); la FORMA la validan los VOs y se PROPAGA su propio error
+    /// (<c>StorageKey.*</c>/<c>AttachmentFileName.*</c>/<c>StoredContentType.*</c>); el
+    /// tamaño se valida aquí como invariante del agregado (&gt; 0 →
+    /// <c>Attachment.InvalidSize</c>; ≤ <see cref="Attachment.MaxSizeBytes"/>, 10 MB exactos
+    /// permitidos → <c>Attachment.TooLarge</c>, el MISMO código que el 413 de D3 en API —
+    /// Application además lo capta antes con el stream real; aquí es la barrera de forma).
+    /// La validación de contenido real (allowlist + magic bytes), la cuota (D6) y la
+    /// persistencia por <c>IFileStorage</c> son de Application — Domain recibe la clave ya
+    /// generada por el puerto y solo valida forma. Emite exactamente un
+    /// <see cref="IncidentAttachmentAdded"/> SIN nombre ni content-type (D9, sin PII).
+    /// </summary>
+    public Result<Attachment> AddAttachment(string storageKey, string fileName, string contentType,
+        long sizeBytes, ActorId uploadedBy, IDateTimeProvider clock)
+    {
+        if (Status == IncidentStatus.Closed)
+            return Result.Failure<Attachment>(new Error("Incident.InvalidTransition", "Attachments are not allowed on a closed incident"));
+
+        var storageKeyResult = StorageKey.Create(storageKey);
+        if (storageKeyResult.IsFailure)
+            return Result.Failure<Attachment>(storageKeyResult.Error);
+
+        var fileNameResult = AttachmentFileName.Create(fileName);
+        if (fileNameResult.IsFailure)
+            return Result.Failure<Attachment>(fileNameResult.Error);
+
+        var contentTypeResult = StoredContentType.Create(contentType);
+        if (contentTypeResult.IsFailure)
+            return Result.Failure<Attachment>(contentTypeResult.Error);
+
+        if (sizeBytes <= 0)
+            return Result.Failure<Attachment>(new Error("Attachment.InvalidSize", "Attachment size must be greater than zero"));
+
+        if (sizeBytes > Attachment.MaxSizeBytes)
+            return Result.Failure<Attachment>(new Error("Attachment.TooLarge", $"Attachment size cannot exceed {Attachment.MaxSizeBytes} bytes"));
+
+        var attachment = new Attachment(
+            storageKeyResult.Value,
+            fileNameResult.Value,
+            contentTypeResult.Value,
+            sizeBytes,
+            uploadedBy,
+            clock);
+
+        _attachments.Add(attachment);
+        UpdatedAt = clock.UtcNow;
+
+        AddDomainEvent(new IncidentAttachmentAdded(Id, OrganizationId, attachment.Id, sizeBytes, uploadedBy, clock.UtcNow));
+
+        return Result.Success(attachment);
     }
 }

@@ -90,6 +90,13 @@ public sealed class IncidentAuditingBehavior<TRequest, TResponse>(
             return DescribeComment(comment, response);
         }
 
+        // 008 US-1: subida de adjunto (diff {attachment-id, file-name-saneado, size-bytes} —
+        // JAMÁS el contenido, §10/D9).
+        if (request is UploadIncidentAttachmentCommand upload)
+        {
+            return DescribeAttachment(upload, response);
+        }
+
         // Lecturas (y cualquier comando futuro que no toque incidencias): sin auditoría.
         return null;
     }
@@ -260,6 +267,56 @@ public sealed class IncidentAuditingBehavior<TRequest, TResponse>(
             tenantContext.TenantId,
             comment.ActorId,
             success ? "IncidentCommented" : "IncidentCommentFailed",
+            "Incident",
+            entityId,
+            diff,
+            clock.UtcNow);
+    }
+
+    /// <summary>
+    /// Subida de adjunto (spec 008, §10): en éxito, diff <c>{attachmentId, fileName, sizeBytes}</c>
+    /// — el nombre es el YA SANEADO que se persistió (el saneado ocurre ANTES de Domain, de modo
+    /// que el diff registra el dato persistido) y el tamaño son los bytes medidos; JAMÁS el
+    /// contenido del fichero. En fallo, intento forense CON el content-type declarado (de la
+    /// allowlist, acotado) y la razón, pero SIN el nombre: en un intento fallido el nombre es
+    /// contenido hostil no saneado (path traversal, relleno) y no se persiste (decisión T2).
+    /// El entityId es el INCIDENTE (el timeline D4 es por incidente; el diff de la subida
+    /// alimenta esa proyección).
+    /// </summary>
+    private IncidentAuditLogEntry DescribeAttachment(UploadIncidentAttachmentCommand upload, TResponse response)
+    {
+        var result = response as Result<Attachment>;
+        var success = result is { IsSuccess: true };
+
+        string diff;
+        string? entityId;
+        if (success)
+        {
+            var attachment = result!.Value;
+            entityId = upload.IncidentId.ToString();
+            diff = Truncate(Serialize(new
+            {
+                attachmentId = attachment.Id.Value,
+                fileName = attachment.FileName.Value, // ya saneado (persistido saneado, D8)
+                sizeBytes = attachment.SizeBytes,
+            }));
+        }
+        else
+        {
+            entityId = null;
+
+            diff = Truncate(Serialize(new
+            {
+                incidentId = upload.IncidentId,
+                contentType = upload.DeclaredContentType, // de la allowlist (validador FV): acotado
+                failureReason = result?.Error.Code,
+            }));
+        }
+
+        return new IncidentAuditLogEntry(
+            tenantContext.TenantId,
+            upload.ActorId,
+            success ? "IncidentAttachmentAdded" : "IncidentAttachmentFailed",
             "Incident",
             entityId,
             diff,

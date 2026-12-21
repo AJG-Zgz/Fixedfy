@@ -23,7 +23,10 @@ namespace Fixedfy.Api.Endpoints;
 /// <c>ProvisionRateLimited/RateLimitExceeded</c> → 429 con cabecera <c>Retry-After</c>;
 /// <c>InvalidTransition</c> → 409 (conflicto de estado); <c>PasswordChangeNotRequired</c> → 409.
 /// Los códigos de 002 (<c>Auth.*</c>) se reutilizan en change-password (401/403/429) con sus
-/// textos de <see cref="AuthTexts"/>.
+/// textos de <see cref="AuthTexts"/>. Spec 008: familia <c>Attachment.*</c> →
+/// <c>AttachmentTooLarge</c> (413) / <c>AttachmentInvalidType</c> (415) / <c>AttachmentInvalidSize</c>
+/// (422) / <c>UploadForbidden</c> (403), con textos de <see cref="AttachmentTexts"/>; forma → 400
+/// genérico.
 /// </para>
 /// <para>
 /// El <c>code</c> del contrato NO distingue si el slug/email ya existía en otra organización:
@@ -352,6 +355,42 @@ public static class TenancyProblemWriter
             return (StatusCodes.Status404NotFound, "IncidentNotFound");
         }
 
+        // ------------------------------------------------------------------ Spec 008 (T4): adjuntos
+        //
+        // Contrato ENTREGADO por T2 (AttachmentErrors, notas de enrutado HTTP documentadas): 413
+        // de TAMAÑO (D3: > 10 MB — el mismo código que el guard de forma de Domain; Application lo
+        // emite ANTES, desde el stream real; el capado temprano de la Api/T4 responde con el MISMO
+        // código), 415 de TIPO (allowlist declarada o magic bytes que no confirman — fail-closed),
+        // 422 de FICHERO VACÍO (el agregado exige SizeBytes > 0) y 403 de AUTORIZACIÓN
+        // (UploadForbidden — segunda barrera del permiso Incident:Comment, D1; la primera es la
+        // política de Api con su 403 genérico "Forbidden"). El 409 de estado (D2: Closed) NO se
+        // duplica: el código compartido Incident.InvalidTransition cae en el mapeo de 007 (misma
+        // máquina, mismo contrato) y la cuota D6 no es un Error (QuotaExceededException → handler
+        // de excepciones → 403 "QuotaExceeded", reuso de 006 sin código nuevo). El 400 de FORMA
+        // (Attachment.InvalidContent — precondición de transporte que la Api/T4 siempre cumple — y
+        // los VOs AttachmentFileName.*) → código genérico "BadRequest" SIN detail propio (patrón
+        // de los VOs de 005/006/007: la primera línea es ValidationFailed).
+        if (error.Code.StartsWith("Attachment.", StringComparison.Ordinal))
+        {
+            return error.Code switch
+            {
+                "Attachment.TooLarge" => (StatusCodes.Status413PayloadTooLarge, "AttachmentTooLarge"),
+                "Attachment.InvalidType" => (StatusCodes.Status415UnsupportedMediaType, "AttachmentInvalidType"),
+                "Attachment.InvalidSize" => (StatusCodes.Status422UnprocessableEntity, "AttachmentInvalidSize"),
+                "Attachment.UploadForbidden" => (StatusCodes.Status403Forbidden, "UploadForbidden"),
+                // Attachment.InvalidContent (defensa de transporte) y cualquier forma de VO:
+                // forma del contrato → ValidationFailed (primera línea); sin detail propio.
+                _ => (StatusCodes.Status400BadRequest, "BadRequest"),
+            };
+        }
+
+        if (error.Code.StartsWith("AttachmentFileName.", StringComparison.Ordinal))
+        {
+            // Forma del VO (defensa: el saneado de Application y el propio VO la validan antes)
+            // — sin detail propio.
+            return (StatusCodes.Status400BadRequest, "BadRequest");
+        }
+
         if (error.Code == "Incident.ReferenceConflict")
         {
             return (StatusCodes.Status500InternalServerError, "ReferenceConflict");
@@ -388,7 +427,9 @@ public static class TenancyProblemWriter
                 ? ticketingDetail
                 : IncidentTexts.TryGetDetail(code, IncidentTexts.UICultureOf(httpContext), out var incidentDetail)
                     ? incidentDetail
-                    : null;
+                    : AttachmentTexts.TryGetDetail(code, AttachmentTexts.UICultureOf(httpContext), out var attachmentDetail)
+                        ? attachmentDetail
+                        : null;
 
     /// <summary>Ventana de rate limit en segundos para la cabecera <c>Retry-After</c>.</summary>
     public static TimeSpan RetryAfterFrom(AuthOptions options, int windowMinutes)

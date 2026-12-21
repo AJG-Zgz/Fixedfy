@@ -7,6 +7,7 @@ using Fixedfy.Application.Ports;
 using Fixedfy.Infrastructure;
 using Fixedfy.Infrastructure.Environments;
 using MediatR;
+using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +33,13 @@ builder.Services.AddFixedfyHealthChecks();
 // 4.5: seed SOLO Development/Test (gate sobre el entorno autoritativo; AGENTS §8). En
 // Production/Staging no queda ni el IHostedService (observación: DevSeedHostCompositionTests).
 builder.Services.AddFixedfyDevSeed(builder.Environment.EnvironmentName);
+
+// Spec 008 (D3/D8, capado del transporte): el buffer de cada sección multipart se limita al
+// tope del FICHERO (10 MB, Attachment.MaxSizeBytes); una sección que lo exceda lanza
+// InvalidDataException y el endpoint de subida responde 413 (mismo código Attachment.TooLarge).
+// El margen de overhead del transporte lo aplica el endpoint por Content-Length, no aquí.
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit =
+    Fixedfy.Domain.Ticketing.Attachment.MaxSizeBytes);
 
 // 4.4: pipeline CQRS global (MediatR + ValidationBehavior + AddValidatorsFromAssembly) registrado
 // en el composition root: Application define contratos; solo Api conoce los ensamblados cableados.
@@ -149,6 +157,9 @@ app.MapPriorityEndpoints();
 
 // Spec 006: incidencias de Ticketing — crear (US-1), lista (US-2) y detalle (US-3).
 app.MapIncidentEndpoints();
+
+// Spec 008: adjuntos de la incidencia — descarga por attachmentId con cabeceras seguras (D5).
+app.MapAttachmentEndpoints();
 
 // Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
 // denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita

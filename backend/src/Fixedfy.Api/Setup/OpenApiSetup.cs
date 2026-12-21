@@ -102,7 +102,8 @@ public static class OpenApiSetup
         // ancla solo en esa forma (sin cabalgata Pascal/camel).
         options.SchemaFilter<TaxonomyExamplesSchemaFilter>();
         // Spec 006 (§5): ejemplos de los cuerpos y respuestas de incidencias, MISMO patrón y
-        // ancla kebab que el filtro de taxonomía.
+        // ancla kebab que el filtro de taxonomía. Spec 008: incluye los contratos de adjuntos
+        // (UploadAttachmentResponse/AttachmentItemResponse — sin storageKey, D4 + Enmienda 1).
         options.SchemaFilter<IncidentExamplesSchemaFilter>();
         // Spec 005 (H-01) + spec 006 T8 (H-05b): cabecera Location de los 201 con recurso creado
         // y 401 de las mutaciones autenticadas, que .Produces de minimal APIs no puede declarar.
@@ -285,6 +286,28 @@ public static class OpenApiSetup
                     Annotate(schema, "IsInternal", "true = interno (visible solo para Agent/Admin, D9)", "true");
                     Annotate(schema, "CreatedAt", "Momento del comentario (UTC)", "2026-12-16T10:06:00Z");
                     break;
+                // Spec 008 (T4, §5 + Enmienda 1): cuerpos y respuestas de ADJUNTOS, mismo ancla
+                // kebab. SIN clave de storage en NINGÚN campo (D4): la descarga va por
+                // /incidents/{id}/attachments/{attachmentId} y el cliente solo conoce el id.
+                case nameof(UploadAttachmentResponse):
+                    Annotate(schema, "Id", "Identificador del adjunto (attachmentId): va en la cabecera Location y en la ruta de descarga", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "IncidentId", "Identificador de la incidencia receptora", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "FileName", "Nombre del fichero SANEADO (D8: separadores/control/traversal eliminados y persistido tal cual)", "informe-junio.pdf");
+                    Annotate(schema, "ContentType", "Content-type CANÓNICO de la allowlist D3 (el que confirman las magic bytes, no el declarado por el cliente)", "application/pdf");
+                    Annotate(schema, "SizeBytes", "Tamaño real en bytes (> 0 y ≤ 10 MB, D3)", "2048");
+                    Annotate(schema, "UploadedBy", "Id del uploader (dato interno del tenant, D8)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "UploadedByEmail", "Email del uploader (join; cadena vacía si el id no se resuelve dentro del tenant)", "reporter@fixedfy.test");
+                    Annotate(schema, "CreatedAt", "Momento de la subida (UTC)", "2026-12-16T10:07:00Z");
+                    break;
+                case nameof(AttachmentItemResponse):
+                    Annotate(schema, "Id", "Identificador del adjunto (attachmentId): con la propia incidencia resuelve la descarga", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "FileName", "Nombre del fichero SANEADO (D8: separadores/control/traversal eliminados y persistido tal cual)", "informe-junio.pdf");
+                    Annotate(schema, "ContentType", "Content-type CANÓNICO de la allowlist D3 (el que confirman las magic bytes)", "application/pdf");
+                    Annotate(schema, "SizeBytes", "Tamaño real en bytes (> 0 y ≤ 10 MB, D3)", "2048");
+                    Annotate(schema, "UploadedBy", "Id del uploader (dato interno del tenant, D8)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "UploadedByEmail", "Email del uploader (join; cadena vacía si el id no se resuelve dentro del tenant)", "reporter@fixedfy.test");
+                    Annotate(schema, "CreatedAt", "Momento de la subida (UTC); el listado va en orden DESC por este campo", "2026-12-16T10:07:00Z");
+                    break;
             }
         }
 
@@ -304,13 +327,17 @@ public static class OpenApiSetup
     }
 
     /// <summary>
-    /// Spec 005 (hallazgo H-01 de T5) + spec 006 (T8, deuda H-05b de 005) + spec 007 (T4a): declara
-    /// en el documento los elementos del contrato que <c>.Produces</c> de minimal APIs no puede
-    /// expresar: la cabecera <c>Location</c> de los 201 con recurso creado (create incident y,
-    /// desde 007, el comentario con ruta <c>/&#123;id&#125;/comments/&#123;commentId&#125;</c>) y el
-    /// 401 de las mutaciones autenticadas (sin Bearer válido el host responde 401 antes del 403).
+    /// Spec 005 (hallazgo H-01 de T5) + spec 006 (T8, deuda H-05b de 005) + spec 007 (T4a) +
+    /// spec 008 (T4): declara en el documento los elementos del contrato que <c>.Produces</c> de
+    /// minimal APIs no puede expresar: la cabecera <c>Location</c> de los 201 con recurso creado
+    /// (create incident, el comentario con ruta <c>/&#123;id&#125;/comments/&#123;commentId&#125;</c>
+    /// y, desde 008, el adjunto con ruta <c>/&#123;id&#125;/attachments/&#123;attachmentId&#125;</c>),
+    /// el 401 de las mutaciones autenticadas (sin Bearer válido el host responde 401 antes del
+    /// 403), el requestBody multipart/form-data de la subida (UN part "file", D8) y el 200
+    /// BINARIO con cabeceras D5 de la descarga.
     /// Cobertura: taxonomía (005), <c>POST /api/v1/incidents</c> (006), los 3 POST sub-recurso de
-    /// <c>/incidents/&#123;id&#125;</c> (007: transition/assign → 401; comments → 201+Location+401)
+    /// <c>/incidents/&#123;id&#125;</c> (007: transition/assign → 401; comments → 201+Location+401),
+    /// los 2 endpoints de adjuntos (008: POST → 201+Location+401+multipart; GET → 200 binario+D5)
     /// y <c>POST/PATCH</c> de /users (003).
     /// <c>POST /api/v1/organizations</c> queda FUERA por diseño: es anónimo (401 no aplica) y su 201
     /// NO lleva <c>Location</c> (H10 de 003: no existe GET <c>/organizations/&#123;id&#125;</c> en el MVP).
@@ -352,6 +379,25 @@ public static class OpenApiSetup
                     path + "/{commentId}");
                 EnsureUnauthorized(responses);
             }
+            else if (method is "POST" && path is "/api/v1/incidents/{id}/attachments")
+            {
+                // Spec 008 (T4, US-1 + Enmienda 1): 201 con Location …/attachments/{attachmentId}
+                // (el adjunto es el recurso creado; el cliente SOLO conoce el attachmentId) +
+                // 401 de mutación autenticada + requestBody multipart/form-data (UN part "file",
+                // D8) que ApiExplorer no puede declarar para un handler sin cuerpo tipado.
+                AddLocationHeader(
+                    responses[StatusCodes.Status201Created.ToString(CultureInfo.InvariantCulture)],
+                    path + "/{attachmentId}");
+                EnsureUnauthorized(responses);
+                AddMultipartRequestBody(operation);
+            }
+            else if (method is "GET" && path is "/api/v1/incidents/{id}/attachments/{attachmentId}")
+            {
+                // Spec 008 (T4, US-2/D5): 200 BINARIO con las cabeceras seguras de la descarga
+                // (nosniff + CSP sandbox + Content-Disposition construida a mano) que .Produces
+                // no puede declarar.
+                AddBinaryDownloadResponse(responses);
+            }
             else if (method is "POST" && path is "/api/v1/incidents/{id}/transition" or "/api/v1/incidents/{id}/assign")
             {
                 // Spec 007 (US-1/US-2): 200 sin recurso creado (sin Location); solo 401 declarativo.
@@ -361,6 +407,81 @@ public static class OpenApiSetup
             {
                 EnsureUnauthorized(responses);
             }
+        }
+
+        private static void AddMultipartRequestBody(OpenApiOperation operation)
+        {
+            operation.RequestBody = new OpenApiRequestBody
+            {
+                Required = true,
+                Description = "multipart/form-data con EXACTAMENTE un part 'file' (D8): el filename del part se SANEa en Application (D8) y el MIME declarado debe pertenecer a la allowlist D3 (magic bytes fail-closed).",
+                Content =
+                {
+                    ["multipart/form-data"] = new OpenApiMediaType
+                    {
+                        Schema = new OpenApiSchema
+                        {
+                            Type = "object",
+                            Required = { "file" },
+                            Properties =
+                            {
+                                ["file"] = new OpenApiSchema
+                                {
+                                    Type = "string",
+                                    Format = "binary",
+                                    Description = "El fichero (pdf, png, jpeg, gif, webp, txt, csv, zip, docx, xlsx; ≤ 10 MB, D3).",
+                                },
+                            },
+                        },
+                    },
+                },
+            };
+        }
+
+        private static void AddBinaryDownloadResponse(IDictionary<string, OpenApiResponse> responses)
+        {
+            var responseKey = StatusCodes.Status200OK.ToString(CultureInfo.InvariantCulture);
+            if (!responses.TryGetValue(responseKey, out var ok) || ok is null)
+            {
+                ok = new OpenApiResponse();
+                responses[responseKey] = ok;
+            }
+
+            if (ok.Content is null)
+            {
+                ok.Content = new Dictionary<string, OpenApiMediaType>();
+            }
+
+            if (ok.Content.Count == 0)
+            {
+                ok.Content["application/octet-stream"] = new OpenApiMediaType
+                {
+                    Schema = new OpenApiSchema { Type = "string", Format = "binary" },
+                };
+            }
+
+            ok.Description = "Contenido del adjunto con el Content-type CANÓNICO de la allowlist D3 y las cabeceras seguras de la descarga (D5).";
+
+            if (ok.Headers is null)
+            {
+                ok.Headers = new Dictionary<string, OpenApiHeader>();
+            }
+
+            ok.Headers["X-Content-Type-Options"] = new OpenApiHeader
+            {
+                Description = "Fijo 'nosniff': el navegador jamás adivina el tipo por sniffing (D5).",
+                Schema = new OpenApiSchema { Type = "string" },
+            };
+            ok.Headers["Content-Security-Policy"] = new OpenApiHeader
+            {
+                Description = "Fijo 'sandbox': el contenido servido no puede ejecutar scripts del sitio (D5).",
+                Schema = new OpenApiSchema { Type = "string" },
+            };
+            ok.Headers["Content-Disposition"] = new OpenApiHeader
+            {
+                Description = "'inline' SOLO para imágenes seguras (png/jpeg/gif/webp); 'attachment' para el resto. El filename SIEMPRE es el SANEADO de la subida (D8), escapado (\" y \\) y con filename*=UTF-8'' RFC 5987.",
+                Schema = new OpenApiSchema { Type = "string" },
+            };
         }
 
         private static void AddLocationHeader(OpenApiResponse created, string locationPath)
