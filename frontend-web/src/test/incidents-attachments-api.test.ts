@@ -163,7 +163,14 @@ describe('incidents-api — downloadIncidentAttachment (008 US-2, blob)', () => 
     // Ruta canónica por attachmentId (Enmienda 1): ninguna clave de storage.
     expect(request?.url).toBe(`http://api.test/api/v1/incidents/${ID}/attachments/${ATT}`);
     expect(request?.url).not.toMatch(/storage/i);
-    expect(blob).toBeInstanceOf(Blob);
+    // Realm-agnostic: en CI el Blob devuelto por `response.blob()` (undici)
+    // pertenece a otro realm que el global de jsdom, por lo que la identidad de
+    // clase (`toBeInstanceOf(Blob)`) falla aunque el objeto sea un Blob
+    // funcional. Se comprueba la ESTRUCTURA/comportamiento, environment-
+    // independent; el roundtrip de `arrayBuffer()` debajo prueba el contenido.
+    expect(blob.size).toBe(4);
+    expect(blob.type).toBe('application/octet-stream'); // el type que fija el mock
+    expect(typeof blob.arrayBuffer).toBe('function');
     const roundTrip = new Uint8Array(await blob.arrayBuffer());
     expect(Array.from(roundTrip)).toEqual([0x25, 0x50, 0x44, 0x46]);
   });
