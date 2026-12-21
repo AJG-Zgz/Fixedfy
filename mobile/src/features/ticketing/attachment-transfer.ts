@@ -4,6 +4,7 @@ import {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MIME_ALLOWLIST,
   guessAttachmentContentType,
+  isAttachmentCacheFileName,
   safeCacheFileName,
   type IncidentAttachment,
 } from './incident-attachments';
@@ -40,6 +41,10 @@ import {
  *   almacenamiento interno de la app; el SO puede purgarla — es cache, no
  *   registro). Nombres locales generados con `safeCacheFileName` (sin
  *   separadores: traversal imposible por construcción).
+ * - CICLO DE VIDA (MOB-001, spec 017): el contenido descrito se purga en TODO
+ *   cambio de sesión (`purgeAttachmentCache`, enganchado a `syncSession` en
+ *   `ticketing-context.tsx`): cerrar sesión, que expire, o cambiar de usuario
+ *   deja la caché sin adjuntos de la sesión anterior.
  * - El sharing externo (`expo-sharing`, no instalado) y el visor de sistema
  *   (`File.preview`, dependiente de apps del dispositivo) quedan FUERA: la
  *   previsualización Office/PDF está declarada fuera de alcance MVP (spec
@@ -79,6 +84,96 @@ export interface AttachmentTransfer {
 
 /** Filtro MIME del picker = allowlist D3 exacta (copias mutables del array). */
 const PICKER_MIME_TYPES: readonly string[] = [...ATTACHMENT_MIME_ALLOWLIST];
+
+/**
+ * ── MOB-001 (spec 017): ciclo de vida de los ficheros en `Paths.cache` ──────
+ *
+ * `saveToCache` materializa el CONTENIDO del adjunto en disco. Antes de la 017
+ * esos ficheros sobrevivían al cierre de sesión: `signOut`/`onSessionExpired`
+ * limpian `sessionStore` y `TicketingQueryCache` (entradas en memoria), pero
+ * nunca el sistema de ficheros (MASVS-STORAGE-1). La purga se engancha al
+ * MISMO punto que ya purga la caché de consultas — la transición de sesión que
+ * detecta `syncSession` (ver `ticketing-context.tsx`) — para que haya un único
+ * criterio de «sesión nueva = cero restos», y usa dos mecanismos complementarios:
+ *
+ * 1. REGISTRO exacto (`writtenCacheFileNames`): los nombres que ESTE proceso
+ *    escribió. Es la vía primaria: borra por identidad, sin heurística.
+ * 2. BARRIDO por namespace (`isAttachmentCacheFileName` sobre el listado de
+ *    `Paths.cache`): cubre los huérfanos que el registro no puede ver — los de
+ *    un proceso anterior muerto sin logout, y los de una escritura que termina
+ *    justo después de la purga (se recupera en el siguiente cambio de sesión).
+ *
+ * La purga NUNCA lanza ni bloquea el cierre: cada borrado es best-effort y el
+ * directorio de caché es, por definición del SO, prescindible.
+ */
+const writtenCacheFileNames = new Set<string>();
+
+/** Nombres del namespace de adjuntos escritos por este proceso (solo tests/diagnóstico). */
+export function attachmentCacheFileNames(): readonly string[] {
+  return [...writtenCacheFileNames];
+}
+
+/** Best-effort: `true` si llegó a borrar algo. Nunca lanza. */
+function deleteQuietly(file: File): boolean {
+  try {
+    if (!file.exists) {
+      return false;
+    }
+    file.delete();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Variante por nombre: construir la referencia (`new File`) también puede fallar
+ * — plataforma sin módulo, ruta ilegible — y la purga tiene que ser TOTAL
+ * (nunca rechaza: quien la llama es el cierre de sesión).
+ */
+function deleteCacheFile(fileName: string): boolean {
+  try {
+    return deleteQuietly(new File(Paths.cache, fileName));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Purga los adjuntos de la caché privada (MOB-001). Devuelve cuántos ficheros
+ * borró (registro + barrido). Idempotente: una segunda llamada sin escrituras
+ * intermedias devuelve 0. No rechaza nunca — el cierre de sesión no puede
+ * bloquearse por un fallo de disco.
+ */
+export async function purgeAttachmentCache(): Promise<number> {
+  let removed = 0;
+
+  const registered = [...writtenCacheFileNames];
+  writtenCacheFileNames.clear();
+  for (const fileName of registered) {
+    if (deleteCacheFile(fileName)) {
+      removed += 1;
+    }
+  }
+
+  try {
+    for (const entry of Paths.cache.list()) {
+      // Solo ficheros propios del namespace: `instanceof File` descarta
+      // subdirectorios (su `delete()` sería recursiva) y el predicado acota el
+      // nombre a la forma exacta de `safeCacheFileName`.
+      if (entry instanceof File && isAttachmentCacheFileName(entry.name)) {
+        if (deleteQuietly(entry)) {
+          removed += 1;
+        }
+      }
+    }
+  } catch {
+    // Caché no listable (directorio ausente, plataforma sin soporte): el
+    // registro ya hizo su parte; nunca se interrumpe el cierre de sesión.
+  }
+
+  return removed;
+}
 
 function readText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -127,6 +222,9 @@ export function createAttachmentTransfer(api: AttachmentDownloadApi = ticketingA
       const bytes = await api.downloadIncidentAttachment(incidentId, attachmentId);
       const fileName = safeCacheFileName(attachmentId, readText(attachment['file-name']));
       const target = new File(Paths.cache, fileName);
+      // MOB-001: se registra ANTES de escribir — si la escritura falla a medias
+      // queda un fichero parcial en disco y también debe entrar en la purga.
+      writtenCacheFileNames.add(fileName);
       await target.write(bytes);
       return { uri: target.uri, fileName, byteLength: bytes.byteLength };
     },

@@ -11,6 +11,7 @@ import { getAccessToken } from '@/features/auth/auth-service';
 import { decodeAccessTokenClaims } from '@/features/auth/decode-access-token';
 import { useSession } from '@/features/auth/session-context';
 
+import { purgeAttachmentCache } from './attachment-transfer';
 import { normalizeTicketingRole, type TicketingRole } from './incident-lifecycle';
 import { TicketingQueryCache, type QueryKey } from './ticketing-cache';
 
@@ -31,6 +32,9 @@ import { TicketingQueryCache, type QueryKey } from './ticketing-cache';
  * (`cache.syncSession`, guard idempotente invocado en render): al cambiar la
  * sesión purga todo y las suscripciones avisan a las pantallas montadas. Los
  * datos de una sesión anterior no se releen nunca: keys acotadas + purga.
+ * MOB-001 (spec 017): esa misma transición arrastra además la purga de los
+ * ficheros de adjuntos del dispositivo (`purgeAttachmentCache`), que no viven
+ * en la caché de consultas sino en `Paths.cache`.
  */
 export interface TicketingContextValue {
   /** Identificador de sesión para las keys de caché; `null` sin sesión. */
@@ -136,7 +140,17 @@ export function TicketingProvider({ children }: { readonly children: ReactNode }
   // los del provider y borrarían cargas recién iniciadas. `syncSession` es un
   // guard idempotente del store externo (no-op mientras la sesión no cambia),
   // patrón admitido por React para cachés de módulos.
-  cache.syncSession(sessionId);
+  //
+  // MOB-001 (spec 017): cuando el guard detecta transición, la purga se
+  // extiende a los FICHEROS de adjuntos en `Paths.cache`. No pueden quedarse
+  // atrás: `TicketingQueryCache` solo borra entradas en memoria, y el contenido
+  // binario lo escribe `attachment-transfer.ts` en disco (MASVS-STORAGE-1). Es
+  // fuego-y-olvido y best-effort — `purgeAttachmentCache` nunca rechaza, así que
+  // un fallo de disco no bloquea el cierre de sesión; el resto lo cubre el
+  // barrido por namespace en la siguiente transición.
+  if (cache.syncSession(sessionId)) {
+    void purgeAttachmentCache();
+  }
 
   const invalidate = useCallback(
     (prefix: QueryKey) => {

@@ -145,7 +145,18 @@ export function guessAttachmentContentType(
 }
 
 /**
- * Nombre de fichero para la caché local de la app. Defensa en profundidad
+ * Separador del namespace local de adjuntos (`${id}--${base}`): dos tokens
+ * saneados (ninguno puede contener `--`, ver `sanitizeToken`) unidos por este
+ * literal. Es lo que convierte el nombre en un **namespace reconocible** —
+ * `isAttachmentCacheFileName` es su inverso (MOB-001, spec 017).
+ */
+const CACHE_NAME_SEPARATOR = '--';
+
+/** Token ya saneado (charset de `sanitizeToken`): sin separadores ni control. */
+const CACHE_NAME_TOKEN = /^[A-Za-z0-9._-]+$/u;
+
+/**
+ * Nombre saneado para la caché local de la app. Defensa en profundidad
  * (D8 ya sanea en el servidor): solo `[A-Za-z0-9._-]`; cualquier otro carácter
  * (separadores de ruta, control, unicode) se convierte en `-`. Traversal
  * imposible POR CONSTRUCCIÓN: sin `/` ni `\` puede salir del directorio base.
@@ -153,7 +164,44 @@ export function guessAttachmentContentType(
 export function safeCacheFileName(attachmentId: string, fileName: string): string {
   const id = sanitizeToken(attachmentId, 36) || 'attachment';
   const base = sanitizeToken(fileName, 80) || 'file';
-  return `${id}--${base}`;
+  return `${id}${CACHE_NAME_SEPARATOR}${base}`;
+}
+
+/**
+ * MOB-001 (spec 017): inverso de `safeCacheFileName` — reconoce si un nombre
+ * que hay en `Paths.cache` pertenece al namespace de adjuntos de la app, para
+ * poder barrerlo al cerrar sesión sin tocar ficheros de otros módulos.
+ *
+ * Criterio ESTRICTO (no un `includes('--')` cualquiera): el nombre ha de ser
+ * exactamente DOS tokens de `sanitizeToken` unidos por el separador, de modo
+ * que cada parte
+ * - use solo `[A-Za-z0-9._-]`,
+ * - no empiece ni termine en `-`/`.` (los recorta `sanitizeToken`),
+ * - no contenga `--` en su interior (los colapsa `sanitizeToken`).
+ *
+ * LIMITACIÓN documentada: no puede discriminar un nombre ajeno que casualmente
+ * cumpla la forma. Por eso el barrido (a) solo mira `Paths.cache` — el
+ * directorio que el SO puede vaciar en cualquier momento, no es registro
+ * permanente — y (b) se complementa con el registro exacto de escrituras en
+ * `attachment-transfer.ts`, que es la vía primaria.
+ */
+export function isAttachmentCacheFileName(name: string): boolean {
+  const parts = name.split(CACHE_NAME_SEPARATOR);
+  if (parts.length !== 2) {
+    return false;
+  }
+  return parts.every((part) => isCacheNameToken(part));
+}
+
+function isCacheNameToken(value: string): boolean {
+  return (
+    value !== '' &&
+    CACHE_NAME_TOKEN.test(value) &&
+    !value.startsWith('-') &&
+    !value.startsWith('.') &&
+    !value.endsWith('-') &&
+    !value.endsWith('.')
+  );
 }
 
 function sanitizeToken(value: string, maxLength: number): string {

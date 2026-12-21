@@ -54,13 +54,20 @@ function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/^\s*\/\/.*$/gmu, ' ');
 }
 
-describe('T6 guard estático: superficies vetadas en el feature ticketing', () => {
-  const files = sourceFiles();
-  const codeOf = files.map((file) => ({
-    file: path.relative(MOBILE_ROOT, file),
-    code: stripComments(readFileSync(file, 'utf8')),
-  }));
+/**
+ * Código vivo de cada fichero del scope (comentarios fuera). A nivel de módulo
+ * porque lo comparten los guards de 006/008 y el de 017 (MOB-001).
+ */
+const files = sourceFiles();
+const codeOf = files.map((file) => ({
+  file: path.relative(MOBILE_ROOT, file),
+  code: stripComments(readFileSync(file, 'utf8')),
+}));
 
+const codeFile = (fragment: string): string =>
+  codeOf.find(({ file }) => file.includes(fragment))?.code ?? '';
+
+describe('T6 guard estático: superficies vetadas en el feature ticketing', () => {
   it('hay ficheros que escanear (el gate no se silena solo)', () => {
     expect(files.length).toBeGreaterThanOrEqual(12);
   });
@@ -135,5 +142,57 @@ describe('T6 guard 008 (Enmienda 1): storageKey inalcanzable por contrato', () =
     const generated = readFileSync(path.join(MOBILE_ROOT, 'src', 'api-client', 'schema.ts'), 'utf8');
     expect(generated).not.toMatch(/storagekey/iu);
     expect(generated).not.toMatch(/storage[-_]key/iu);
+  });
+});
+
+/**
+ * Spec 017 §2 (MOB-001) — guard estático de la purga de adjuntos.
+ *
+ * El hallazgo del acta OWASP no era de lógica sino de CICLO DE VIDA: el binario
+ * se escribe en `Paths.cache` y nada lo borraba al cerrar sesión. Un refactor
+ * puede volver a romperlo sin tocar los tests de comportamiento (p. ej. moviendo
+ * la purga a un efecto que no corre, o olvidando el enganche en el provider),
+ * así que se fija el cableado en la fuente — mismo espíritu anti-regresión que
+ * las superficies vetadas de arriba (spec 006) y que Enmienda 1 (spec 008).
+ */
+describe('T4 guard 017 (MOB-001): la purga de adjuntos cuelga de la transición de sesión', () => {
+  it('el provider purgea los ficheros CUANDO syncSession detecta la transición', () => {
+    const context = codeFile('ticketing-context');
+    expect(context).not.toBe('');
+    expect(context).toMatch(
+      /import\s*\{[^}]*purgeAttachmentCache[^}]*\}\s*from\s*'\.\/attachment-transfer'/u,
+    );
+    // Un solo punto de purga: el mismo guard de sesión que vacía la caché de
+    // consultas (no un efecto paralelo que podría no correr).
+    expect(context).toMatch(
+      /if\s*\(\s*cache\.syncSession\(sessionId\)\s*\)\s*\{\s*void\s+purgeAttachmentCache\(\)/u,
+    );
+  });
+
+  it('syncSession señala la transición (devuelve boolean, no void)', () => {
+    const cache = codeFile('ticketing-cache');
+    expect(cache).toMatch(/syncSession\(sessionId: string \| null\): boolean \{/u);
+    expect(cache).toMatch(/this\.resetForNewSession\(\);\s*return true;/u);
+  });
+
+  it('saveToCache registra ANTES de escribir (cubre la escritura parcial)', () => {
+    const transfer = codeFile('attachment-transfer');
+    expect(transfer).toMatch(
+      /writtenCacheFileNames\.add\(fileName\);\s*await target\.write\(bytes\)/u,
+    );
+  });
+
+  it('la purga borra por registro exacto y barre SOLO ficheros del namespace', () => {
+    const transfer = codeFile('attachment-transfer');
+    // `instanceof File`: jamás un `delete()` recursivo sobre un subdirectorio.
+    expect(transfer).toMatch(/entry instanceof File && isAttachmentCacheFileName\(entry\.name\)/u);
+    // Best-effort: el cierre de sesión no puede fallar por un error de disco.
+    expect(transfer).toMatch(/function deleteQuietly\(file: File\): boolean \{[\s\S]*?\} catch \{\s*return false;/u);
+  });
+
+  it('toda la superficie de escritura de adjuntos queda bajo Paths.cache (nunca document)', () => {
+    const transfer = codeFile('attachment-transfer');
+    expect(transfer).toMatch(/new File\(Paths\.cache, fileName\)/u);
+    expect(transfer).not.toMatch(/Paths\.document|Paths\.bundle/u);
   });
 });
