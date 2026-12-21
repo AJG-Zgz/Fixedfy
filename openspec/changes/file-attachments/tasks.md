@@ -26,11 +26,12 @@
   - Acceptance: migración aditiva sin deriva; dual-BD verde (incl. aislamiento de descarga y roundtrip LocalFileStorage real).
   - ✅ **Evidencia** (commit `ec4f3f0`): 401/401 dual (migración validada en SQL Server — lección 007 confirmada), offline 355/355, roundtrip real con LocalFileStorage, contenedores limpiados.
 
-- [ ] T4 Api: `POST /{id}/attachments` (multipart), `GET /attachments/{key}` con cabeceras seguras, detalle extendido, textos ES/EN, guardián swagger + fixture
+- [x] T4 Api: `POST /{id}/attachments` (multipart), `GET /attachments/{key}` con cabeceras seguras, detalle extendido, textos ES/EN, guardián swagger + fixture
   - Owner: backend-implementer
   - Depends on: T3
   - Scope: `backend/src/Fixedfy.Api/**` + `backend/tests/Fixedfy.Api.Tests/**`
   - Acceptance: dual-BD real; cabeceras probadas; seguridad negativa (MIME mentiroso, `../`, cross-tenant 404); regresión completa; format limpio.
+  - ✅ **Evidencia** (commit `f9b4c27`): Api.Tests 522/522 dual; Enmienda 1 (descarga por attachmentId, anti-fuga storageKey probada); bug DI corregido; fixture byte-idéntico + api-clients.
 
 ## Web y móvil
 
