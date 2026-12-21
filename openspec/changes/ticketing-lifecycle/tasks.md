@@ -42,11 +42,12 @@
   - Acceptance: Vitest+RTL ≥70% nuevo; paridad i18n; lint/build/typecheck limpios.
   - ✅ **Evidencia** (commit `b2d1086`): 558/558 tests, cobertura feature ≥70%, lint/typecheck/build limpios, i18n paridad, anti-XSS; capacidades por sondeo + downgrade 403 (sin `can()` en 003 — a ratificar en T7).
 
-- [ ] T6 Mobile: transiciones, comentarios, timeline read-only
+- [x] T6 Mobile: transiciones, comentarios, timeline read-only
   - Owner: mobile-implementer
   - Depends on: T4
   - Scope: `mobile/src/features/ticketing/**`, `mobile/app/**`, `mobile/src/i18n/**`, tests Jest
   - Acceptance: Jest en verde con anti-XSS; typecheck/lint/i18n-check limpios.
+  - ✅ **Evidencia** (commit `d188f69`): Jest 475/475 con anti-XSS; typecheck/lint/i18n-check verdes; cache invalidada con reconciliación 409; solo auto-assign (limitación documentada); `PENDING_DYNAMIC_TEST` en dispositivo → T7.
 
 ## Verificación y cierre
 
