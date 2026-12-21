@@ -14,9 +14,19 @@ public sealed class IncidentTextsResourceParityTests
 {
     private static readonly string[] ExpectedKeys =
     [
+        // Spec 006 §8.
         "InvalidCategory",
         "InvalidPriority",
         "IncidentNotFound",
+        // Spec 007 §8 (ciclo de vida): 409/422 + autorización (403) + forma defensiva (400).
+        "InvalidTransition",
+        "AlreadyAssigned",
+        "InvalidAssignee",
+        "EmptyAgentPool",
+        "TransitionForbidden",
+        "AssignForbidden",
+        "InternalCommentForbidden",
+        "InvalidTargetStatus",
     ];
 
     private static readonly string[] ResourceFiles =

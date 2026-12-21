@@ -168,6 +168,100 @@ public sealed class IncidentModelMappingTests
         Assert.True(counterType.FindProperty("Version")!.IsConcurrencyToken);
     }
 
+    // ---------- Facetas del mapeo 007 (T3: ciclo de vida) ----------
+
+    /// <summary>Las dos columnas nullable del ciclo de vida (spec 007, plan §4) existen en el
+    /// mapping y salen en el script de creación SIN SQL específico de motor (el DDL lo deriva
+    /// cada proveedor del mapping: uuid/timestamptz en Postgres, TEXT en SQLite).</summary>
+    [Fact]
+    public void Incident_LifecycleColumns_AreNullableAndPresentInCreateScript()
+    {
+        using var context = CreateContext(new FakeTenantContext(TenantA));
+        var incidentType = context.Model.FindEntityType(typeof(Fixedfy.Domain.Ticketing.Incident))!;
+
+        // NULL = «sin asignar» (sin backfill: las incidencias de 006 quedan así).
+        var assignedTo = incidentType.FindProperty("AssignedTo")!;
+        Assert.True(assignedTo.IsNullable);
+        Assert.Equal(typeof(Guid), assignedTo.GetValueConverter()!.ProviderClrType);
+
+        var assignedAt = incidentType.FindProperty("AssignedAt")!;
+        Assert.True(assignedAt.IsNullable);
+
+        // Tipo de store derivado del mapping (convención Npgsql en el modelo de diseño): el DDL
+        // lo traduce cada proveedor (uuid/timestamptz en Postgres, TEXT en SQLite) — se asserta
+        // el TIPO del modelo y la presencia de la columna, no el string exacto del script.
+        Assert.Equal("uuid", assignedTo.GetColumnType());
+        Assert.Equal("timestamp with time zone", assignedAt.GetColumnType());
+
+        var script = context.Database.GenerateCreateScript();
+        Assert.Contains("\"AssignedTo\"", script, StringComparison.Ordinal);
+        Assert.Contains("\"AssignedAt\"", script, StringComparison.Ordinal);
+    }
+
+    /// <summary>La conversación es una entidad HIJA mapeada STANDALONE (spec 007, plan §4):
+    /// sin relación EF ⇒ ninguna FK (jamás «REFERENCES "Incidents"»), sombras de enlace Guid no
+    /// nullable estampadas por el repositorio, filtro global de tenant sobre la sombra e índice
+    /// compuesto de lectura con la columna de tenant primero.</summary>
+    [Fact]
+    public void IncidentComment_StandaloneMapping_NoForeignKey_WithCompositeReadIndex()
+    {
+        using var context = CreateContext(new FakeTenantContext(TenantA));
+        var commentType = context.Model.FindEntityType(typeof(Fixedfy.Domain.Ticketing.IncidentComment))!;
+
+        Assert.Equal("IncidentComments", commentType.GetTableName());
+
+        // Integridad LÓGICA (plan §4, patrón 006): ninguna FK en el modelo.
+        Assert.Empty(commentType.GetForeignKeys());
+
+        var script = context.Database.GenerateCreateScript();
+        Assert.Contains("CREATE TABLE \"IncidentComments\"", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("REFERENCES \"Incidents\"", script, StringComparison.Ordinal);
+
+        // Sombras de enlace: Guid no nullable, jamás generadas por BD.
+        var incidentShadow = commentType.FindProperty("IncidentId")!;
+        var organizationShadow = commentType.FindProperty("OrganizationId")!;
+        Assert.False(incidentShadow.IsNullable);
+        Assert.False(organizationShadow.IsNullable);
+
+        // El filtro de tenant vive sobre la sombra (declarado en FixedfyDbContext, no en la convención).
+        Assert.NotNull(commentType.GetQueryFilter());
+
+        // Índice compuesto de lectura de la conversación (US-4), tenant primero.
+        var readIndex = Assert.Single(
+            commentType.GetIndexes(),
+            index => index.Properties.Count == 3);
+        Assert.False(readIndex.IsUnique);
+        Assert.Equal("IX_IncidentComments_OrganizationId_IncidentId_CreatedAt", readIndex.GetDatabaseName());
+        Assert.Equal(
+            new[] { "OrganizationId", "IncidentId", "CreatedAt" },
+            readIndex.Properties.Select(property => property.Name).ToArray());
+    }
+
+    /// <summary>El contador del round-robin es una fila por (tenant, categoría): la PK ES la
+    /// pareja, <c>Version</c> lleva la concurrencia optimista (patrón <c>ReferenceCounter</c> de
+    /// 006) y la convención aporta filtro + índice de aislamiento por declarar
+    /// <c>OrganizationId</c> (primera columna de la PK).</summary>
+    [Fact]
+    public void AssignmentCounter_Mapping_CompositePrimaryKeyAndVersionConcurrencyToken()
+    {
+        using var context = CreateContext(new FakeTenantContext(TenantA));
+        var counterType = context.Model.FindEntityType(typeof(AssignmentCounterRecord))!;
+
+        Assert.Equal("AssignmentCounters", counterType.GetTableName());
+        Assert.Equal(
+            new[] { "OrganizationId", "CategoryId" },
+            counterType.FindPrimaryKey()!.Properties.Select(property => property.Name).ToArray());
+
+        var organizationId = counterType.FindProperty("OrganizationId")!;
+        Assert.False(organizationId.IsNullable);
+
+        // Revisión optimista para mutaciones por change tracker (el UPDATE atómico del
+        // round-robin incrementa versión y número en la misma pasada).
+        Assert.True(counterType.FindProperty("Version")!.IsConcurrencyToken);
+
+        Assert.NotNull(counterType.GetQueryFilter());
+    }
+
     // ---------- helpers ----------
 
     private static FixedfyDbContext CreateContext(ITenantContext tenantContext)

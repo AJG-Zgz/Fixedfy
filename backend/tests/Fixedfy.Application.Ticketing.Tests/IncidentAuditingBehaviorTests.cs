@@ -97,7 +97,8 @@ public class IncidentAuditingBehaviorTests
         var query = new GetIncidentQuery(Actor, Guid.NewGuid());
         var response = Fixedfy.Domain.Common.Result<IncidentDetail>.Success(new IncidentDetail(
             Guid.NewGuid(), "INC-000001", "Título", "Descripción", "Open",
-            CategoryId, "Soporte", PriorityId, "Alta", Actor, "reporter@fixedfy.test", Now, null));
+            CategoryId, "Soporte", PriorityId, "Alta",
+            null, null, null, [], [], Actor, "reporter@fixedfy.test", Now, null));
 
         await Behavior<GetIncidentQuery, Fixedfy.Domain.Common.Result<IncidentDetail>>()
             .Handle(query, () => Task.FromResult(response), default);

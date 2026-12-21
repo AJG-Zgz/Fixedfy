@@ -5,11 +5,11 @@ using Fixedfy.Domain.Ticketing.ValueObjects;
 namespace Fixedfy.Application.Ticketing.Queries;
 
 /// <summary>
-/// Item de la lista del board compartido (spec 006, US-2, D3). SIN descripción: el Markdown solo
-/// se expone en el detalle (US-3) — es el contrato estructural que la Api (T4) serializa
-/// kebab-case. Los nombres de taxonomía y el email del creador llegan enriquecidos por
-/// <see cref="Ports.IIncidentReadEnricher"/> (join en lectura, D6/D8); un id huérfano se muestra
-/// como cadena vacía (nunca datos de otro tenant).
+/// Item de la lista del board compartido (specs 006 US-2 y 007 US-2, D3). SIN descripción: el
+/// Markdown solo se expone en el detalle (US-3) — es el contrato estructural que la Api (T4)
+/// serializa kebab-case. Los nombres de taxonomía y los emails (creador y ASIGNADO, 007) llegan
+/// enriquecidos por <see cref="Ports.IIncidentReadEnricher"/> (join en lectura, D6/D8); un id
+/// huérfano se muestra como cadena vacía (nunca datos de otro tenant).
 /// </summary>
 public sealed record IncidentListItem(
     Guid Id,
@@ -20,6 +20,8 @@ public sealed record IncidentListItem(
     string CategoryName,
     Guid PriorityId,
     string PriorityName,
+    Guid? AssignedTo,
+    string AssignedToEmail,
     Guid CreatedBy,
     string CreatedByEmail,
     DateTimeOffset CreatedAt)
@@ -36,16 +38,28 @@ public sealed record IncidentListItem(
         enrichment.CategoryNames.GetValueOrDefault(incident.CategoryId.Value, string.Empty),
         incident.PriorityId.Value,
         enrichment.PriorityNames.GetValueOrDefault(incident.PriorityId.Value, string.Empty),
+        incident.AssignedTo?.Value,
+        incident.AssignedTo is null
+            ? string.Empty
+            : enrichment.UserEmails.GetValueOrDefault(incident.AssignedTo.Value, string.Empty),
         incident.CreatedBy.Value,
         enrichment.UserEmails.GetValueOrDefault(incident.CreatedBy.Value, string.Empty),
         incident.CreatedAt);
 }
 
 /// <summary>
-/// Detalle read-only de una incidencia (spec 006, US-3, D7): cuerpo completo CON
-/// <c>Description</c> (Markdown crudo; el render seguro texto-plano es de presentación, D2) y el
-/// mismo enriquecimiento que la lista.
+/// Detalle read-only de una incidencia (specs 006 US-3 y 007 US-4): cuerpo completo CON
+/// <c>Description</c> (Markdown crudo; el render seguro texto-plano es de presentación, D2), el
+/// mismo enriquecimiento que la lista y, NUEVO en 007, el ciclo de vida: asignación
+/// (<c>assigned-to</c>/<c>assigned-to-email</c>/<c>assigned-at</c>), conversación (<see cref="Comments"/>) y
+/// <see cref="Timeline"/> (proyección del AuditLog, D4).
 /// </summary>
+/// <remarks>
+/// <b>D9 en lectura (sin oráculo)</b>: los comentarios INTERNOS solo aparecen si el caller tiene
+/// el permiso <c>Incident:CommentInternal</c> — el FILTRADO de comentarios lo aplica Application
+/// (<see cref="GetIncidentQueryHandler"/>) y el del timeline lo aplica el reader por flag; el
+/// cuerpo es indistinguible entre "no visible" y "no existe" (el elemento simplemente no está).
+/// </remarks>
 public sealed record IncidentDetail(
     Guid Id,
     string Reference,
@@ -56,25 +70,72 @@ public sealed record IncidentDetail(
     string CategoryName,
     Guid PriorityId,
     string PriorityName,
+    Guid? AssignedTo,
+    string? AssignedToEmail,
+    DateTimeOffset? AssignedAt,
+    IReadOnlyList<IncidentCommentItem> Comments,
+    IReadOnlyList<TimelineEntry> Timeline,
     Guid CreatedBy,
     string CreatedByEmail,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt)
 {
-    internal static IncidentDetail From(Incident incident, IncidentEnrichment enrichment) => new(
-        incident.Id.Value,
-        incident.Reference.Value,
-        incident.Title.Value,
-        incident.DescriptionMarkdown.Value,
-        incident.Status.Value,
-        incident.CategoryId.Value,
-        enrichment.CategoryNames.GetValueOrDefault(incident.CategoryId.Value, string.Empty),
-        incident.PriorityId.Value,
-        enrichment.PriorityNames.GetValueOrDefault(incident.PriorityId.Value, string.Empty),
-        incident.CreatedBy.Value,
-        enrichment.UserEmails.GetValueOrDefault(incident.CreatedBy.Value, string.Empty),
-        incident.CreatedAt,
-        incident.UpdatedAt);
+    internal static IncidentDetail From(
+        Incident incident,
+        IncidentEnrichment enrichment,
+        bool includeInternalComments,
+        IReadOnlyList<TimelineEntry> timeline)
+    {
+        var comments = incident.Comments
+            .Where(comment => includeInternalComments || !comment.IsInternal)
+            .Select(comment => IncidentCommentItem.From(comment, enrichment))
+            .ToArray();
+
+        return new IncidentDetail(
+            incident.Id.Value,
+            incident.Reference.Value,
+            incident.Title.Value,
+            incident.DescriptionMarkdown.Value,
+            incident.Status.Value,
+            incident.CategoryId.Value,
+            enrichment.CategoryNames.GetValueOrDefault(incident.CategoryId.Value, string.Empty),
+            incident.PriorityId.Value,
+            enrichment.PriorityNames.GetValueOrDefault(incident.PriorityId.Value, string.Empty),
+            incident.AssignedTo?.Value,
+            incident.AssignedTo is null
+                ? null
+                : enrichment.UserEmails.GetValueOrDefault(incident.AssignedTo.Value, string.Empty),
+            incident.AssignedAt,
+            comments,
+            timeline,
+            incident.CreatedBy.Value,
+            enrichment.UserEmails.GetValueOrDefault(incident.CreatedBy.Value, string.Empty),
+            incident.CreatedAt,
+            incident.UpdatedAt);
+    }
+}
+
+/// <summary>
+/// Comentario de la conversación proyectado en el detalle (spec 007 US-3/US-4): cuerpo en texto
+/// (Markdown almacenado, render texto-plano en presentación — D2), marca interna (ya filtrada
+/// para callers sin permiso, D9) y email del autor por join en lectura (D8: dato interno del
+/// tenant; id huérfano → cadena vacía).
+/// </summary>
+public sealed record IncidentCommentItem(
+    Guid Id,
+    Guid AuthorId,
+    string AuthorEmail,
+    string Body,
+    bool IsInternal,
+    DateTimeOffset CreatedAt)
+{
+    internal static IncidentCommentItem From(IncidentComment comment, IncidentEnrichment enrichment) => new(
+        comment.Id.Value,
+        comment.AuthorId.Value,
+        enrichment.UserEmails.GetValueOrDefault(comment.AuthorId.Value, string.Empty),
+        comment.Body.Value,
+        comment.IsInternal,
+        comment.CreatedAt);
 }
 
 /// <summary>

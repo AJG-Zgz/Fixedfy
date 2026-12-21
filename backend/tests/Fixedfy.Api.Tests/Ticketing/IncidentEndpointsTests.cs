@@ -441,9 +441,13 @@ public sealed class IncidentEndpointsTests
             {
                 "id", "reference", "title", "status", "category-id", "category-name",
                 "priority-id", "priority-name", "created-by", "created-by-email", "created-at",
+                "assigned-to", "assigned-to-email", // 007: ciclo de vida en la lista (spec §5)
             }.OrderBy(name => name, StringComparer.Ordinal),
             first.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
         Assert.DoesNotContain("description", first.EnumerateObject().Select(property => property.Name)); // US-2
+        Assert.True(first.TryGetProperty("assigned-to", out var assignedTo)); // sin asignar aún: null
+        Assert.True(assignedTo.ValueKind is JsonValueKind.Null);
+        Assert.Equal(string.Empty, first.GetProperty("assigned-to-email").GetString());
         Assert.Equal(categoryId, first.GetProperty("category-id").GetGuid());
         Assert.Equal(categoryName, first.GetProperty("category-name").GetString());
         Assert.Equal(priorityName, first.GetProperty("priority-name").GetString());
@@ -584,6 +588,30 @@ public sealed class IncidentEndpointsTests
         Assert.Equal(categoryName, body.GetProperty("category-name").GetString());
         Assert.Equal(priorityName, body.GetProperty("priority-name").GetString());
         Assert.Equal(TaxonomyTestSupport.AdminEmail, body.GetProperty("created-by-email").GetString()); // D8
+    }
+
+    /// <summary>T4c (spec 007): el detalle expone el email del asignado (join en lectura, D8) —
+    /// incidente SIN asignar → <c>assigned-to-email</c> presente pero <c>null</c> (no cadena
+    /// vacía, no ausente): el panel de asignación de T5/T6 distingue "sin asignar" del dato.</summary>
+    [Fact]
+    public async Task Detail_UnassignedIncident_AssignedToEmailIsNull()
+    {
+        using var factory = TaxonomyTestSupport.CreateFactory();
+        var adminToken = await TaxonomyTestSupport.LoginAdminAsync(factory);
+        var client = factory.CreateClient(TaxonomyTestSupport.CookieLessClient);
+        var (categoryId, _, priorityId, _) =
+            await TaxonomyTestSupport.SeedTaxonomyAndGetFirstActiveAsync(client, adminToken);
+        var id = await TaxonomyTestSupport.CreateIncidentAsync(
+            client, adminToken, Title, Description, categoryId, priorityId);
+
+        using var response = await client.SendAsync(TaxonomyTestSupport.Authenticated(
+            new HttpRequestMessage(HttpMethod.Get, $"{TaxonomyTestSupport.IncidentsPath}/{id}"), adminToken));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.True(body.TryGetProperty("assigned-to-email", out var assignedToEmail));
+        Assert.Equal(JsonValueKind.Null, assignedToEmail.ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("assigned-to").ValueKind);
     }
 
     [Fact]

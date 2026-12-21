@@ -11,6 +11,7 @@ import { getAccessToken } from '@/features/auth/auth-service';
 import { decodeAccessTokenClaims } from '@/features/auth/decode-access-token';
 import { useSession } from '@/features/auth/session-context';
 
+import { normalizeTicketingRole, type TicketingRole } from './incident-lifecycle';
 import { TicketingQueryCache, type QueryKey } from './ticketing-cache';
 
 /**
@@ -34,6 +35,19 @@ import { TicketingQueryCache, type QueryKey } from './ticketing-cache';
 export interface TicketingContextValue {
   /** Identificador de sesión para las keys de caché; `null` sin sesión. */
   readonly sessionId: string | null;
+  /**
+   * Rol efectivo del caller para GOBERNAR SOLO EL RENDER (matriz D2 de 007).
+   * `null` = rol desconocido. LIMITACIÓN mÓVIL documentada (spec 007 §7 / informe
+   * T6): el access token del backend 003 NO viaja claims de rol/permisos (solo
+   * `sub`/`tenant_id`/`tenant_slug`/`jti`) y no hay endpoint `/me` de rol; la
+   * única fuente de membresías (`GET /users`) está gateada por `User:List`
+   * (admin), no accesible de forma fiable para un Agent. Por eso `role` se deriva
+   * de forma defensiva de un claim `role` OPCIONAL (adelante-compatibilidad) y
+   * hoy resuelve a `null` ⇒ la UI degrada al modo Agent-like en render y la
+   * autorización REAL la impone siempre el backend (403 `TransitionForbidden`,
+   * 403 genérico, 403 `InternalCommentForbidden`). La app jamás autoriza.
+   */
+  readonly role: TicketingRole | null;
   readonly cache: TicketingQueryCache;
   /** Invalida una entrada exacta o todo su prefijo (notifica a los hooks). */
   invalidate(prefix: QueryKey): void;
@@ -59,6 +73,46 @@ export function deriveTicketingSessionId(
   return claims.userId ?? claims.tenantId ?? 'session';
 }
 
+/**
+ * Lee un claim de rol OPCIONAL del payload del JWT SIN verificar firma/expiración
+ * (dato de presentación, igual que `decodeAccessTokenClaims` de 004). Hoy el
+ * backend no emite ese claim → `null` (ver `TicketingContextValue.role`). No se
+ * expone ningún otro fragmento del token.
+ */
+function readRoleClaim(token: string): string | null {
+  const payload = token.split('.')[1];
+  if (payload === undefined || payload === '') {
+    return null;
+  }
+  try {
+    const base64 = payload.replace(/-/gu, '+').replace(/_/gu, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const data = JSON.parse(atob(padded)) as unknown;
+    if (data === null || typeof data !== 'object') {
+      return null;
+    }
+    const role = (data as Record<string, unknown>)['role'];
+    return typeof role === 'string' ? role : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Derivación pura del `role` (exportada para tests): sesión + claim `role`
+ * reconocible → `TicketingRole`; en otro caso (sin sesión, sin claim, rol fuera
+ * del catálogo) `null`. Fail-closed: nunca se infiere el rol más privilegiado.
+ */
+export function deriveTicketingRole(
+  authenticated: boolean,
+  token: string | null,
+): TicketingRole | null {
+  if (!authenticated || token === null) {
+    return null;
+  }
+  return normalizeTicketingRole(readRoleClaim(token));
+}
+
 export function TicketingProvider({ children }: { readonly children: ReactNode }) {
   const { authenticated } = useSession();
 
@@ -66,8 +120,14 @@ export function TicketingProvider({ children }: { readonly children: ReactNode }
   // admitido para instancias-lazy por el lint react-hooks de expo-config).
   const [cache] = useState(() => new TicketingQueryCache());
 
-  const sessionId = useMemo<string | null>(
-    () => deriveTicketingSessionId(authenticated, getAccessToken()),
+  const { sessionId, role } = useMemo<{ sessionId: string | null; role: TicketingRole | null }>(
+    () => {
+      const token = getAccessToken();
+      return {
+        sessionId: deriveTicketingSessionId(authenticated, token),
+        role: deriveTicketingRole(authenticated, token),
+      };
+    },
     [authenticated],
   );
 
@@ -86,8 +146,8 @@ export function TicketingProvider({ children }: { readonly children: ReactNode }
   );
 
   const value = useMemo<TicketingContextValue>(
-    () => ({ sessionId, cache, invalidate }),
-    [sessionId, cache, invalidate],
+    () => ({ sessionId, role, cache, invalidate }),
+    [sessionId, role, cache, invalidate],
   );
 
   return <TicketingContext.Provider value={value}>{children}</TicketingContext.Provider>;

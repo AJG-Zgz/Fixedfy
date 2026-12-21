@@ -22,7 +22,9 @@ public sealed class TaxonomySwaggerContractTests
 {
     /// <summary>Los 6 contratos del delta ticketing-taxonomy (spec 005 §5) + los 4 del delta
     /// ticketing-create-incident (spec 006 T4: cuerpo de creación, detalle, item de lista y
-    /// envoltorio de paginación).</summary>
+    /// envoltorio de paginación) + los 8 del ciclo de vida (spec 007 T4a: 3 cuerpos de petición,
+    /// respuesta de estado 200, detalle extendido, comentario del detalle, entrada de timeline y
+    /// comentario creado 201).</summary>
     private static readonly Type[] TaxonomyContracts =
     [
         typeof(CreateCategoryRequest),
@@ -35,6 +37,14 @@ public sealed class TaxonomySwaggerContractTests
         typeof(IncidentResponse),
         typeof(IncidentListItemResponse),
         typeof(IncidentListResponse),
+        typeof(TransitionIncidentRequest),
+        typeof(AssignIncidentRequest),
+        typeof(AddIncidentCommentRequest),
+        typeof(IncidentStateResponse),
+        typeof(IncidentDetailResponse),
+        typeof(IncidentCommentItemResponse),
+        typeof(IncidentTimelineEntryResponse),
+        typeof(IncidentCommentResponse),
     ];
 
     /// <summary>
@@ -120,6 +130,18 @@ public sealed class TaxonomySwaggerContractTests
         AssertExample(schemas, "IncidentListItemResponse", "reference", expectedExample: "INC-000001");
         AssertExample(schemas, "IncidentListItemResponse", "created-by-email", expectedExample: "reporter@fixedfy.test");
         AssertExample(schemas, "IncidentListResponse", "page-size", expectedExample: "20");
+
+        // Spec 007 (T4a): los ejemplos del ciclo de vida anclan en la MISMA forma kebab.
+        AssertExample(schemas, "TransitionIncidentRequest", "to", expectedExample: "in-progress");
+        AssertExample(schemas, "AssignIncidentRequest", "assignee-id", expectedExample: "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+        AssertExample(schemas, "AssignIncidentRequest", "auto", expectedExample: "true");
+        AssertExample(schemas, "AddIncidentCommentRequest", "is-internal", expectedExample: "true");
+        AssertExample(schemas, "IncidentStateResponse", "status", expectedExample: "InProgress");
+        AssertExample(schemas, "IncidentStateResponse", "assigned-at", expectedExample: "2026-12-16T10:05:00Z");
+        AssertExample(schemas, "IncidentDetailResponse", "assigned-at", expectedExample: "2026-12-16T10:05:00Z");
+        AssertExample(schemas, "IncidentCommentItemResponse", "author-email", expectedExample: "reporter@fixedfy.test");
+        AssertExample(schemas, "IncidentTimelineEntryResponse", "actor-email", expectedExample: "agent@fixedfy.test");
+        AssertExample(schemas, "IncidentCommentResponse", "is-internal", expectedExample: "true");
     }
 
     [Fact]
@@ -140,6 +162,38 @@ public sealed class TaxonomySwaggerContractTests
         var createdIncidents = paths.GetProperty("/api/v1/incidents").GetProperty("post");
         AssertLocationHeader(createdIncidents, "/api/v1/incidents/{id}");
         AssertUnauthorized(createdIncidents);
+    }
+
+    /// <summary>
+    /// Spec 007 (T4a, §5): los 3 POST sub-recurso de <c>/incidents/{id}</c> declaran el patrón
+    /// del filtro: <c>createIncidentComment</c> (201 + Location …/comments/{commentId} + 401) y
+    /// <c>transitionIncident</c>/<c>assignIncident</c> (200, sin Location, con 401).
+    /// </summary>
+    [Fact]
+    public async Task LifecycleMutations_DeclareLocationHeaderAndUnauthorized()
+    {
+        using var document = await GetSwaggerDocumentAsync();
+        var paths = document.RootElement.GetProperty("paths");
+
+        var commented = paths.GetProperty("/api/v1/incidents/{id}/comments").GetProperty("post");
+        AssertLocationHeader(commented, "/api/v1/incidents/{id}/comments/{commentId}");
+        AssertUnauthorized(commented);
+
+        AssertUnauthorized(paths.GetProperty("/api/v1/incidents/{id}/transition").GetProperty("post"));
+        AssertUnauthorized(paths.GetProperty("/api/v1/incidents/{id}/assign").GetProperty("post"));
+
+        // Los 200 de transition/assign NO declaran Location (no se crea recurso).
+        foreach (var mutated in new[]
+                 {
+                     paths.GetProperty("/api/v1/incidents/{id}/transition").GetProperty("post"),
+                     paths.GetProperty("/api/v1/incidents/{id}/assign").GetProperty("post"),
+                 })
+        {
+            Assert.False(
+                mutated.GetProperty("responses").GetProperty("200")
+                    .TryGetProperty("headers", out var headers) && headers.TryGetProperty("Location", out _),
+                "transition/assign no crean recurso: el 200 no debe declarar Location.");
+        }
     }
 
     [Fact]
@@ -167,6 +221,8 @@ public sealed class TaxonomySwaggerContractTests
                      "listCategories", "createCategory", "updateCategory",
                      "listPriorities", "createPriority", "updatePriority",
                      "listIncidents", "createIncident", "getIncident",
+                     // Spec 007 (T4a): ciclo de vida, MISMO estilo camel (barra anti-Pascal).
+                     "transitionIncident", "assignIncident", "createIncidentComment",
                  })
         {
             Assert.Contains(expected, operationIds);

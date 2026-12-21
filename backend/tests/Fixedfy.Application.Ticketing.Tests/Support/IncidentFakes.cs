@@ -1,5 +1,6 @@
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
+using Fixedfy.Domain.Common;
 using Fixedfy.Domain.Ticketing;
 using Fixedfy.Domain.Ticketing.ValueObjects;
 using DateTimeProvider = Fixedfy.Domain.Abstractions.IDateTimeProvider;
@@ -218,6 +219,140 @@ public sealed class RecordingIncidentAuditLogger : IIncidentAuditLogger
     }
 }
 
+/// <summary>
+/// Lector de rol efectivo falso (puerto de 007): diccionario usuario → rol canónico
+/// (<see cref="TenantRoles"/>); usuario ausente ⇒ <see langword="null"/> (fail-closed, como una
+/// membership inexistente/inactiva). Registra las llamadas para probar el orden de guardas.
+/// </summary>
+public sealed class FakeTenantRoleReader : ITenantRoleReader
+{
+    public Dictionary<Guid, string?> RolesByUser { get; } = [];
+    public List<(Guid UserId, Guid OrganizationId)> Calls { get; } = [];
+
+    public Task<string?> GetEffectiveRoleAsync(Guid userId, Guid organizationId, CancellationToken cancellationToken = default)
+    {
+        Calls.Add((userId, organizationId));
+        return Task.FromResult(RolesByUser.GetValueOrDefault(userId));
+    }
+}
+
+/// <summary>
+/// Lector de permisos falso (puerto de 007): usuario → conjunto de permisos otorgados; usuario
+/// ausente o permiso no otorgado ⇒ <see langword="false"/> (fail-closed). Registra las llamadas
+/// para probar el reparto del filtrado de internos (una sola consulta por request).
+/// </summary>
+public sealed class FakeTenantPermissionReader : ITenantPermissionReader
+{
+    public Dictionary<Guid, HashSet<string>> PermissionsByUser { get; } = [];
+    public List<(Guid UserId, Guid OrganizationId, string Permission)> Calls { get; } = [];
+
+    public Task<bool> HasPermissionAsync(Guid userId, Guid organizationId, string permission, CancellationToken cancellationToken = default)
+    {
+        Calls.Add((userId, organizationId, permission));
+        return Task.FromResult(
+            PermissionsByUser.TryGetValue(userId, out var granted)
+            && granted.Contains(permission));
+    }
+}
+
+/// <summary>
+/// Resolvedor de pools falso (puerto de 007): pools configurables por organización; organización
+/// ausente ⇒ listas vacías (tenant sin Agents → EmptyAgentPool / assignee fuera del pool →
+/// InvalidAssignee). Devuelve SIEMPRE éxito (los fallos de infraestructura no son objeto de
+/// estos tests unitarios).
+/// </summary>
+public sealed class FakeAgentPoolResolver : IAgentPoolResolver
+{
+    public Dictionary<Guid, IReadOnlyList<Guid>> AgentsByOrganization { get; } = [];
+    public Dictionary<Guid, IReadOnlyList<Guid>> AssignableByOrganization { get; } = [];
+
+    public Task<Result<IReadOnlyList<ActorId>>> GetActiveAgentsAsync(Guid organizationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success<IReadOnlyList<ActorId>>(
+            (AgentsByOrganization.GetValueOrDefault(organizationId) ?? [])
+                .Select(ActorId.From)
+                .ToArray()));
+
+    public Task<Result<IReadOnlyList<ActorId>>> GetAssignableUsersAsync(Guid organizationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success<IReadOnlyList<ActorId>>(
+            (AssignableByOrganization.GetValueOrDefault(organizationId) ?? [])
+                .Select(ActorId.From)
+                .ToArray()));
+}
+
+/// <summary>
+/// Lector de timeline falso (puerto de 007): entradas configurables por (organización,
+/// incidente). Registra las llamadas CON el flag <c>includeInternal</c> para probar el reparto
+/// del filtrado (Application filtra comentarios; el flag viaja al reader para el timeline).
+/// </summary>
+public sealed class FakeIncidentTimelineReader : IIncidentTimelineReader
+{
+    public Dictionary<(Guid OrganizationId, Guid IncidentId), List<TimelineEntry>> EntriesByIncident { get; } = [];
+    public List<(Guid OrganizationId, Guid IncidentId, bool IncludeInternal)> Calls { get; } = [];
+
+    public Task<IReadOnlyList<TimelineEntry>> GetTimelineAsync(
+        Guid organizationId, Guid incidentId, bool includeInternal, CancellationToken cancellationToken = default)
+    {
+        Calls.Add((organizationId, incidentId, includeInternal));
+        var entries = EntriesByIncident.GetValueOrDefault((organizationId, incidentId)) ?? [];
+        return Task.FromResult<IReadOnlyList<TimelineEntry>>(entries.ToArray());
+    }
+}
+
+/// <summary>
+/// Contador de round-robin falso (puerto de 007): contador por (organización, categoría) que
+/// devuelve el valor ANTES de incrementar (contrato del puerto: primer consumo = 0). Registra
+/// las llamadas con el poolCount para probar la rotación y el guard de pool vacío.
+/// </summary>
+public sealed class FakeAssignmentCounter : IAssignmentCounter
+{
+    private readonly Dictionary<(Guid OrganizationId, Guid CategoryId), int> _counters = [];
+
+    public List<(Guid OrganizationId, Guid CategoryId, int PoolCount)> Calls { get; } = [];
+
+    public Task<int> NextAsync(Guid organizationId, Guid categoryId, int poolCount, CancellationToken cancellationToken = default)
+    {
+        Calls.Add((organizationId, categoryId, poolCount));
+        var key = (organizationId, categoryId);
+        var index = _counters.GetValueOrDefault(key);
+        _counters[key] = index + 1;
+        return Task.FromResult(index);
+    }
+
+    /// <summary>Siembra directa del contador (preparación de estado de test).</summary>
+    public void SeedCounter(Guid organizationId, Guid categoryId, int value) =>
+        _counters[(organizationId, categoryId)] = value;
+}
+
+/// <summary>
+/// Guard de estado falso (puerto de 007) sobre el repositorio en memoria: verifica que la fila
+/// SIGUE confirmada (id + organización) — como un <c>UPDATE … WHERE status=@from</c> que
+/// encontrara la fila. El gancho <see cref="ConflictsToReturn"/> simula que OTRA petición ganó la
+/// carrera (0 filas afectadas) durante las siguientes N llamadas: el handler debe responder el
+/// MISMO código 409 de la máquina y no publicar eventos.
+/// </summary>
+public sealed class InMemoryIncidentStatusGuard(IIncidentRepository repository) : IIncidentStatusGuard
+{
+    /// <summary>Las siguientes N llamadas devuelven <see langword="false"/> (conflicto paralelo).</summary>
+    public int ConflictsToReturn { get; set; }
+
+    public int Calls { get; private set; }
+
+    public async Task<bool> SaveWithStatusGuardAsync(Incident incident, IncidentStatus expectedFrom, CancellationToken cancellationToken = default)
+    {
+        Calls++;
+
+        if (ConflictsToReturn > 0)
+        {
+            ConflictsToReturn--;
+            return false;
+        }
+
+        // La fila sigue accesible (id + organización) ⇒ el estado persistido era el esperado.
+        var persisted = await repository.GetAsync(incident.Id, incident.OrganizationId, cancellationToken);
+        return persisted is not null;
+    }
+}
+
 /// <summary>Fábrica de agregados <see cref="Incident"/> para preparar estado de test.</summary>
 public static class TestIncidents
 {
@@ -256,5 +391,80 @@ public static class TestIncidents
 
         createResult.Value.ClearDomainEvents();
         return createResult.Value;
+    }
+
+    /// <summary>
+    /// Mueve la incidencia al estado indicado POR DOMAIN siguiendo el CAMINO de la máquina D5
+    /// (perfil completo de operador, T1) y limpia los eventos generados — preparación de estado
+    /// de test (la mutación de test no debe contaminar las aserciones de eventos del handler).
+    /// Caminos: <c>Open→InProgress</c>, <c>+Resolved</c>, <c>+Closed</c>.
+    /// </summary>
+    public static Incident InStatus(Incident incident, IncidentStatus target, DateTimeOffset at)
+    {
+        var clock = new FixedClock(at);
+        var actor = ActorId.From(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"));
+
+        // Cadena D5 válida hasta el target (Open es el estado de nacimiento).
+        IncidentStatus[]? path = target == IncidentStatus.Open
+            ? []
+            : target == IncidentStatus.InProgress
+                ? [IncidentStatus.InProgress]
+                : target == IncidentStatus.Resolved
+                    ? [IncidentStatus.InProgress, IncidentStatus.Resolved]
+                    : target == IncidentStatus.Closed
+                        ? [IncidentStatus.InProgress, IncidentStatus.Resolved, IncidentStatus.Closed]
+                        : null;
+
+        if (path is null)
+        {
+            throw new InvalidOperationException($"Test factory: unknown status '{target}'");
+        }
+
+        foreach (var step in path)
+        {
+            var transition = incident.TransitionTo(step, canConfirmClose: true, canReopen: true, actor, clock);
+            if (transition.IsFailure)
+            {
+                throw new InvalidOperationException($"Test factory: invalid transition to '{step}'");
+            }
+        }
+
+        incident.ClearDomainEvents();
+        return incident;
+    }
+
+    /// <summary>Asigna POR DOMAIN y limpia los eventos (preparación de estado de test).</summary>
+    public static Incident WithAssignee(Incident incident, Guid assigneeId, DateTimeOffset at)
+    {
+        var assign = incident.Assign(
+            ActorId.From(assigneeId),
+            ActorId.From(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001")),
+            new FixedClock(at));
+
+        if (assign.IsFailure)
+        {
+            throw new InvalidOperationException("Test factory: invalid assignment");
+        }
+
+        incident.ClearDomainEvents();
+        return incident;
+    }
+
+    /// <summary>Añade un comentario POR DOMAIN y limpia los eventos (preparación de estado de test).</summary>
+    public static Incident WithComment(Incident incident, Guid authorId, string body, bool isInternal, DateTimeOffset at)
+    {
+        var comment = incident.AddComment(
+            ActorId.From(authorId),
+            body,
+            isInternal,
+            new FixedClock(at));
+
+        if (comment.IsFailure)
+        {
+            throw new InvalidOperationException("Test factory: invalid comment");
+        }
+
+        incident.ClearDomainEvents();
+        return incident;
     }
 }

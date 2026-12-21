@@ -19,12 +19,20 @@ import {
 
 describe('incident-status: clave i18n del chip', () => {
   it('Open (literal del VO, desviación ratificada T4) → incident.status.Open', () => {
-    expect(INCIDENT_STATUSES).toEqual(['Open']);
+    expect(INCIDENT_STATUSES).toEqual(['Open', 'InProgress', 'Resolved', 'Closed']);
     expect(incidentStatusLabelKey('Open')).toBe('incident.status.Open');
     expect(incidentStatusLabelKey(' open ')).toBe('incident.status.unknown');
   });
 
-  it.each([undefined, null, '', 'InProgress', 'Resolved'])(
+  it.each([
+    ['InProgress', 'incident.status.InProgress'],
+    ['Resolved', 'incident.status.Resolved'],
+    ['Closed', 'incident.status.Closed'],
+  ] as const)('spec 007: estado del VO %p → %p (chip extendido)', (status, expected) => {
+    expect(incidentStatusLabelKey(status)).toBe(expected);
+  });
+
+  it.each([undefined, null, '', 'Reopened', 'in-progress'])(
     'valor %p sin traducción → incident.status.unknown (nunca literal crudo)',
     (status) => {
       expect(incidentStatusLabelKey(status)).toBe('incident.status.unknown');

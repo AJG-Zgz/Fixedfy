@@ -37,9 +37,10 @@ public sealed record IncidentResponse(
     DateTimeOffset? UpdatedAt);
 
 /// <summary>
-/// Item de la lista del board compartido (US-2, D3): SIN descripción (el Markdown solo se expone
-/// en el detalle — contrato estructural de US-2). Los campos son EXACTAMENTE los de la spec §5:
-/// sin <c>sort-order</c> ni campos de taxonomía ajenos al incidente.
+/// Item de la lista del board compartido (US-2 de 006, D3): SIN descripción (el Markdown solo se
+/// expone en el detalle — contrato estructural de US-2). NUEVO en 007 (modificación NO breaking,
+/// spec §5): <c>assigned-to</c> (id, null sin asignar) y <c>assigned-to-email</c> (email del
+/// asignado resuelto por join en lectura, D8; cadena vacía sin asignar o con id huérfano).
 /// </summary>
 public sealed record IncidentListItemResponse(
     Guid Id,
@@ -52,6 +53,125 @@ public sealed record IncidentListItemResponse(
     string PriorityName,
     Guid CreatedBy,
     string CreatedByEmail,
+    DateTimeOffset CreatedAt,
+    Guid? AssignedTo,
+    string AssignedToEmail);
+
+/// <summary>
+/// Cuerpo de <c>POST /api/v1/incidents/{id}/transition</c> (spec 007 US-1): el estado destino en
+/// kebab-case EXACTO (<c>open|in-progress|resolved|closed</c>; el parseo de
+/// <c>IncidentStatusParser</c> es ordinal y fail-closed — PascalCase no parsea). Un valor
+/// desconocido produce <c>400</c> (validador FluentValidation → ValidationFailed; defensivo
+/// <c>InvalidTargetStatus</c>).
+/// </summary>
+public sealed record TransitionIncidentRequest(string? To);
+
+/// <summary>
+/// Cuerpo de <c>POST /api/v1/incidents/{id}/assign</c> (spec 007 US-2): XOR obligatorio —
+/// exactamente UNO de <c>assignee-id</c> (manual) o <c>auto</c> (round-robin D3). La regla la
+/// aplica el validador del comando en Application (mutuamente excluyentes → 400 ValidationFailed).
+/// </summary>
+public sealed record AssignIncidentRequest(Guid? AssigneeId, bool? Auto);
+
+/// <summary>
+/// Cuerpo de <c>POST /api/v1/incidents/{id}/comments</c> (spec 007 US-3): <c>body</c> obligatorio
+/// (1..5.000 tras recortar, texto plano) y <c>is-internal</c> opcional (false si ausente — un
+/// comentario sin marca es SIEMPRE público; marcarlo interno exige
+/// <c>Incident:CommentInternal</c> → sin él 403, D9).
+/// </summary>
+public sealed record AddIncidentCommentRequest(string? Body, bool? IsInternal);
+
+/// <summary>
+/// Cuerpo 200 de <c>POST /api/v1/incidents/{id}/transition</c> y <c>POST /{id}/assign</c> (spec
+/// 007 US-1/US-2): la incidencia YA mutada (nuevo estado / asignación), compuesta por la Api con
+/// el enriquecimiento habitual (nombres de taxonomía + email del creador). GANA los campos del
+/// ciclo de vida (<c>assigned-to</c>/<c>assigned-at</c>) y NO lleva <c>comments</c>/<c>timeline</c>:
+/// la conversación y el historial se leen del DETALLE (GET /{id}), que es la lectura canónica
+/// tras una mutación.
+/// </summary>
+public sealed record IncidentStateResponse(
+    Guid Id,
+    string Reference,
+    string Title,
+    string Description,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid PriorityId,
+    string PriorityName,
+    Guid? AssignedTo,
+    DateTimeOffset? AssignedAt,
+    Guid CreatedBy,
+    string CreatedByEmail,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
+/// <summary>
+/// Comentario de la conversación proyectado en el DETALLE (spec 007 US-3/US-4): cuerpo en texto
+/// (Markdown almacenado, render texto-plano en presentación — D2), marca interna (YA filtrada
+/// para callers sin <c>Incident:CommentInternal</c> — D9: el elemento simplemente no aparece) y
+/// email del autor por join en lectura (id huérfano → cadena vacía, nunca cross-tenant).
+/// </summary>
+public sealed record IncidentCommentItemResponse(
+    Guid Id,
+    Guid AuthorId,
+    string AuthorEmail,
+    string Body,
+    bool IsInternal,
+    DateTimeOffset CreatedAt);
+
+/// <summary>
+/// Entrada del timeline del detalle (spec 007 US-4/D4): <c>{at, action, actor-email, summary}</c>
+/// — proyección READ-ONLY del AuditLog (≤50, DESC) que la Api NO compone (llega lista desde
+/// Application); el <c>summary</c> estructurado se genera en la proyección SIN PII más allá del
+/// email del actor (dato interno del tenant, D8) y SIN el cuerpo de los comentarios.
+/// </summary>
+public sealed record IncidentTimelineEntryResponse(
+    DateTimeOffset At,
+    string Action,
+    string ActorEmail,
+    string Summary);
+
+/// <summary>
+/// Cuerpo 200 de <c>GET /api/v1/incidents/{id}</c> (US-3 de 006 extendido por 007, US-4): cuerpo
+/// completo CON descripción Markdown cruda (D2) + el ciclo de vida nuevo (<c>assigned-to</c>/
+/// <c>assigned-to-email</c>/<c>assigned-at</c>), la conversación (<c>comments</c>, internos filtrados por permiso en
+/// Application — D9 en lectura, sin oráculo) y el <c>timeline</c> (proyección del AuditLog, D4).
+/// El email del asignado (T4c, NO breaking) es <c>null</c> sin asignar y cadena vacía si el id no
+/// se resuelve dentro del tenant (mismo patrón de join que la lista, D8).
+/// </summary>
+public sealed record IncidentDetailResponse(
+    Guid Id,
+    string Reference,
+    string Title,
+    string Description,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid PriorityId,
+    string PriorityName,
+    Guid? AssignedTo,
+    string? AssignedToEmail,
+    DateTimeOffset? AssignedAt,
+    IReadOnlyList<IncidentCommentItemResponse> Comments,
+    IReadOnlyList<IncidentTimelineEntryResponse> Timeline,
+    Guid CreatedBy,
+    string CreatedByEmail,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
+/// <summary>
+/// Cuerpo 201 de <c>POST /api/v1/incidents/{id}/comments</c> (spec 007 US-3): el comentario
+/// creado (entidad hija devuelta por el comando). El email del autor NO viaja aquí: la Api lo
+/// compone SOLO desde el enriquecimiento del agregado completo (y el comando devuelve la hija) —
+/// el detalle (GET /{id}) es la lectura canónica con <c>author-email</c> resuelto por join.
+/// </summary>
+public sealed record IncidentCommentResponse(
+    Guid Id,
+    Guid IncidentId,
+    Guid AuthorId,
+    string Body,
+    bool IsInternal,
     DateTimeOffset CreatedAt);
 
 /// <summary>

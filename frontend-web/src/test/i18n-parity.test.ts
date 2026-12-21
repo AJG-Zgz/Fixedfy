@@ -294,9 +294,12 @@ const TAXONOMY_KEYS = [
 ];
 
 // spec 006 (T5): incidencias — board paginado (lista), formulario de alta con
-// selectores de taxonomía solo-activos, detalle read-only en texto plano (D2),
-// chip de estado (006 solo `Open`, ratificación D5) y errores por código
-// ProblemDetails del contrato de T4/T8 (paridad ES/EN verificada aquí).
+// selectores de taxonomía solo-activos, detalle en texto plano (D2) y errores por
+// código ProblemDetails del contrato de T4/T8. spec 007 (T5): ciclo de vida web —
+// chip extendido (InProgress/Resolved/Closed), barra de transiciones (D5/D2 con
+// confirmación solo en Cerrar), panel de asignación (auto + manual solo-Admin),
+// conversación público/interno (D9) e historial (timeline D4) — paridad ES/EN
+// verificada aquí; los códigos nuevos de error viajan por INCIDENT_ERROR_CODES.
 const INCIDENTS_KEYS = [
   'incident.list.title',
   'incident.list.subtitle',
@@ -313,8 +316,49 @@ const INCIDENTS_KEYS = [
   'incident.list.columns.priority',
   'incident.list.columns.reporter',
   'incident.list.columns.created',
+  'incident.list.columns.assignee',
   'incident.status.Open',
+  'incident.status.InProgress',
+  'incident.status.Resolved',
+  'incident.status.Closed',
   'incident.status.unknown',
+  'incident.transition.heading',
+  'incident.transition.start',
+  'incident.transition.resolve',
+  'incident.transition.close',
+  'incident.transition.reopen',
+  'incident.transition.closeConfirm',
+  'incident.transition.confirm',
+  'incident.transition.cancel',
+  'incident.assign.heading',
+  'incident.assign.unassigned',
+  'incident.assign.assignedTo',
+  'incident.assign.assignedAt',
+  'incident.assign.unresolved',
+  'incident.assign.auto',
+  'incident.assign.manualLabel',
+  'incident.assign.manualPlaceholder',
+  'incident.assign.apply',
+  'incident.assign.noCandidates',
+  'incident.comment.heading',
+  'incident.comment.empty',
+  'incident.comment.internal',
+  'incident.comment.bodyLabel',
+  'incident.comment.bodyHint',
+  'incident.comment.internalToggle',
+  'incident.comment.internalOnHint',
+  'incident.comment.internalOffHint',
+  'incident.comment.submit',
+  'incident.comment.submitting',
+  'incident.comment.unknownAuthor',
+  'incident.timeline.heading',
+  'incident.timeline.empty',
+  'incident.timeline.unknownActor',
+  'incident.timeline.action.IncidentCreated',
+  'incident.timeline.action.IncidentStateChanged',
+  'incident.timeline.action.IncidentAssigned',
+  'incident.timeline.action.IncidentCommented',
+  'incident.timeline.action.unknown',
   'incident.detail.heading',
   'incident.detail.subtitle',
   'incident.detail.description',
@@ -350,6 +394,8 @@ const INCIDENTS_KEYS = [
   'incident.validation.descriptionTooLong',
   'incident.validation.categoryRequired',
   'incident.validation.priorityRequired',
+  'incident.validation.bodyRequired',
+  'incident.validation.bodyTooLong',
   ...INCIDENT_ERROR_CODES.map((code) => `incident.errors.${code}`),
 ];
 

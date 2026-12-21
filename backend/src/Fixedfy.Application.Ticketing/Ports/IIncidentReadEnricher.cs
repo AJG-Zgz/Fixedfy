@@ -29,6 +29,12 @@ namespace Fixedfy.Application.Ticketing.Ports;
 /// diccionario: Application muestra cadena vacía para ese campo (nunca un nombre cross-tenant).
 /// </para>
 /// <para>
+/// <b>007 (contrato extendido para T3)</b>: además del email del creador, el lote debe resolver
+/// los emails del ASIGNADO (<see cref="Incident.AssignedTo"/> — lista y detalle, US-2/US-4) y del
+/// AUTOR de cada comentario visible del detalle (US-3/US-4), ampliando el conjunto de ids de
+/// usuario del join; la semántica de ausencia (huérfano → cadena vacía) no cambia.
+/// </para>
+/// <para>
 /// <b>PII</b>: los emails de usuario son datos internos del tenant (D8) — este puerto solo los
 /// consume para el cuerpo de lista/detalle del propio tenant; jamás viajan a eventos, auditoría
 /// ni logs (los diffs usan ids).

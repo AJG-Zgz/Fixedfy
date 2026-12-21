@@ -18,12 +18,15 @@ namespace Fixedfy.Api.Resources;
 /// </para>
 /// <para>
 /// Las claves son las 3 del contrato de 006 §8 (<c>InvalidCategory</c>, <c>InvalidPriority</c>,
-/// <c>IncidentNotFound</c>) enrutadas por <c>TenancyProblemWriter</c>. Los 400 de FORMA
-/// (validador FluentValidation → <c>ValidationFailed</c>; defensivo <c>Incident.Invalid*</c> de
-/// Domain → código genérico <c>BadRequest</c>, patrón de 005) y los 500 de defecto
-/// (<c>ReferenceConflict</c>/<c>Reference.Counter*</c>) NO llevan <c>detail</c> propio: título
-/// genérico de <see cref="ProblemDetailsTexts"/>. La ACCIÓN de auditoría <c>IncidentCreated</c>
-/// NO se localiza (§8; patrón de 005).
+/// <c>IncidentNotFound</c>) y las 8 del ciclo de vida de 007 §8 (<c>InvalidTransition</c>,
+/// <c>AlreadyAssigned</c>, <c>InvalidAssignee</c>, <c>EmptyAgentPool</c> y las 3 de autorización
+/// <c>TransitionForbidden</c>/<c>AssignForbidden</c>/<c>InternalCommentForbidden</c> + la forma
+/// defensiva <c>InvalidTargetStatus</c>), enrutadas por <c>TenancyProblemWriter</c>. Los 400 de
+/// FORMA (validador FluentValidation → <c>ValidationFailed</c>; defensivo <c>Incident.Invalid*</c>
+/// de Domain y <c>CommentBody.*</c> → código genérico <c>BadRequest</c>, patrón de 005) y los 500
+/// de defecto (<c>ReferenceConflict</c>/<c>Reference.Counter*</c>) NO llevan <c>detail</c>
+/// propio: título genérico de <see cref="ProblemDetailsTexts"/>. La ACCIÓN de auditoría
+/// <c>IncidentCreated</c> NO se localiza (§8; patrón de 005).
 /// </para>
 /// </remarks>
 internal static class IncidentTexts

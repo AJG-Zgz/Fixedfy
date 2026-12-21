@@ -12,8 +12,10 @@ import { formatIncidentDate } from '../lib/incident-form';
  * Decisiones de presentación:
  * - Orden: el que entrega el backend (`Reference` DESC ≡ `created-at` DESC,
  *   T3b/F-01 ratificado); la UI NO reordena ni filtra.
- * - Columnas exactas del contrato de lista: `reference`, `title`, `status`
- *   (chip), `category-name`, `priority-name`, `created-by-email`, `created-at`.
+ * - Columnas del contrato de lista: `reference`, `title`, `status` (chip, con
+ *   los estados de 007 `InProgress/Resolved/Closed` + fallback), `category-name`,
+ *   `priority-name`, `created-by-email`, `created-at` y `assigned-to-email`
+ *   (007; `""` = sin asignar o id no resuelto → clave i18n de fallback).
  *   `description` no existe en la lista (solo en el detalle, US-2) y la tabla
  *   no la pide.
  * - Fila → detalle: el acceso CANÓNICO es un enlace en el título (teclado y
@@ -60,6 +62,7 @@ export function IncidentsTable({ items, language, onOpen }: IncidentsTableProps)
           <th scope="col">{t('incident.list.columns.priority')}</th>
           <th scope="col">{t('incident.list.columns.reporter')}</th>
           <th scope="col">{t('incident.list.columns.created')}</th>
+          <th scope="col">{t('incident.list.columns.assignee')}</th>
         </tr>
       </thead>
       <tbody>
@@ -67,6 +70,11 @@ export function IncidentsTable({ items, language, onOpen }: IncidentsTableProps)
           const id = item.id?.trim() ?? '';
           const created = formatIncidentDate(item['created-at'], language);
           const reporter = item['created-by-email']?.trim() ?? '';
+          // 007: en la LISTA la señal canónica de asignación es `assigned-to`
+          // (Guid | null); `assigned-to-email` serializa `""` tanto si no hay
+          // asignado como si el id no resuelve — el fallback traducido cubre
+          // ambos casos sin pintar crudo técnico.
+          const assignee = item['assigned-to-email']?.trim() ?? '';
           const handleRowClick =
             id === ''
               ? undefined
@@ -105,6 +113,13 @@ export function IncidentsTable({ items, language, onOpen }: IncidentsTableProps)
               <td>{item['priority-name'] ?? t('incident.unknownPriority')}</td>
               <td>{reporter !== '' ? reporter : t('incident.unknownReporter')}</td>
               <td>{created ?? t('incident.unknownDate')}</td>
+              <td
+                data-testid={
+                  id !== '' ? `incident-assignee-${id}` : undefined
+                }
+              >
+                {assignee !== '' ? assignee : t('incident.assign.unassigned')}
+              </td>
             </tr>
           );
         })}

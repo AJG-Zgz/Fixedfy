@@ -59,4 +59,60 @@ public static class IncidentErrors
     /// <see cref="TaxonomyErrors"/> en 005; reuso sin duplicar el código).
     /// </summary>
     public static readonly Error NoTenantContext = TaxonomyErrors.NoTenantContext;
+
+    // ---------------------------------------------------------------------
+    // Errores del ciclo de vida (spec 007) — códigos NUEVOS que T4 mapea:
+    // TransitionForbidden/AssignForbidden/InternalCommentForbidden → 403;
+    // InvalidAssignee/EmptyAgentPool → 422; InvalidTargetStatus → 400;
+    // ConcurrentTransition → 409 (código Incident.InvalidTransition, D5/D8).
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// US-1/D2: 403 — el rol efectivo del actor (snapshot de membership de 003, vía
+    /// <see cref="Ports.ITenantRoleReader"/>) NO habilita la arista pedida: solo Agent/TenantAdmin
+    /// transicionan libremente; el Reporter solo confirma cierre y reabre
+    /// (<c>Resolved→Closed</c>/<c>Resolved→Open</c>). La matriz de roles vive en Application por
+    /// decisión ratificada: Domain no conoce roles y NO puede producir 403 por diseño (sigue
+    /// siendo la segunda barrera fail-closed con su código de máquina).
+    /// </summary>
+    public static readonly Error TransitionForbidden =
+        new("Incident.TransitionForbidden", "The actor is not allowed to perform this transition");
+
+    /// <summary>US-2/D2: 403 — el actor carece del permiso <c>Incident:Assign</c> (segunda barrera; la primera es la política de Api).</summary>
+    public static readonly Error AssignForbidden =
+        new("Incident.AssignForbidden", "The actor is not allowed to assign incidents");
+
+    /// <summary>US-3/D9: 403 — marcar <c>is-internal</c> sin el permiso <c>Incident:CommentInternal</c> (semántica de permiso, no de forma).</summary>
+    public static readonly Error InternalCommentForbidden =
+        new("Incident.InternalCommentForbidden", "The actor is not allowed to write internal comments");
+
+    /// <summary>
+    /// US-2: 422 UNIFORME — el assignee no es un miembro Agent/TenantAdmin ACTIVO del propio
+    /// tenant (Reporter, inactivo, ajeno o Guid vacío): sin oráculo de membresía. Mismo código que
+    /// el fail-closed de forma de Domain (<c>Incident.Assign</c>); Application lo usa cuando la
+    /// validez de membresía falla ANTES de invocar Domain.
+    /// </summary>
+    public static readonly Error InvalidAssignee =
+        new("Incident.InvalidAssignee", "Assignee must be an active Agent or TenantAdmin of the organization");
+
+    /// <summary>US-2/D3: 422 — tenant sin Agents activos: el round-robin no tiene pool (los TenantAdmin se asignan manualmente, no por rotación).</summary>
+    public static readonly Error EmptyAgentPool =
+        new("Incident.EmptyAgentPool", "The organization has no active agents to assign");
+
+    /// <summary>
+    /// US-1: 400 — <c>TargetStatus</c> kebab-case fuera del catálogo (<c>open|in-progress|resolved|closed</c>).
+    /// El validador FluentValidation lo anticipa (primera línea → 400 del pipeline); el handler lo
+    /// re-verifica como defensa en profundidad (fail-closed).
+    /// </summary>
+    public static readonly Error InvalidTargetStatus =
+        new("Incident.InvalidTargetStatus", "TargetStatus must be one of: open, in-progress, resolved, closed");
+
+    /// <summary>
+    /// US-1 (transiciones paralelas): 409 — el update condicional
+    /// (<see cref="Ports.IIncidentStatusGuard.SaveWithStatusGuardAsync"/>) afectó 0 filas: otra
+    /// petición cambió el estado bajo nosotros. El código es el MISMO <c>Incident.InvalidTransition</c>
+    /// de la máquina D5 (T4 lo mapea a 409 por código; determinista y sin estado corrupto).
+    /// </summary>
+    public static readonly Error ConcurrentTransition =
+        new("Incident.InvalidTransition", "The incident was modified concurrently; the transition was not applied");
 }

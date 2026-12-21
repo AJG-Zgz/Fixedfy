@@ -2,10 +2,15 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 
 import {
   ticketingApi,
+  type AddCommentInput,
+  type AssignInput,
   type CreateIncidentInput,
   type CreateIncidentResult,
+  type IncidentComment,
   type IncidentDetail,
+  type IncidentState,
   type IncidentsPage,
+  type TransitionTarget,
 } from './ticketing-api';
 import {
   IDLE_SNAPSHOT,
@@ -15,6 +20,7 @@ import {
 } from './ticketing-cache';
 import { useTicketing } from './ticketing-context';
 import { TicketingApiError } from './ticketing-errors';
+import { canAssignRole, canCommentInternalRole, type TicketingRole } from './incident-lifecycle';
 import {
   categoriesQueryKey,
   incidentQueryKey,
@@ -298,4 +304,157 @@ export function useCreateIncident(): CreateIncidentState {
   );
 
   return { submitting, submit };
+}
+
+/**
+ * ── Mutaciones del ciclo de vida (spec 007 §7, tarea T6) ───────────────────
+ *
+ * Patrón idéntico a `useCreateIncident` de 006: se lanzan desde el callback del
+ * evento (nunca en un efecto), y tras cada mutación se INVALIDA la entrada de
+ * detalle (`['incident', sessionId, id]`) y el prefijo de lista
+ * (`['incidents', sessionId]`) para que la lectura cacheada vuelva de la red con
+ * el estado canónico (nuevo `status`/`assigned-to`, `comments` y `timeline`
+ * actualizados). La respuesta 200 de transition/assign (`IncidentStateResponse`)
+ * NO siembra el detalle: le faltan `comments`/`timeline`, y refrescar desde el
+ * servidor es la fuente de verdad (D4). El error (`TicketingApiError`) se
+ * propaga al llamador para traducirlo por código (`incident.errors.*`).
+ *
+ * `reconcileOnConflict`: ante un 409 (transición paralela perdedora,
+ * `AlreadyAssigned`, o comentario en `Closed`) también se invalida el detalle,
+ * porque el conflicto implica que el estado en pantalla quedó obsoleto y la UI
+ * debe reflejar el estado real tras el error (mismo criterio que la invalidación
+ * por divergencia del guard de estado en memoria del backend, T4).
+ */
+function reconcile(cache: TicketingQueryCache, sessionId: string, id: string): void {
+  // Detalle exacto + todas las páginas del board: la fila puede cambiar de
+  // estado o de asignado tras la mutación.
+  cache.invalidatePrefix(incidentQueryKey(sessionId, id));
+  cache.invalidatePrefix(incidentsListPrefixKey(sessionId));
+}
+
+export interface MutationState<TInput, TResult> {
+  readonly pending: boolean;
+  /** Lanza `TicketingApiError` normalizado (403/409/422/404/400) al llamador. */
+  mutate(input: TInput): Promise<TResult>;
+}
+
+/** `POST /{id}/transition {to}` (US-1). `to` kebab EXACTO (D5). */
+export function useTransitionIncident(id: string): MutationState<TransitionTarget, IncidentState> {
+  const { sessionId, cache } = useTicketing();
+  const [pending, setPending] = useState(false);
+
+  const mutate = useCallback(
+    async (to: TransitionTarget): Promise<IncidentState> => {
+      setPending(true);
+      try {
+        const state = await ticketingApi.transitionIncident(id, to);
+        if (sessionId !== null && id !== '') {
+          reconcile(cache, sessionId, id);
+        }
+        return state;
+      } catch (cause) {
+        if (sessionId !== null && id !== '' && isConflict(cause)) {
+          reconcile(cache, sessionId, id);
+        }
+        throw cause;
+      } finally {
+        setPending(false);
+      }
+    },
+    [sessionId, cache, id],
+  );
+
+  return { pending, mutate };
+}
+
+/** `POST /{id}/assign` (US-2, auto round-robin o manual). */
+export function useAssignIncident(id: string): MutationState<AssignInput, IncidentState> {
+  const { sessionId, cache } = useTicketing();
+  const [pending, setPending] = useState(false);
+
+  const mutate = useCallback(
+    async (input: AssignInput): Promise<IncidentState> => {
+      setPending(true);
+      try {
+        const state = await ticketingApi.assignIncident(id, input);
+        if (sessionId !== null && id !== '') {
+          reconcile(cache, sessionId, id);
+        }
+        return state;
+      } catch (cause) {
+        // 409 AlreadyAssigned ⇒ el detalle ya muestra el asignado real: reconciliar.
+        if (sessionId !== null && id !== '' && isConflict(cause)) {
+          reconcile(cache, sessionId, id);
+        }
+        throw cause;
+      } finally {
+        setPending(false);
+      }
+    },
+    [sessionId, cache, id],
+  );
+
+  return { pending, mutate };
+}
+
+/** `POST /{id}/comments {body, is-internal?}` (US-3). */
+export function useAddIncidentComment(id: string): MutationState<AddCommentInput, IncidentComment> {
+  const { sessionId, cache } = useTicketing();
+  const [pending, setPending] = useState(false);
+
+  const mutate = useCallback(
+    async (input: AddCommentInput): Promise<IncidentComment> => {
+      setPending(true);
+      try {
+        const comment = await ticketingApi.addComment(id, input);
+        if (sessionId !== null && id !== '') {
+          reconcile(cache, sessionId, id);
+        }
+        return comment;
+      } catch (cause) {
+        // 409 (comentario en Closed, D8) ⇒ el detalle cambió de estado bajo
+        // nosotros: reconciliar para no dejar un compositor imposible en pantalla.
+        if (sessionId !== null && id !== '' && isConflict(cause)) {
+          reconcile(cache, sessionId, id);
+        }
+        throw cause;
+      } finally {
+        setPending(false);
+      }
+    },
+    [sessionId, cache, id],
+  );
+
+  return { pending, mutate };
+}
+
+/** True solo para el 409 de conflicto de estado del contrato 007. */
+function isConflict(cause: unknown): boolean {
+  return cause instanceof TicketingApiError && cause.status === 409;
+}
+
+export interface IncidentCapabilities {
+  /** Rol efectivo del caller (ver `TicketingContextValue.role`; `null` si no hay señal). */
+  readonly role: TicketingRole | null;
+  /** Render de acciones de asignación (`Incident:Assign`, D2). La autoridad es el backend. */
+  readonly canAssign: boolean;
+  /** Render de la marca «Interno» (`Incident:CommentInternal`, D9). */
+  readonly canCommentInternal: boolean;
+}
+
+/**
+ * Capacidades del actor para GOBERNAR SOLO EL RENDER (spec 007 §7). Lee el `role`
+ * del contexto y aplica la matriz D2/D9. NO autoriza: un `false` oculta una acción
+ * que el backend rechazaría de todos modos (403); un `true` (o `role` desconocido
+ * degradado a Agent-like) muestra una acción cuyo resultado arbitra SIEMPRE el
+ * servidor. El `role` móvil se deriva defensivamente de un claim opcional (hoy
+ * ausente) — ver el bloque de limitación en `ticketing-context.tsx`.
+ */
+export function useIncidentCapabilities(): IncidentCapabilities {
+  const { role } = useTicketing();
+  return {
+    role,
+    canAssign: canAssignRole(role),
+    canCommentInternal: canCommentInternalRole(role),
+  };
 }

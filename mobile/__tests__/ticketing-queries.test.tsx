@@ -22,9 +22,12 @@ import {
 } from '@/features/ticketing/ticketing-context';
 import { TicketingApiError } from '@/features/ticketing/ticketing-errors';
 import {
+  useAddIncidentComment,
+  useAssignIncident,
   useCreateIncident,
   useIncidentDetail,
   useIncidentsPage,
+  useTransitionIncident,
 } from '@/features/ticketing/ticketing-queries';
 
 const mockAuth = { authenticated: true };
@@ -43,6 +46,9 @@ jest.mock('@/features/ticketing/ticketing-api', () => ({
     createIncident: jest.fn(),
     listCategories: jest.fn(),
     listPriorities: jest.fn(),
+    transitionIncident: jest.fn(),
+    assignIncident: jest.fn(),
+    addComment: jest.fn(),
   },
 }));
 
@@ -51,6 +57,9 @@ jest.setTimeout(30000);
 const listIncidentsMock = ticketingApi.listIncidents as jest.MockedFunction<typeof ticketingApi.listIncidents>;
 const getIncidentMock = ticketingApi.getIncident as jest.MockedFunction<typeof ticketingApi.getIncident>;
 const createIncidentMock = ticketingApi.createIncident as jest.MockedFunction<typeof ticketingApi.createIncident>;
+const transitionApiMock = ticketingApi.transitionIncident as jest.MockedFunction<typeof ticketingApi.transitionIncident>;
+const assignApiMock = ticketingApi.assignIncident as jest.MockedFunction<typeof ticketingApi.assignIncident>;
+const addCommentApiMock = ticketingApi.addComment as jest.MockedFunction<typeof ticketingApi.addComment>;
 
 const PAGE_FIXTURE = {
   items: [{ id: 'inc-uuid-1', reference: 'INC-000001' }],
@@ -278,6 +287,179 @@ describe('ticketing-queries + provider (spec 006 §7)', () => {
     );
     expect(screen.getByTestId('detail-error').children).toContain('IncidentNotFound');
     expect(getIncidentMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Caché tras mutaciones del ciclo de vida (spec 007 §7 / T6)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAuth.authenticated = true;
+    mockToken.token = jwtOf({ sub: 'user-1', tenant_id: 'org-1' });
+    listIncidentsMock.mockResolvedValue(PAGE_FIXTURE);
+    getIncidentMock.mockResolvedValue(INCIDENT_FIXTURE);
+  });
+
+  it('Transición ÉXITO → invalida detalle (refetch) y lista (refetch)', async () => {
+    transitionApiMock.mockResolvedValue({ ...INCIDENT_FIXTURE, status: 'InProgress' });
+    function Flow() {
+      const transition = useTransitionIncident('inc-uuid-1');
+      return (
+        <>
+          <ListProbe />
+          <DetailProbe id="inc-uuid-1" />
+          <Pressable
+            testID="transition-press"
+            onPress={() => {
+              void transition.mutate('in-progress');
+            }}
+          >
+            <Text>transicionar</Text>
+          </Pressable>
+        </>
+      );
+    }
+    await render(
+      <Harness>
+        <Flow />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    });
+    expect(listIncidentsMock).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByTestId('transition-press'));
+    await waitFor(() => {
+      expect(transitionApiMock).toHaveBeenCalledWith('inc-uuid-1', 'in-progress');
+    });
+    // Invalidación: tanto el detalle como la lista montada vuelven a la red.
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('Transición 409 → mutate lanza el error y AÚN ASÍ reconcilia el detalle', async () => {
+    transitionApiMock.mockRejectedValue(
+      new TicketingApiError({ code: 'InvalidTransition', status: 409 }),
+    );
+    const seen: string[] = [];
+    function Flow() {
+      const transition = useTransitionIncident('inc-uuid-1');
+      return (
+        <>
+          <DetailProbe id="inc-uuid-1" />
+          <Pressable
+            testID="transition-press"
+            onPress={() => {
+              transition
+                .mutate('closed')
+                .then(() => seen.push('ok'))
+                .catch((cause: unknown) => {
+                  seen.push(cause instanceof TicketingApiError ? cause.code : 'otro');
+                });
+            }}
+          >
+            <Text>transicionar</Text>
+          </Pressable>
+        </>
+      );
+    }
+    await render(
+      <Harness>
+        <Flow />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    });
+    await fireEvent.press(screen.getByTestId('transition-press'));
+    await waitFor(() => {
+      expect(seen).toEqual(['InvalidTransition']);
+    });
+    // El conflicto implica estado divergente: el detalle se re-carga (2ª vez).
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('Asignación auto ÉXITO → invalida detalle y lista', async () => {
+    assignApiMock.mockResolvedValue({ ...INCIDENT_FIXTURE, 'assigned-to': 'agent-1' });
+    function Flow() {
+      const assign = useAssignIncident('inc-uuid-1');
+      return (
+        <>
+          <ListProbe />
+          <DetailProbe id="inc-uuid-1" />
+          <Pressable
+            testID="assign-press"
+            onPress={() => {
+              void assign.mutate({ mode: 'auto' });
+            }}
+          >
+            <Text>asignar</Text>
+          </Pressable>
+        </>
+      );
+    }
+    await render(
+      <Harness>
+        <Flow />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    });
+    await fireEvent.press(screen.getByTestId('assign-press'));
+    await waitFor(() => {
+      expect(assignApiMock).toHaveBeenCalledWith('inc-uuid-1', { mode: 'auto' });
+    });
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(listIncidentsMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('Comentario ÉXITO → invalida detalle (refetch con la conversación actualizada)', async () => {
+    addCommentApiMock.mockResolvedValue({ id: 'c1', 'incident-id': 'inc-uuid-1' });
+    function Flow() {
+      const comment = useAddIncidentComment('inc-uuid-1');
+      return (
+        <>
+          <DetailProbe id="inc-uuid-1" />
+          <Pressable
+            testID="comment-press"
+            onPress={() => {
+              void comment.mutate({ body: 'hola', isInternal: false });
+            }}
+          >
+            <Text>comentar</Text>
+          </Pressable>
+        </>
+      );
+    }
+    await render(
+      <Harness>
+        <Flow />
+      </Harness>,
+    );
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(1);
+    });
+    await fireEvent.press(screen.getByTestId('comment-press'));
+    await waitFor(() => {
+      expect(addCommentApiMock).toHaveBeenCalledWith('inc-uuid-1', {
+        body: 'hola',
+        isInternal: false,
+      });
+    });
+    await waitFor(() => {
+      expect(getIncidentMock).toHaveBeenCalledTimes(2);
+    });
   });
 });
 

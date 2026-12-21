@@ -2,13 +2,20 @@
 export {
   createTicketingApi,
   ticketingApi,
+  type AddCommentInput,
+  type AssignInput,
   type CreateIncidentInput,
   type CreateIncidentResult,
+  type IncidentComment,
+  type IncidentCommentItem,
   type IncidentDetail,
   type IncidentListItem,
   type IncidentsListFilters,
   type IncidentsPage,
+  type IncidentState,
+  type IncidentTimelineEntry,
   type TicketingApi,
+  type TransitionTarget,
 } from './ticketing-api';
 export {
   IDLE_SNAPSHOT,
@@ -21,6 +28,7 @@ export {
   type QueryKeyPart,
 } from './ticketing-cache';
 export {
+  deriveTicketingRole,
   deriveTicketingSessionId,
   TicketingProvider,
   useTicketing,
@@ -44,6 +52,27 @@ export {
   INCIDENT_STATUSES,
   type IncidentStatusValue,
 } from './incident-status';
+export {
+  assignedEmailOfList,
+  canAssignRole,
+  canCommentInternalRole,
+  canCommentStatus,
+  canRoleRunAction,
+  isUnassignedDetail,
+  lifecycleActionDescriptor,
+  INCIDENT_COMMENT_MAX_LENGTH,
+  incidentCommentField,
+  normalizeTicketingRole,
+  statusTransitionActions,
+  timelineActionLabelKey,
+  TIMELINE_ACTIONS,
+  transitionTarget,
+  visibleLifecycleActions,
+  type LifecycleAction,
+  type LifecycleActionDescriptor,
+  type TicketingRole,
+  type TimelineAction,
+} from './incident-lifecycle';
 export {
   createIncidentSchema,
   INCIDENT_DESCRIPTION_MAX_LENGTH,
@@ -81,12 +110,18 @@ export {
 } from './query-keys';
 export {
   useActiveTaxonomy,
+  useAddIncidentComment,
+  useAssignIncident,
   useCreateIncident,
+  useIncidentCapabilities,
   useIncidentDetail,
   useIncidentsPage,
+  useTransitionIncident,
   type CreateIncidentState,
+  type IncidentCapabilities,
   type IncidentDetailState,
   type IncidentsPageState,
+  type MutationState,
   type ObservableQuery,
   type TaxonomyState,
   type TicketingQueryState,
