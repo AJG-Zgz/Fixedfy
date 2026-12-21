@@ -3290,6 +3290,12 @@
             "description": "Id del asignado (null sin asignar)",
             "example": "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f"
           },
+          "assigned-to-email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Email del asignado (join en lectura; null sin asignar, cadena vacia si el id no se resuelve dentro del tenant)",
+            "example": "agent@fixedfy.test"
+          },
           "assigned-at": {
             "type": "string",
             "format": "date-time",

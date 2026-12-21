@@ -439,6 +439,7 @@ public static class IncidentEndpoints
         detail.PriorityId,
         detail.PriorityName,
         detail.AssignedTo,
+        detail.AssignedToEmail,
         detail.AssignedAt,
         detail.Comments
             .Select(comment => new IncidentCommentItemResponse(

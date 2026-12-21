@@ -301,7 +301,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista paginada de las incidencias del tenant, orden DESC por created-at (permiso Incident:View; spec 006 US-2) */
+        /** Lista paginada de las incidencias del tenant, orden DESC por created-at, items con assigned-to/assigned-to-email (permiso Incident:View; specs 006 US-2 y 007) */
         get: operations["listIncidents"];
         put?: never;
         /** Crea una incidencia del tenant con referencia única INC-NNNNNN (permiso Incident:Create; spec 006 US-1) */
@@ -319,10 +319,61 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Detalle read-only de la incidencia con descripción Markdown cruda (permiso Incident:View; spec 006 US-3) */
+        /** Detalle read-only de la incidencia: descripción Markdown cruda + ciclo de vida (assigned-to/assigned-at), conversación y timeline (permiso Incident:View; specs 006 US-3 y 007 US-4) */
         get: operations["getIncident"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/transition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transición de estado de la incidencia (specs 007 US-1; gate member autenticado — la matriz de roles D2 la aplica Application: Reporter solo confirma cierre Resolved→Closed y reabre Resolved→Open) */
+        post: operations["transitionIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asignación de la incidencia: manual (assignee-id) o round-robin entre Agents activos (auto, D3); XOR obligatorio (permiso Incident:Assign; specs 007 US-2) */
+        post: operations["assignIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Añade un comentario público o interno a la conversación (permiso Incident:Comment; la marca is-internal exige Incident:CommentInternal, D9; bloqueado en Closed, D8; specs 007 US-3) */
+        post: operations["createIncidentComment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -837,6 +888,17 @@ export interface components {
              * @example 2026-12-16T10:00:00Z
              */
             "created-at"?: string;
+            /**
+             * Format: uuid
+             * @description Id del asignado (007; null sin asignar)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "assigned-to"?: string | null;
+            /**
+             * @description Email del asignado (join; cadena vacia sin asignar o si el id no se resuelve dentro del tenant)
+             * @example agent@fixedfy.test
+             */
+            "assigned-to-email"?: string;
         };
         /** @description Envoltorio de paginacion: el total viaja SOLO en la cabecera X-Total-Count, no en el cuerpo */
         IncidentListResponse: {
@@ -854,6 +916,315 @@ export interface components {
              * @example 20
              */
             "page-size"?: number;
+        };
+        TransitionIncidentRequest: {
+            /**
+             * @description Estado destino kebab-case EXACTO: open | in-progress | resolved | closed (maquina D5; Closed es terminal)
+             * @example in-progress
+             */
+            to?: string | null;
+        };
+        AssignIncidentRequest: {
+            /**
+             * Format: uuid
+             * @description Id de un Agent o TenantAdmin ACTIVO del propio tenant (self-assignment permitido); XOR con auto => 400
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "assignee-id"?: string | null;
+            /**
+             * @description true = round-robin entre Agents activos del tenant (D3); XOR con assignee-id => 400
+             * @example true
+             */
+            auto?: boolean | null;
+        };
+        AddIncidentCommentRequest: {
+            /**
+             * @description Comentario en texto (1..5.000 tras recortar; Markdown almacenado, texto plano seguro)
+             * @example Revisado el equipo: cambiado el cable y funciona.
+             */
+            body?: string | null;
+            /**
+             * @description true = comentario interno (solo Agent/Admin con Incident:CommentInternal; Reporter => 403, D9); ausente = publico
+             * @example true
+             */
+            "is-internal"?: boolean | null;
+        };
+        /** @description Cuerpo 200 de transition/assign: la incidencia YA mutada (sin comments/timeline: el detalle es la lectura canonica) */
+        IncidentStateResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Referencia humana unica por organizacion (D1)
+             * @example INC-000001
+             */
+            reference?: string;
+            /**
+             * @description Titulo (1..150)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string;
+            /**
+             * @description Descripcion en Markdown CRUDA (el render seguro texto-plano es de presentacion)
+             * @example El equipo no imprime desde ayer.
+             */
+            description?: string;
+            /**
+             * @description Estado YA aplicado (maquina D5: Open/InProgress/Resolved/Closed)
+             * @example InProgress
+             */
+            status?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string;
+            /**
+             * @description Nombre VIVO de la categoria (join en lectura; renombrar actualiza)
+             * @example Hardware
+             */
+            "category-name"?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string;
+            /**
+             * @description Nombre VIVO de la prioridad (join en lectura)
+             * @example Media
+             */
+            "priority-name"?: string;
+            /**
+             * Format: uuid
+             * @description Id del asignado (null si la incidencia sigue sin asignar)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "assigned-to"?: string | null;
+            /**
+             * Format: date-time
+             * @description Momento de la asignacion (UTC); null sin asignar
+             * @example 2026-12-16T10:05:00Z
+             */
+            "assigned-at"?: string | null;
+            /**
+             * Format: uuid
+             * @description Id del creador (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "created-by"?: string;
+            /**
+             * @description Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "created-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Alta (UTC)
+             * @example 2026-12-16T10:00:00Z
+             */
+            "created-at"?: string;
+            /**
+             * Format: date-time
+             * @description Ultima modificacion (UTC); la mutacion lo actualiza
+             * @example 2026-12-16T10:05:00Z
+             */
+            "updated-at"?: string | null;
+        };
+        /** @description Detalle 200 de GET /api/v1/incidents/{id}: cuerpo completo + ciclo de vida + conversacion + timeline (internos filtrados por permiso, D9) */
+        IncidentDetailResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Referencia humana unica por organizacion (D1)
+             * @example INC-000001
+             */
+            reference?: string;
+            /**
+             * @description Titulo (1..150)
+             * @example Impresora atascada en recepcion
+             */
+            title?: string;
+            /**
+             * @description Descripcion en Markdown CRUDA (solo en el detalle; el render seguro texto-plano es de presentacion)
+             * @example El equipo no imprime desde ayer.
+             */
+            description?: string;
+            /**
+             * @description Estado del ciclo de vida (Open/InProgress/Resolved/Closed)
+             * @example Open
+             */
+            status?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la categoria
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "category-id"?: string;
+            /**
+             * @description Nombre VIVO de la categoria (join en lectura; renombrar actualiza)
+             * @example Hardware
+             */
+            "category-name"?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la prioridad
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "priority-id"?: string;
+            /**
+             * @description Nombre VIVO de la prioridad (join en lectura)
+             * @example Media
+             */
+            "priority-name"?: string;
+            /**
+             * Format: uuid
+             * @description Id del asignado (null sin asignar)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "assigned-to"?: string | null;
+            /**
+             * @description Email del asignado (join en lectura; null sin asignar, cadena vacia si el id no se resuelve dentro del tenant)
+             * @example agent@fixedfy.test
+             */
+            "assigned-to-email"?: string | null;
+            /**
+             * Format: date-time
+             * @description Momento de la asignacion (UTC); null sin asignar
+             * @example 2026-12-16T10:05:00Z
+             */
+            "assigned-at"?: string | null;
+            /** @description Conversacion del incidente; los comentarios INTERNOS solo aparecen para callers con Incident:CommentInternal (D9 en lectura, sin oraculo) */
+            comments?: components["schemas"]["IncidentCommentItemResponse"][];
+            /** @description Proyeccion read-only del AuditLog (<=50 entradas DESC, D4) */
+            timeline?: components["schemas"]["IncidentTimelineEntryResponse"][];
+            /**
+             * Format: uuid
+             * @description Id del creador (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "created-by"?: string;
+            /**
+             * @description Email del creador (join; cadena vacia si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "created-by-email"?: string;
+            /**
+             * Format: date-time
+             * @description Alta (UTC)
+             * @example 2026-12-16T10:00:00Z
+             */
+            "created-at"?: string;
+            /**
+             * Format: date-time
+             * @description Ultima modificacion (UTC); null hasta la primera mutacion
+             */
+            "updated-at"?: string | null;
+        };
+        /** @description Comentario de la conversacion en el detalle (internos ya filtrados por permiso, D9) */
+        IncidentCommentItemResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador del comentario
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * Format: uuid
+             * @description Id del autor (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "author-id"?: string;
+            /**
+             * @description Email del autor (join; cadena vacia si el id no se resuelve dentro del tenant)
+             * @example reporter@fixedfy.test
+             */
+            "author-email"?: string;
+            /**
+             * @description Comentario en texto (Markdown almacenado; el render seguro texto-plano es de presentacion)
+             * @example Revisado el equipo: cambiado el cable y funciona.
+             */
+            body?: string;
+            /**
+             * @description true = interno (visible solo para Agent/Admin, D9)
+             * @example true
+             */
+            "is-internal"?: boolean;
+            /**
+             * Format: date-time
+             * @description Momento del comentario (UTC)
+             * @example 2026-12-16T10:06:00Z
+             */
+            "created-at"?: string;
+        };
+        /** @description Entrada del timeline del detalle (proyeccion del AuditLog, D4; sin PII mas alla del actor-email y sin cuerpo de comentarios) */
+        IncidentTimelineEntryResponse: {
+            /**
+             * Format: date-time
+             * @description Momento del evento (UTC)
+             * @example 2026-12-16T10:05:00Z
+             */
+            at?: string;
+            /**
+             * @description Accion de auditoria proyectada (IncidentCreated/IncidentStateChanged/IncidentAssigned/IncidentCommented)
+             * @example IncidentStateChanged
+             */
+            action?: string;
+            /**
+             * @description Email del actor (join tenant-scoped, US-4)
+             * @example agent@fixedfy.test
+             */
+            "actor-email"?: string;
+            /**
+             * @description Resumen estructurado por la proyeccion (sin body de comentarios ni emails en los datos proyectados)
+             * @example Estado: de Open a InProgress
+             */
+            summary?: string;
+        };
+        /** @description Comentario creado (201 de POST /api/v1/incidents/{id}/comments; el email del autor lo expone el DETALLE) */
+        IncidentCommentResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador del comentario creado (va en la cabecera Location)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * Format: uuid
+             * @description Identificador de la incidencia comentada
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "incident-id"?: string;
+            /**
+             * Format: uuid
+             * @description Id del autor (dato interno del tenant, D8)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "author-id"?: string;
+            /**
+             * @description Comentario tal cual se almaceno (recortado)
+             * @example Revisado el equipo: cambiado el cable y funciona.
+             */
+            body?: string;
+            /**
+             * @description true = interno (visible solo para Agent/Admin, D9)
+             * @example true
+             */
+            "is-internal"?: boolean;
+            /**
+             * Format: date-time
+             * @description Momento del comentario (UTC)
+             * @example 2026-12-16T10:06:00Z
+             */
+            "created-at"?: string;
         };
     };
     responses: never;
@@ -2125,13 +2496,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Detalle completo (la descripción Markdown cruda SOLO aquí; el render seguro texto-plano es de presentación, D2) */
+            /** @description Detalle completo (la descripción Markdown cruda SOLO aquí; los comentarios internos solo aparecen para callers con Incident:CommentInternal, D9; timeline = proyección del AuditLog, D4) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IncidentResponse"];
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
                 };
             };
             /** @description Access token ausente o inválido */
@@ -2154,6 +2525,260 @@ export interface operations {
             };
             /** @description Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos, no filtra existencias) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    transitionIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidencia YA mutada (nuevo estado; cuerpo IncidentStateResponse sin comments/timeline — el detalle es la lectura canónica) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentStateResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed; defensivo InvalidTargetStatus para target kebab fuera del catálogo) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer válido (o caducado) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Matriz de roles D2 (TransitionForbidden: Reporter sobre una arista de operador), sin membership activa o gate pendiente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflicto de estado (InvalidTransition: arista fuera de la máquina D5, Closed terminal, perdedora de una transición paralela o comentario en Closed, D8) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    assignIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidencia YA asignada (assigned-to/assigned-at; cuerpo IncidentStateResponse sin comments/timeline) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentStateResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed: XOR violado — assignee-id y auto a la vez, o ninguno) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer válido (o caducado) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin permiso Incident:Assign (Reporter), sin membership activa o gate pendiente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia YA asignada (AlreadyAssigned, D7: sin desasignación/reasignación en MVP) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Regla de negocio uniforme, sin oráculo (InvalidAssignee: Reporter/inactivo/ajeno/Guid vacío; EmptyAgentPool: tenant sin Agents activos para round-robin) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createIncidentComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la incidencia (id de otra organización => 404 sin filtrar existencias) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddIncidentCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Comentario creado; Location /api/v1/incidents/{id}/comments/{commentId} (el email del autor lo expone el DETALLE por join) */
+            201: {
+                headers: {
+                    /** @description URI del comentario creado */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentCommentResponse"];
+                };
+            };
+            /** @description Validación de forma (ValidationFailed: body vacío o >5.000 tras recortar; defensivo CommentBody.*) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin access token Bearer válido (o caducado) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description is-internal sin el permiso Incident:CommentInternal (InternalCommentForbidden, D9), sin membership activa o gate pendiente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia inexistente o de otra organización (IncidentNotFound; idéntico en ambos casos) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Incidencia en Closed (InvalidTransition, D8: el historial queda congelado) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

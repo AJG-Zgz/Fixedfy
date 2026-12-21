@@ -114,6 +114,7 @@ public class GetIncidentLifecycleTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value.AssignedTo.Should().Be(Assignee);
+        result.Value.AssignedToEmail.Should().Be("assignee@fixedfy.test"); // T4c: email del asignado en el detalle
         result.Value.AssignedAt.Should().Be(Now.AddMinutes(3));
     }
 
@@ -126,6 +127,7 @@ public class GetIncidentLifecycleTests
         var result = await CreateHandler().Handle(Query(Reporter, incident.Id.Value), default);
 
         result.Value.AssignedTo.Should().BeNull();
+        result.Value.AssignedToEmail.Should().BeNull(); // T4c: sin asignado → null (jamás cadena vacía)
         result.Value.AssignedAt.Should().BeNull();
         result.Value.Comments.Should().BeEmpty(); // incidente 006 sin conversación
     }

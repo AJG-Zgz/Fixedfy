@@ -135,8 +135,10 @@ public sealed record IncidentTimelineEntryResponse(
 /// <summary>
 /// Cuerpo 200 de <c>GET /api/v1/incidents/{id}</c> (US-3 de 006 extendido por 007, US-4): cuerpo
 /// completo CON descripción Markdown cruda (D2) + el ciclo de vida nuevo (<c>assigned-to</c>/
-/// <c>assigned-at</c>), la conversación (<c>comments</c>, internos filtrados por permiso en
+/// <c>assigned-to-email</c>/<c>assigned-at</c>), la conversación (<c>comments</c>, internos filtrados por permiso en
 /// Application — D9 en lectura, sin oráculo) y el <c>timeline</c> (proyección del AuditLog, D4).
+/// El email del asignado (T4c, NO breaking) es <c>null</c> sin asignar y cadena vacía si el id no
+/// se resuelve dentro del tenant (mismo patrón de join que la lista, D8).
 /// </summary>
 public sealed record IncidentDetailResponse(
     Guid Id,
@@ -149,6 +151,7 @@ public sealed record IncidentDetailResponse(
     Guid PriorityId,
     string PriorityName,
     Guid? AssignedTo,
+    string? AssignedToEmail,
     DateTimeOffset? AssignedAt,
     IReadOnlyList<IncidentCommentItemResponse> Comments,
     IReadOnlyList<IncidentTimelineEntryResponse> Timeline,

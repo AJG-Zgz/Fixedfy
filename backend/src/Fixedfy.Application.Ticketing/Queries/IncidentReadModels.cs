@@ -51,7 +51,7 @@ public sealed record IncidentListItem(
 /// Detalle read-only de una incidencia (specs 006 US-3 y 007 US-4): cuerpo completo CON
 /// <c>Description</c> (Markdown crudo; el render seguro texto-plano es de presentación, D2), el
 /// mismo enriquecimiento que la lista y, NUEVO en 007, el ciclo de vida: asignación
-/// (<c>assigned-to</c>/<c>assigned-at</c>), conversación (<see cref="Comments"/>) y
+/// (<c>assigned-to</c>/<c>assigned-to-email</c>/<c>assigned-at</c>), conversación (<see cref="Comments"/>) y
 /// <see cref="Timeline"/> (proyección del AuditLog, D4).
 /// </summary>
 /// <remarks>
@@ -71,6 +71,7 @@ public sealed record IncidentDetail(
     Guid PriorityId,
     string PriorityName,
     Guid? AssignedTo,
+    string? AssignedToEmail,
     DateTimeOffset? AssignedAt,
     IReadOnlyList<IncidentCommentItem> Comments,
     IReadOnlyList<TimelineEntry> Timeline,
@@ -101,6 +102,9 @@ public sealed record IncidentDetail(
             incident.PriorityId.Value,
             enrichment.PriorityNames.GetValueOrDefault(incident.PriorityId.Value, string.Empty),
             incident.AssignedTo?.Value,
+            incident.AssignedTo is null
+                ? null
+                : enrichment.UserEmails.GetValueOrDefault(incident.AssignedTo.Value, string.Empty),
             incident.AssignedAt,
             comments,
             timeline,

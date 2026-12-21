@@ -259,6 +259,7 @@ public static class OpenApiSetup
                     break;
                 case nameof(IncidentDetailResponse):
                     Annotate(schema, "AssignedTo", "Id del asignado (null sin asignar)", "0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f");
+                    Annotate(schema, "AssignedToEmail", "Email del asignado (join en lectura; null sin asignar, cadena vacía si el id no se resuelve dentro del tenant)", "agent@fixedfy.test");
                     Annotate(schema, "AssignedAt", "Momento de la asignación (UTC); null sin asignar", "2026-12-16T10:05:00Z");
                     Annotate(schema, "Comments", "Conversación del incidente; los comentarios INTERNOS solo aparecen para callers con Incident:CommentInternal (D9 en lectura, sin oráculo)", null);
                     Annotate(schema, "Timeline", "Proyección read-only del AuditLog (≤50 entradas DESC, D4)", null);
