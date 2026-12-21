@@ -25,7 +25,8 @@
 
 ## Web y móvil
 
-- [ ] **T5 — Web: adjuntar, listar y previsualizar** — Owner: `web-implementer` — Depends: T4
+- [x] **T5 — Web: adjuntar, listar y previsualizar** — Owner: `web-implementer` — Depends: T4
+  - ✅ **Evidencia** (commit `b4f064b`): sección Adjuntos en el detalle (subida con input accesible para holders de `Incident:Comment` y estado ≠ Closed, listado dl accesible, preview inline solo imágenes con `URL.createObjectURL` + revoke, descarga resto vía `<a download>` con revoke diferido), multipart con `bodySerializer` FormData de openapi-fetch 0.17 (patrón documentado, sin casts), descarga/preview por `attachmentId` con `parseAs:'blob'` (blob opaco; fail-closed por content-type canónico), errores 409/413/415/422/403 mapeados a `t()`, invalidación solo del detalle. **Tests 591/591** (+32); cobertura nuevo 100% líneas (mín. branches 86,2%); lint/typecheck/build limpios; i18n paridad 27+4 claves; anti-XSS (filename `<script>` literal, sin storageKey en DOM). Nota: laguna preexistente de README de features (no ampliada, fuera de alcance).
   - Paths: `frontend-web/src/features/incidents/` (sección adjuntos: subir con picker para holders de `Incident:Comment` en estado ≠ Closed, listado, preview imágenes via blob autenticado, descarga resto, errores mapeados), api-client por fixture, i18n, tests.
   - Aceptación: Vitest+RTL ≥70% nuevo; anti-XSS (nombres texto plano); paridad i18n; lint/build/typecheck.
 - [ ] **T6 — Mobile: adjuntar y previsualizar** — Owner: `mobile-implementer` — Depends: T4

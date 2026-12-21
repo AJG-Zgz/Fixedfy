@@ -35,11 +35,12 @@
 
 ## Web y móvil
 
-- [ ] T5 Web: sección adjuntos (subir condicionado, listado, preview imágenes, descarga), api-client por fixture, i18n, tests
+- [x] T5 Web: sección adjuntos (subir condicionado, listado, preview imágenes, descarga), api-client por fixture, i18n, tests
   - Owner: web-implementer
   - Depends on: T4
   - Scope: `frontend-web/src/features/incidents/**`, fixtures/api-client, i18n, tests
   - Acceptance: Vitest+RTL ≥70% nuevo; anti-XSS (filenames texto plano); paridad i18n; lint/build/typecheck.
+  - ✅ **Evidencia** (commit `b4f064b`): 591/591 tests; cobertura nuevo 100% líneas; i18n paridad; anti-XSS y sin storageKey en DOM.
 
 - [ ] T6 Mobile: sección adjuntos (picker del SDK sin deps nuevas, preview/descarga autenticada), cache invalidada, i18n, tests Jest
   - Owner: mobile-implementer
