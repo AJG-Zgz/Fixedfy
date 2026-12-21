@@ -5,6 +5,7 @@ import { toAuthApiError } from '../../auth/api/auth-errors';
 import { useAuthStore } from '../../auth/auth-store';
 import { IncidentActionBar } from '../components/IncidentActionBar';
 import { IncidentAssignPanel } from '../components/IncidentAssignPanel';
+import { IncidentAttachmentsSection } from '../components/IncidentAttachmentsSection';
 import { IncidentCommentForm } from '../components/IncidentCommentForm';
 import { IncidentCommentsSection } from '../components/IncidentCommentsSection';
 import { IncidentStatusBadge } from '../components/IncidentStatusBadge';
@@ -23,7 +24,8 @@ import { INCIDENTS_LIST_PATH } from '../lib/incident-routes';
 /**
  * Página `/incidents/:id` — detalle con ciclo de vida (spec 006 US-3 + spec 007
  * §6: barra de acciones por estado+rol, panel de asignación, conversación
- * público/interno con formulario y timeline).
+ * público/interno con formulario y timeline; spec 008 §6: sección de adjuntos
+ * con subida, listado, preview de imágenes y descarga por attachmentId).
  *
  * Seguridad (D2 de 006, anti-XSS): descripción Y comentarios son Markdown
  * ALMACENADO que se muestra como TEXTO PLANO SEGURO — JSX interpola la cadena
@@ -223,6 +225,17 @@ export function IncidentDetailPage() {
           onRoleDenied={noteRoleDenied}
         />
       )}
+      {/* Spec 008 §6: adjuntos de la incidencia (D1: son parte de la
+          conversación). El listado SIEMPRE se renderiza (viaja en el detalle,
+          visible con `Incident:View`); el botón de subir se condiciona al mismo
+          gate UX del formulario de comentario (capacidades asentadas + puede
+          comentar + estado ≠ Closed, D2). La UI solo condiciona render: la
+          autoridad es el backend por petición. */}
+      <IncidentAttachmentsSection
+        incidentId={id}
+        attachments={incident.attachments}
+        canUpload={capabilities.settled && canCommentIncident(incident.status)}
+      />
       <IncidentTimeline entries={incident.timeline} />
 
       {backLink}

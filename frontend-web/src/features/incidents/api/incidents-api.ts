@@ -38,6 +38,17 @@ import { sessionApiClient } from '../../auth/api/session-client';
  * `IncidentCommentResponse` + `Location`). El detalle 200 pasa a tiparse con
  * `IncidentDetailResponse` (assignación + conversación + timeline) y el 201 de
  * creación conserva `IncidentResponse`.
+ *
+ * Spec 008 (T5, contrato vivo de T4 — fixture canónico `907259E1…`, schema NO
+ * regenerar): `uploadIncidentAttachment` (multipart con UN part `file` binario;
+ * 201 + `Location` + `UploadAttachmentResponse`; errores cortos del writer
+ * `AttachmentTooLarge` 413 / `AttachmentInvalidType` 415 / `AttachmentInvalidSize`
+ * 422 / `UploadForbidden` 403, además de los reusados `InvalidTransition` 409,
+ * `QuotaExceeded` 403, `IncidentNotFound` 404 y `ValidationFailed` 400) y
+ * `downloadIncidentAttachment` (`parseAs: 'blob'` — el binario NUNCA se
+ * interpreta; la `storageKey` jamás aparece en el contrato, Enmienda 1: la
+ * descarga va por `/incidents/{id}/attachments/{attachmentId}`). El detalle 200
+ * incorpora `attachments` (ítems = cuerpo del 201 sin `incident-id`, DESC).
  */
 
 type IncidentResponse = components['schemas']['IncidentResponse'];
@@ -47,6 +58,8 @@ type IncidentStateResponse = components['schemas']['IncidentStateResponse'];
 type IncidentCommentResponse = components['schemas']['IncidentCommentResponse'];
 type IncidentCommentItemResponse = components['schemas']['IncidentCommentItemResponse'];
 type IncidentTimelineEntryResponse = components['schemas']['IncidentTimelineEntryResponse'];
+type UploadAttachmentResponse = components['schemas']['UploadAttachmentResponse'];
+type AttachmentItemResponse = components['schemas']['AttachmentItemResponse'];
 
 /** Item de lista SIN `description` (solo en el detalle, US-2). */
 export type IncidentListItem = IncidentListItemResponse;
@@ -62,6 +75,10 @@ export type IncidentCommentCreated = IncidentCommentResponse;
 export type IncidentCommentItem = IncidentCommentItemResponse;
 /** Entrada del timeline (proyección del AuditLog, D4). */
 export type IncidentTimelineEntry = IncidentTimelineEntryResponse;
+/** Cuerpo del 201 de subida de adjunto (008; incluye `incident-id`). */
+export type IncidentAttachmentCreated = UploadAttachmentResponse;
+/** Adjunto en `attachments` del detalle (008 US-3; sin `incident-id`, sin StorageKey). */
+export type IncidentAttachmentItem = AttachmentItemResponse;
 
 /** Límites del contrato de paginación (spec §5: defaults 1/20, techo 100). */
 export const INCIDENTS_DEFAULT_PAGE_SIZE = 20;
@@ -123,6 +140,11 @@ export interface IncidentsApi {
     id: string,
     input: AddIncidentCommentInput,
   ) => Promise<IncidentCommentCreated>;
+  readonly uploadIncidentAttachment: (
+    id: string,
+    file: File,
+  ) => Promise<IncidentAttachmentCreated>;
+  readonly downloadIncidentAttachment: (id: string, attachmentId: string) => Promise<Blob>;
 }
 
 /** Espejo de `parseTotalCount` (users-api, 003): cabecera o fallback ítems. */
@@ -254,6 +276,59 @@ export function createIncidentsApi(client: ApiClient): IncidentsApi {
         if (!response.ok || data === undefined) {
           // 201 + Location; 409 InvalidTransition (D8) · 403
           // InternalCommentForbidden (D9) · 404 uniforme · 400 de forma.
+          throw authApiErrorFromResponse(error, response);
+        }
+        return data;
+      } catch (cause) {
+        throw toAuthApiError(cause);
+      }
+    },
+
+    async uploadIncidentAttachment(id, file): Promise<IncidentAttachmentCreated> {
+      // D8: `multipart/form-data` con EXACTAMENTE un part `file` (el filename
+      // del part viaja tal cual; el backend lo sanea). openapi-typescript
+      // serializa `Format: binary` como `string`, así que el tipo generado del
+      // requestBody (`{ file: string }`) NO puede contener el `File` real: el
+      // patrón documentado de openapi-fetch es `body` (placeholder tipado,
+      // obligatorio en el tipo) + `bodySerializer` por request que devuelve el
+      // `FormData` — openapi-fetch lo pasa tal cual y OMITE el Content-Type
+      // para que el navegador fije `multipart/form-data; boundary=…` (nunca
+      // `fetch` suelto: seguimos sobre el cliente generado, AGENTS §5).
+      const form = new FormData();
+      form.append('file', file, file.name);
+      try {
+        const { data, error, response } = await client.POST(
+          '/api/v1/incidents/{id}/attachments',
+          {
+            params: { path: { id } },
+            body: { file: '' },
+            bodySerializer: () => form,
+          },
+        );
+        if (!response.ok || data === undefined) {
+          // 201 + Location; 409 InvalidTransition (Closed, D2) · 413
+          // AttachmentTooLarge · 415 AttachmentInvalidType · 422
+          // AttachmentInvalidSize · 403 UploadForbidden/QuotaExceeded · 404
+          // uniforme · 400 de forma (sin part único "file").
+          throw authApiErrorFromResponse(error, response);
+        }
+        return data;
+      } catch (cause) {
+        throw toAuthApiError(cause);
+      }
+    },
+
+    async downloadIncidentAttachment(id, attachmentId): Promise<Blob> {
+      // Blob opaco (patrón privacy-api `parseAs: 'blob'`): el contenido NUNCA se
+      // interpreta aquí — la UI lo usa como object-URL para preview/descarga.
+      // 404 uniforme `IncidentNotFound` (adjunto ajeno/invisible, sin oráculo;
+      // la storageKey jamás entra en el URL, Enmienda 1).
+      try {
+        const { data, error, response } = await client.GET(
+          '/api/v1/incidents/{id}/attachments/{attachmentId}',
+          { params: { path: { id, attachmentId } }, parseAs: 'blob' },
+        );
+        if (!response.ok || data === undefined) {
           throw authApiErrorFromResponse(error, response);
         }
         return data;
