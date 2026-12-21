@@ -416,12 +416,63 @@
         "category": "Category",
         "priority": "Priority",
         "reporter": "Reporter",
-        "created": "Created"
+        "created": "Created",
+        "assignee": "Assignee"
       }
     },
     "status": {
       "Open": "Open",
+      "InProgress": "In progress",
+      "Resolved": "Resolved",
+      "Closed": "Closed",
       "unknown": "Unknown status"
+    },
+    "transition": {
+      "heading": "Actions",
+      "start": "Start work",
+      "resolve": "Resolve",
+      "close": "Close",
+      "reopen": "Reopen",
+      "closeConfirm": "This will close the incident for good: it cannot be reopened in this version. Are you sure?",
+      "confirm": "Confirm close",
+      "cancel": "Cancel"
+    },
+    "assign": {
+      "heading": "Assignment",
+      "unassigned": "Unassigned",
+      "assignedTo": "Assigned to {{email}}",
+      "assignedAt": "Assigned on {{date}}",
+      "unresolved": "Assigned (no email available)",
+      "auto": "Assign next (auto)",
+      "manualLabel": "Person to assign",
+      "manualPlaceholder": "Select an agent or administrator",
+      "apply": "Assign",
+      "noCandidates": "There are no active agents or administrators to assign."
+    },
+    "comment": {
+      "heading": "Comments",
+      "empty": "No comments yet.",
+      "internal": "Internal",
+      "bodyLabel": "New comment",
+      "bodyHint": "It will be displayed as safe plain text.",
+      "internalToggle": "Internal (only visible to the team)",
+      "internalOnHint": "It will not be visible to reporters.",
+      "internalOffHint": "It will be visible to the whole organization.",
+      "submit": "Comment",
+      "submitting": "Sending comment…",
+      "unknownAuthor": "Unknown author"
+    },
+    "timeline": {
+      "heading": "History",
+      "empty": "There are no history entries yet.",
+      "unknownActor": "No actor",
+      "action": {
+        "IncidentCreated": "Incident created",
+        "IncidentStateChanged": "State change",
+        "IncidentAssigned": "Assignment",
+        "IncidentCommented": "Comment",
+        "unknown": "Update"
+      }
     },
     "detail": {
       "heading": "Incident",
@@ -462,7 +513,9 @@
       "descriptionRequired": "Enter a description.",
       "descriptionTooLong": "The description cannot exceed 10,000 characters.",
       "categoryRequired": "Select a category.",
-      "priorityRequired": "Select a priority."
+      "priorityRequired": "Select a priority.",
+      "bodyRequired": "Write a comment.",
+      "bodyTooLong": "The comment cannot exceed 5,000 characters."
     },
     "errors": {
       "Forbidden": "You are not allowed to view or create incidents.",
@@ -473,6 +526,14 @@
       "ValidationFailed": "Check the form fields and try again.",
       "BadRequest": "The request is not valid. Check the data and try again.",
       "NoActiveMembership": "Your user no longer has an active organization membership.",
+      "InvalidTransition": "That state change is not valid for the incident's current state (or someone modified it first). Try again.",
+      "AlreadyAssigned": "Someone else already took this incident.",
+      "InvalidAssignee": "The selected person cannot receive incidents (must be an active agent or administrator).",
+      "EmptyAgentPool": "Your organization has no active agents to assign.",
+      "TransitionForbidden": "You are not allowed to perform this state change.",
+      "AssignForbidden": "You are not allowed to assign incidents.",
+      "InternalCommentForbidden": "You are not allowed to write internal comments.",
+      "InvalidTargetStatus": "The target status is not valid.",
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The operation could not be completed. Please try again."
     }

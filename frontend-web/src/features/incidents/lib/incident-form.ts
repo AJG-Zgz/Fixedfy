@@ -58,21 +58,64 @@ export const INCIDENT_FORM_FIELDS = [
 ] as const;
 
 /**
- * Valores conocidos de `status` en el contrato vivo (T4: `IncidentResponse`
- * emite el literal del VO, `Open`; la spec ilustrativa decía `open` — desvia-
- * ción menor registrada para T7). `IncidentStatus` se extenderá en 007; la UI
- * deriva la clave `incident.status.<valor>` y cae a `incident.status.unknown`
- * para estados aún no traducidos.
+ * Valores conocidos de `status` en el contrato vivo. Los RESPONSES viajan con
+ * el literal del VO (`Open`/`InProgress`/`Resolved`/`Closed` — fixture canónico
+ * de T4c: `IncidentResponse.status @example "Open"`, `IncidentStateResponse
+ * @example "InProgress"`); la spec ilustrativa y el campo `to` de la petición
+ * usan kebab (`open|in-progress|resolved|closed`). La UI NORMALIZA ambas formas
+ * (case/separator-insensible) antes de derivar la clave i18n y cae a
+ * `incident.status.unknown` para valores fuera de la máquina — fail-closed, la
+ * autoridad de qué estados existen es del backend.
  */
-export const INCIDENT_STATUSES = ['Open'] as const;
+export const INCIDENT_STATUSES = ['Open', 'InProgress', 'Resolved', 'Closed'] as const;
 export type IncidentStatusValue = (typeof INCIDENT_STATUSES)[number];
+
+/** Alias canónicos → valor del VO. Cubre Pascal, minúsculas y kebab. */
+const STATUS_ALIASES: ReadonlyMap<string, IncidentStatusValue> = new Map([
+  ['open', 'Open'],
+  ['inprogress', 'InProgress'],
+  ['resolved', 'Resolved'],
+  ['closed', 'Closed'],
+]);
+
+/**
+ * Normaliza cualquier serialización del contrato (`Open`, `open`, `in-progress`,
+ * `InProgress`…) al literal del VO, o `null` si no es un estado conocido. El
+ * patrón de separadores es el mismo de `incidentFormFieldForServerError`:
+ * minúsculas sin no-letters — sin normalizaciones creativas.
+ */
+export function normalizeIncidentStatus(status: string | undefined): IncidentStatusValue | null {
+  const key = (status ?? '').trim().toLowerCase().replace(/[^a-z]/gu, '');
+  return STATUS_ALIASES.get(key) ?? null;
+}
 
 /** Clave i18n de etiqueta para cualquier valor de `status` del contrato. */
 export function incidentStatusLabelKey(status: string | undefined): string {
-  const value = status?.trim() ?? '';
-  const known = (INCIDENT_STATUSES as readonly string[]).includes(value);
-  return known ? `incident.status.${value}` : 'incident.status.unknown';
+  const normalized = normalizeIncidentStatus(status);
+  return normalized !== null ? `incident.status.${normalized}` : 'incident.status.unknown';
 }
+
+/**
+ * `CommentBody` VO (spec 007 §3): 1..5.000 tras trim. Espejo local de forma —
+ * el backend revalida (400 `ValidationFailed`) y la marca interna la arbitra el
+ * permiso (403 `InternalCommentForbidden`, D9). D8: comentar en `Closed` → 409;
+ * la UI oculta el formulario en ese estado (presentación, no autorización).
+ */
+export const INCIDENT_COMMENT_MAX_LENGTH = 5_000;
+
+export const addIncidentCommentSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, { error: 'incident.validation.bodyRequired' })
+    .max(INCIDENT_COMMENT_MAX_LENGTH, { error: 'incident.validation.bodyTooLong' }),
+  isInternal: z.boolean(),
+});
+
+export type AddIncidentCommentValues = z.infer<typeof addIncidentCommentSchema>;
+
+/** Campos del formulario de comentario en orden de foco (patrón RHF del feature). */
+export const INCIDENT_COMMENT_FIELDS = ['body'] as const;
 
 /**
  * Estado de navegación post-creación: el formulario navega al detalle con

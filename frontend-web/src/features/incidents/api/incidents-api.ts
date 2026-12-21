@@ -1,5 +1,6 @@
 import { type ApiClient } from '../../../api-client';
 import type { components } from '../../../api-client/schema';
+import type { IncidentTransitionTarget } from '../lib/incident-actions';
 import { authApiErrorFromResponse, toAuthApiError } from '../../auth/api/auth-errors';
 import { sessionApiClient } from '../../auth/api/session-client';
 
@@ -28,15 +29,39 @@ import { sessionApiClient } from '../../auth/api/session-client';
  * `AuthApiError` (código estable + status + fieldErrors) como en
  * taxonomy/users; ningún input (título/descripción) se copia al error: la
  * descripción puede contener PII (AGENTS §3).
+ *
+ * Spec 007 (T5, contrato vivo de T4/T4c — schema YA regenerado, NO tocar):
+ * `transitionIncident` (200 `IncidentStateResponse`; `to` kebab en el body,
+ * `status` VO literal en la respuesta), `assignIncident` (XOR estricto: o
+ * `auto:true` o `assignee-id`; 200 `IncidentStateResponse`) y
+ * `addIncidentComment` (200 `body` + `'is-internal'` kebab; 201
+ * `IncidentCommentResponse` + `Location`). El detalle 200 pasa a tiparse con
+ * `IncidentDetailResponse` (assignación + conversación + timeline) y el 201 de
+ * creación conserva `IncidentResponse`.
  */
 
 type IncidentResponse = components['schemas']['IncidentResponse'];
 type IncidentListItemResponse = components['schemas']['IncidentListItemResponse'];
+type IncidentDetailResponse = components['schemas']['IncidentDetailResponse'];
+type IncidentStateResponse = components['schemas']['IncidentStateResponse'];
+type IncidentCommentResponse = components['schemas']['IncidentCommentResponse'];
+type IncidentCommentItemResponse = components['schemas']['IncidentCommentItemResponse'];
+type IncidentTimelineEntryResponse = components['schemas']['IncidentTimelineEntryResponse'];
 
 /** Item de lista SIN `description` (solo en el detalle, US-2). */
 export type IncidentListItem = IncidentListItemResponse;
-/** Incidente completo (crear 201 y detalle 200). */
-export type IncidentDetail = IncidentResponse;
+/** Cuerpo del 201 de creación (006; sin conversación/timeline). */
+export type IncidentCreated = IncidentResponse;
+/** Detalle canónico 200 (007: +asignación, conversación, timeline filtrados por permiso). */
+export type IncidentDetail = IncidentDetailResponse;
+/** Cuerpo 200 de transition/assign (la incidencia YA mutada, sin comments/timeline). */
+export type IncidentState = IncidentStateResponse;
+/** Comentario creado (201). */
+export type IncidentCommentCreated = IncidentCommentResponse;
+/** Comentario de la conversación en el detalle (internos ya filtrados, D9). */
+export type IncidentCommentItem = IncidentCommentItemResponse;
+/** Entrada del timeline (proyección del AuditLog, D4). */
+export type IncidentTimelineEntry = IncidentTimelineEntryResponse;
 
 /** Límites del contrato de paginación (spec §5: defaults 1/20, techo 100). */
 export const INCIDENTS_DEFAULT_PAGE_SIZE = 20;
@@ -64,7 +89,7 @@ export interface CreateIncidentInput {
 }
 
 export interface CreateIncidentResult {
-  readonly incident: IncidentDetail;
+  readonly incident: IncidentCreated;
   /**
    * Id de la incidencia creada: `incident.id` del 201 y, si el cuerpo viniera
    * sin él (contrato lo declara opcional), se extrae del encabezado `Location`.
@@ -74,10 +99,30 @@ export interface CreateIncidentResult {
   readonly incidentId: string;
 }
 
+/** Input de asignación: XOR en el cable (los dos campos a la vez o ninguno → 400). */
+export interface AssignIncidentInput {
+  /** Manual: id de member Agent/TenantAdmin ACTIVO del tenant (self-assignment ok). */
+  readonly assigneeId?: string;
+  /** `true` → round-robin entre Agents activos (D3). */
+  readonly auto?: boolean;
+}
+
+/** Input de comentario; `isInternal: false` (o no holder) viaja sin marca efectiva. */
+export interface AddIncidentCommentInput {
+  readonly body: string;
+  readonly isInternal: boolean;
+}
+
 export interface IncidentsApi {
   readonly listIncidents: (filters: IncidentsListFilters) => Promise<IncidentsPageResult>;
   readonly createIncident: (input: CreateIncidentInput) => Promise<CreateIncidentResult>;
   readonly getIncident: (id: string) => Promise<IncidentDetail>;
+  readonly transitionIncident: (id: string, to: IncidentTransitionTarget) => Promise<IncidentState>;
+  readonly assignIncident: (id: string, input: AssignIncidentInput) => Promise<IncidentState>;
+  readonly addIncidentComment: (
+    id: string,
+    input: AddIncidentCommentInput,
+  ) => Promise<IncidentCommentCreated>;
 }
 
 /** Espejo de `parseTotalCount` (users-api, 003): cabecera o fallback ítems. */
@@ -149,6 +194,66 @@ export function createIncidentsApi(client: ApiClient): IncidentsApi {
           params: { path: { id } },
         });
         if (!response.ok || data === undefined) {
+          throw authApiErrorFromResponse(error, response);
+        }
+        return data;
+      } catch (cause) {
+        throw toAuthApiError(cause);
+      }
+    },
+
+    async transitionIncident(id, to): Promise<IncidentState> {
+      try {
+        const { data, error, response } = await client.POST(
+          '/api/v1/incidents/{id}/transition',
+          { params: { path: { id } }, body: { to } },
+        );
+        if (!response.ok || data === undefined) {
+          // 409 InvalidTransition (máquina/carrera/D8) · 403 TransitionForbidden
+          // (matriz D2) · 404 uniforme · 400 InvalidTargetStatus/ValidationFailed.
+          throw authApiErrorFromResponse(error, response);
+        }
+        return data;
+      } catch (cause) {
+        throw toAuthApiError(cause);
+      }
+    },
+
+    async assignIncident(id, input): Promise<IncidentState> {
+      // XOR estricto en el cable: `auto` solo viaja si es true; si no, el cuerpo
+      // es puramente manual. Mandar los dos campos (o ninguno) sería 400 propio.
+      const body =
+        input.auto === true
+          ? { auto: true }
+          : { 'assignee-id': input.assigneeId ?? '' };
+      try {
+        const { data, error, response } = await client.POST(
+          '/api/v1/incidents/{id}/assign',
+          { params: { path: { id } }, body },
+        );
+        if (!response.ok || data === undefined) {
+          // 409 AlreadyAssigned · 422 InvalidAssignee/EmptyAgentPool · 403
+          // Forbidden/AssignForbidden · 404 uniforme · 400 XOR/ValidationFailed.
+          throw authApiErrorFromResponse(error, response);
+        }
+        return data;
+      } catch (cause) {
+        throw toAuthApiError(cause);
+      }
+    },
+
+    async addIncidentComment(id, input): Promise<IncidentCommentCreated> {
+      try {
+        const { data, error, response } = await client.POST(
+          '/api/v1/incidents/{id}/comments',
+          {
+            params: { path: { id } },
+            body: { body: input.body, 'is-internal': input.isInternal },
+          },
+        );
+        if (!response.ok || data === undefined) {
+          // 201 + Location; 409 InvalidTransition (D8) · 403
+          // InternalCommentForbidden (D9) · 404 uniforme · 400 de forma.
           throw authApiErrorFromResponse(error, response);
         }
         return data;

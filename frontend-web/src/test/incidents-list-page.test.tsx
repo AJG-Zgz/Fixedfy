@@ -150,7 +150,8 @@ describe('IncidentsListPage — render del board (US-2, D3)', () => {
     renderPage();
     const table = await screen.findByTestId('incidents-table');
     expect(table).toHaveAccessibleName('Incidencias');
-    expect(within(table).getAllByRole('columnheader').length).toBe(7);
+    // 007: columna «Asignado a» añade el octavo header (estructura del contrato).
+    expect(within(table).getAllByRole('columnheader').length).toBe(8);
 
     fireEvent.click(within(table).getByRole('link', { name: OLDER.title ?? '' }));
     expect(await screen.findByTestId('detail-route')).toBeInTheDocument();
@@ -268,5 +269,60 @@ describe('IncidentsListPage — sesión', () => {
     expect(await screen.findByText('Shared tenant board: every incident in your organization, newest first.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New incident' })).toBeInTheDocument();
     await i18n.changeLanguage('es');
+  });
+});
+
+describe('IncidentsListPage — ciclo de vida en la lista (spec 007 §6)', () => {
+  /** Lista 007: `assigned-to` (Guid?) + `assigned-to-email` (`""` = sin asignar). */
+  const IN_PROGRESS_TAKEN: IncidentListItem = {
+    id: 'lifecycle-1',
+    reference: 'INC-000010',
+    title: 'VPN caída en teletrabajo',
+    status: 'InProgress',
+    'category-name': 'Redes y conectividad',
+    'priority-name': 'Alta',
+    'created-by-email': 'reporter@fixedfy.test',
+    'created-at': '2026-12-16T11:00:00Z',
+    'assigned-to': 'usr-agent',
+    'assigned-to-email': 'agent@fixedfy.test',
+  };
+  const RESOLVED_UNASSIGNED: IncidentListItem = {
+    ...IN_PROGRESS_TAKEN,
+    id: 'lifecycle-2',
+    reference: 'INC-000011',
+    status: 'resolved', // kebab defensivo: la UI normaliza (el fixture canónico emite Pascal)
+    'assigned-to': null,
+    'assigned-to-email': '',
+  };
+
+  it('chip extendido por estado y columna «Asignado a» con email', async () => {
+    listMock.mockResolvedValue(page([IN_PROGRESS_TAKEN, RESOLVED_UNASSIGNED], 2));
+    renderPage();
+
+    const taken = await screen.findByTestId('incident-row-lifecycle-1');
+    expect(within(taken).getByText('En curso')).toBeInTheDocument();
+    expect(within(taken).getByTestId('incident-assignee-lifecycle-1')).toHaveTextContent(
+      'agent@fixedfy.test',
+    );
+    // data-status normalizado a minúsculas solo como gancho de estilo.
+    expect(within(taken).getByTestId('incident-status-badge')).toHaveAttribute(
+      'data-status',
+      'inprogress',
+    );
+  });
+
+  it('KEBAB normalizado: «resuelta»; sin asignar («""») → fallback i18n, nunca crudo', async () => {
+    listMock.mockResolvedValue(page([IN_PROGRESS_TAKEN, RESOLVED_UNASSIGNED], 2));
+    renderPage();
+
+    const unassigned = await screen.findByTestId('incident-row-lifecycle-2');
+    expect(within(unassigned).getByText('Resuelta')).toBeInTheDocument();
+    expect(within(unassigned).getByTestId('incident-assignee-lifecycle-2')).toHaveTextContent(
+      'Sin asignar',
+    );
+    expect(within(unassigned).getByTestId('incident-status-badge')).toHaveAttribute(
+      'data-status',
+      'resolved',
+    );
   });
 });

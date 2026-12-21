@@ -6,20 +6,27 @@ import i18n from '../i18n';
 import { AuthApiError } from '../features/auth/api/auth-errors';
 import { useAuthStore } from '../features/auth/auth-store';
 import { incidentsApi } from '../features/incidents/api/incidents-api';
+import { useOperatorDenialStore } from '../features/incidents/lib/incident-capabilities';
+import { usersApi } from '../features/users/api/users-api';
 import { IncidentDetailPage } from '../features/incidents/pages/IncidentDetailPage';
 import { INCIDENT_CREATED_STATE_KEY } from '../features/incidents/lib/incident-form';
 
 /**
- * Página `/incidents/:id` — detalle read-only (spec 006 US-3, D7/D2, T5 web).
+ * Página `/incidents/:id` — detalle (spec 006 US-3 + spec 007 §6, T5 web).
  *
- * Lo central además del render: el GUARDIÁN ANTI-XSS de D2. La descripción es
- * Markdown crudo no confiable y debe pintarse como TEXTO PLANO: una descripción
+ * Lo central además del render de 006: el GUARDIÁN ANTI-XSS de D2. La descripción
+ * es Markdown crudo no confiable y debe pintarse como TEXTO PLANO: una descripción
  * con `<script>alert(1)</script>` se asserta literal en el DOM (cero nodos
  * `script`, cero `innerHTML` ejecutado, `window.alert` jamás invocado) y el
  * CSS del bloque (`white-space: pre-wrap`, ver `design-system`/styles §13) es
  * presentación, nunca parseo. También: metadatos del contrato, `updated-at`
  * null, 404 uniforme con acción de volver, y el aviso post-creación (state de
  * navegación) descartable.
+ *
+ * Spec 007: las secciones de ciclo de vida se gatean por el SONDEO de admin
+ * (`GET /users`, D-T5-1), así que `users-api` se mockea también. En esta suite el
+ * sondeo resuelve (TenantAdmin) → las acciones se renderizan; el store de
+ * denegación observada se resetea entre tests (singleton de módulo).
  */
 vi.mock('../features/incidents/api/incidents-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../features/incidents/api/incidents-api')>();
@@ -29,11 +36,27 @@ vi.mock('../features/incidents/api/incidents-api', async (importOriginal) => {
       listIncidents: vi.fn(),
       createIncident: vi.fn(),
       getIncident: vi.fn(),
+      transitionIncident: vi.fn(),
+      assignIncident: vi.fn(),
+      addIncidentComment: vi.fn(),
+    },
+  };
+});
+
+vi.mock('../features/users/api/users-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/users/api/users-api')>();
+  return {
+    ...actual,
+    usersApi: {
+      listUsers: vi.fn(),
+      inviteUser: vi.fn(),
+      manageUser: vi.fn(),
     },
   };
 });
 
 const getMock = vi.mocked(incidentsApi.getIncident);
+const listUsersMock = vi.mocked(usersApi.listUsers);
 
 const MALICIOUS = [
   '<script>alert(1)</script>',
@@ -91,6 +114,11 @@ let alertSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   getMock.mockReset();
   getMock.mockResolvedValue(DETAIL);
+  listUsersMock.mockReset();
+  // Sondeo de capacidades + pool assignable resuelven (TenantAdmin): las secciones
+  // 007 se renderizan; con `{items: []}` el selector manual muestra su hint.
+  listUsersMock.mockResolvedValue({ items: [], totalCount: 0 });
+  useOperatorDenialStore.setState({ sessionId: null, denied: false });
   useAuthStore.setState({
     accessToken: 'jwt',
     status: 'authenticated',

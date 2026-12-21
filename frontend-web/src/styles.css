@@ -1538,3 +1538,161 @@ body {
 }
 
 
+
+/* ═════════════════════════════ Spec 007 (T5): ciclo de vida en el detalle ═════════════════════════════
+   Secciones del panel de acciones, asignación, conversación e historial. Solo
+   presentación: la señal de estado del chip ya vive en .status-badge[data-status]
+   (§4) y el focus visible es global. */
+
+.incident-section {
+  margin-top: var(--ff-space-4);
+}
+
+.incident-section h3 {
+  margin: 0 0 var(--ff-space-2);
+  font-size: var(--ff-text-lg);
+}
+
+.incident-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-3);
+}
+
+.incident-action-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-2);
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: var(--ff-color-bg-subtle);
+  font-size: var(--ff-text-sm);
+}
+
+.incident-assign__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-3);
+}
+
+.incident-assign__manual {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-2);
+}
+
+.incident-assign__manual select {
+  border: 1px solid var(--ff-color-border-strong);
+  border-radius: var(--ff-radius-sm);
+  padding: var(--ff-space-1) var(--ff-space-2);
+  font: inherit;
+  color: inherit;
+  background: var(--ff-color-bg);
+}
+
+.incident-comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-3);
+}
+
+.incident-comment {
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-3);
+  background: var(--ff-color-bg);
+}
+
+/* Nota de confidencialidad del interno: borde semántico + badge con TEXTO
+   (WCAG 1.4.1: la marca no viaja solo en color). */
+.incident-comment--internal {
+  border-left: 4px solid var(--ff-color-warning);
+  background: var(--ff-color-bg-subtle);
+}
+
+.incident-comment__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-2);
+  margin: 0;
+  color: var(--ff-color-text-muted);
+  font-size: var(--ff-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.incident-comment__body {
+  margin: var(--ff-space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--ff-line-height-relaxed);
+}
+
+.incident-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-3);
+  margin-top: var(--ff-space-3);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-lg);
+  padding: var(--ff-space-4);
+}
+
+.incident-comment-form h4 {
+  margin: 0;
+  font-size: var(--ff-text-md);
+}
+
+.field--inline .field__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ff-space-2);
+}
+
+.incident-timeline__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-2);
+}
+
+.incident-timeline__entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ff-space-2);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-md);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: var(--ff-color-bg-subtle);
+  font-size: var(--ff-text-sm);
+}
+
+.incident-timeline__time {
+  font-family: var(--ff-font-family-mono);
+  color: var(--ff-color-text-muted);
+}
+
+.incident-timeline__action {
+  font-weight: var(--ff-font-weight-semibold);
+}
+
+.incident-timeline__actor {
+  color: var(--ff-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.incident-timeline__summary {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}

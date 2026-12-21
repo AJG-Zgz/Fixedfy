@@ -3,8 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { toAuthApiError } from '../../auth/api/auth-errors';
 import { useAuthStore } from '../../auth/auth-store';
+import { IncidentActionBar } from '../components/IncidentActionBar';
+import { IncidentAssignPanel } from '../components/IncidentAssignPanel';
+import { IncidentCommentForm } from '../components/IncidentCommentForm';
+import { IncidentCommentsSection } from '../components/IncidentCommentsSection';
 import { IncidentStatusBadge } from '../components/IncidentStatusBadge';
+import { IncidentTimeline } from '../components/IncidentTimeline';
 import { useIncidentQuery } from '../hooks/use-incidents';
+import { useIncidentCapabilities } from '../hooks/use-incident-capabilities';
+import { useOperatorDenialStore } from '../lib/incident-capabilities';
+import { canCommentIncident } from '../lib/incident-actions';
 import { incidentErrorKey } from '../api/incidents-errors';
 import {
   formatIncidentDateTime,
@@ -13,14 +21,21 @@ import {
 import { INCIDENTS_LIST_PATH } from '../lib/incident-routes';
 
 /**
- * Página `/incidents/:id` — detalle read-only (spec 006 US-3, D7: acciones y
- * timeline llegan con 007; sin edición/borrado/transiciones).
+ * Página `/incidents/:id` — detalle con ciclo de vida (spec 006 US-3 + spec 007
+ * §6: barra de acciones por estado+rol, panel de asignación, conversación
+ * público/interno con formulario y timeline).
  *
- * Seguridad (D2, anti-XSS): la descripción es Markdown ALMACENADO pero se
- * muestra como TEXTO PLANO SEGURO — JSX interpola la cadena escapada, cero
- * `dangerouslySetInnerHTML`, cero librerías de render; la clase
- * `.incident-description` preserva los saltos de línea con
- * `white-space: pre-wrap`. Un `<script>` en la descripción se pinta literal.
+ * Seguridad (D2 de 006, anti-XSS): descripción Y comentarios son Markdown
+ * ALMACENADO que se muestra como TEXTO PLANO SEGURO — JSX interpola la cadena
+ * escapada, cero `dangerouslySetInnerHTML`, cero librerías de render. El
+ * `summary` del timeline es texto estructurado del backend y viaja igual de
+ * plano. La clase `.incident-description`/`.incident-comment__body` preserva
+ * saltos con `white-space: pre-wrap`. Un `<script>` se pinta literal.
+ *
+ * Las CAPACIDADES de la UI (`useIncidentCapabilities`) solo condicionan el
+ * render — jamás autorizan: el backend revalida cada mutación (403 de matriz
+ * D2/permisos 007 traducidos por código, 409 de máquina/carrera re-sincronizando
+ * el detalle). El enlace «volver» y los paneles de error mantienen el patrón 006.
  *
  * 404 uniforme `IncidentNotFound` (inexistente o de otro tenant, sin oráculo):
  * mensaje `t()` + acción de volver. El aviso post-creación (state de nav) se
@@ -32,9 +47,18 @@ export function IncidentDetailPage() {
   const location = useLocation();
   const params = useParams<{ id: string }>();
   const status = useAuthStore((state) => state.status);
+  const sessionId = useAuthStore((state) => state.sessionId);
   const id = params.id ?? '';
   const incidentQuery = useIncidentQuery(id, status === 'authenticated');
+  const capabilities = useIncidentCapabilities(status === 'authenticated');
+  const denyOperator = useOperatorDenialStore((state) => state.deny);
   const [createdDismissed, setCreatedDismissed] = useState(false);
+
+  const noteRoleDenied = (): void => {
+    if (sessionId !== null) {
+      denyOperator(sessionId);
+    }
+  };
 
   if (status !== 'authenticated') {
     return <Navigate to="/login" replace />;
@@ -173,6 +197,33 @@ export function IncidentDetailPage() {
       <p className="incident-description" data-testid="incident-detail-description">
         {incident.description ?? ''}
       </p>
+
+      {/* Spec 007 §6: acciones por estado+rol, asignación, conversación y
+          timeline. Render condicionado por capacidades observables; la
+          autorización real es el backend por petición (403/409 traducidos). */}
+      <IncidentActionBar
+        incidentId={id}
+        status={incident.status}
+        capabilities={capabilities}
+        onRoleDenied={noteRoleDenied}
+      />
+      <IncidentAssignPanel
+        incidentId={id}
+        assignedTo={incident['assigned-to']}
+        assignedToEmail={incident['assigned-to-email']}
+        assignedAt={incident['assigned-at']}
+        capabilities={capabilities}
+        onRoleDenied={noteRoleDenied}
+      />
+      <IncidentCommentsSection comments={incident.comments} />
+      {capabilities.settled && canCommentIncident(incident.status) && (
+        <IncidentCommentForm
+          incidentId={id}
+          canCommentInternal={capabilities.isOperator}
+          onRoleDenied={noteRoleDenied}
+        />
+      )}
+      <IncidentTimeline entries={incident.timeline} />
 
       {backLink}
     </section>

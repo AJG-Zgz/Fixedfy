@@ -416,12 +416,63 @@
         "category": "Categoría",
         "priority": "Prioridad",
         "reporter": "Reportero",
-        "created": "Alta"
+        "created": "Alta",
+        "assignee": "Asignado a"
       }
     },
     "status": {
       "Open": "Abierta",
+      "InProgress": "En curso",
+      "Resolved": "Resuelta",
+      "Closed": "Cerrada",
       "unknown": "Estado desconocido"
+    },
+    "transition": {
+      "heading": "Acciones",
+      "start": "Iniciar trabajo",
+      "resolve": "Resolver",
+      "close": "Cerrar",
+      "reopen": "Reabrir",
+      "closeConfirm": "Cerrar la incidencia definitivamente: en esta versión no se podrá reabrir. ¿Seguro?",
+      "confirm": "Confirmar cierre",
+      "cancel": "Cancelar"
+    },
+    "assign": {
+      "heading": "Asignación",
+      "unassigned": "Sin asignar",
+      "assignedTo": "Asignada a {{email}}",
+      "assignedAt": "Asignada el {{date}}",
+      "unresolved": "Asignada (sin email disponible)",
+      "auto": "Asignar siguiente (auto)",
+      "manualLabel": "Persona para la asignación",
+      "manualPlaceholder": "Selecciona un agente o administrador",
+      "apply": "Asignar",
+      "noCandidates": "No hay agentes ni administradores activos para asignar."
+    },
+    "comment": {
+      "heading": "Comentarios",
+      "empty": "Todavía no hay comentarios.",
+      "internal": "Interno",
+      "bodyLabel": "Nuevo comentario",
+      "bodyHint": "Se mostrará como texto plano seguro.",
+      "internalToggle": "Interno (solo visible para el equipo)",
+      "internalOnHint": "No será visible para los reporteros.",
+      "internalOffHint": "Será visible para toda la organización.",
+      "submit": "Comentar",
+      "submitting": "Enviando comentario…",
+      "unknownAuthor": "Autor desconocido"
+    },
+    "timeline": {
+      "heading": "Historial",
+      "empty": "Todavía no hay entradas en el historial.",
+      "unknownActor": "Sin actor",
+      "action": {
+        "IncidentCreated": "Incidencia creada",
+        "IncidentStateChanged": "Cambio de estado",
+        "IncidentAssigned": "Asignación",
+        "IncidentCommented": "Comentario",
+        "unknown": "Actualización"
+      }
     },
     "detail": {
       "heading": "Incidencia",
@@ -462,7 +513,9 @@
       "descriptionRequired": "Introduce una descripción.",
       "descriptionTooLong": "La descripción no puede superar los 10.000 caracteres.",
       "categoryRequired": "Selecciona una categoría.",
-      "priorityRequired": "Selecciona una prioridad."
+      "priorityRequired": "Selecciona una prioridad.",
+      "bodyRequired": "Escribe un comentario.",
+      "bodyTooLong": "El comentario no puede superar los 5.000 caracteres."
     },
     "errors": {
       "Forbidden": "No tienes permiso para ver o crear incidencias.",
@@ -473,6 +526,14 @@
       "ValidationFailed": "Revisa los datos del formulario e inténtalo de nuevo.",
       "BadRequest": "La solicitud no es válida. Revisa los datos e inténtalo de nuevo.",
       "NoActiveMembership": "Tu usuario ya no tiene una organización activa.",
+      "InvalidTransition": "Ese cambio de estado no es válido para el estado actual de la incidencia (o alguien la modificó antes). Vuelve a intentarlo.",
+      "AlreadyAssigned": "Otra persona ya tomó esta incidencia.",
+      "InvalidAssignee": "La persona seleccionada no puede recibir incidencias (debe ser un agente o administrador activo).",
+      "EmptyAgentPool": "Tu organización no tiene agentes activos a los que asignar.",
+      "TransitionForbidden": "No tienes permiso para realizar este cambio de estado.",
+      "AssignForbidden": "No tienes permiso para asignar incidencias.",
+      "InternalCommentForbidden": "No tienes permiso para escribir comentarios internos.",
+      "InvalidTargetStatus": "El estado de destino no es válido.",
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
       "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
     }
