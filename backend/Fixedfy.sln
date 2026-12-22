@@ -39,6 +39,14 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Application.Ticketi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Application.Ticketing.Tests", "tests\Fixedfy.Application.Ticketing.Tests\Fixedfy.Application.Ticketing.Tests.csproj", "{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Domain.Notification", "src\Fixedfy.Domain.Notification\Fixedfy.Domain.Notification.csproj", "{4F20A0D2-E3D5-4BCC-874F-18D72D59D493}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Application.Notification", "src\Fixedfy.Application.Notification\Fixedfy.Application.Notification.csproj", "{A1455A51-1962-484B-AF1E-E7C80DDD3955}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Domain.Notification.Tests", "tests\Fixedfy.Domain.Notification.Tests\Fixedfy.Domain.Notification.Tests.csproj", "{AF39E1CB-161D-4F11-9A37-07D6F8D57E71}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fixedfy.Application.Notification.Tests", "tests\Fixedfy.Application.Notification.Tests\Fixedfy.Application.Notification.Tests.csproj", "{148101B2-0078-4CF4-90DF-81ECDA2A2345}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -112,6 +120,22 @@ Global
 		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4F20A0D2-E3D5-4BCC-874F-18D72D59D493}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4F20A0D2-E3D5-4BCC-874F-18D72D59D493}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4F20A0D2-E3D5-4BCC-874F-18D72D59D493}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4F20A0D2-E3D5-4BCC-874F-18D72D59D493}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1455A51-1962-484B-AF1E-E7C80DDD3955}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1455A51-1962-484B-AF1E-E7C80DDD3955}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1455A51-1962-484B-AF1E-E7C80DDD3955}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1455A51-1962-484B-AF1E-E7C80DDD3955}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AF39E1CB-161D-4F11-9A37-07D6F8D57E71}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AF39E1CB-161D-4F11-9A37-07D6F8D57E71}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AF39E1CB-161D-4F11-9A37-07D6F8D57E71}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AF39E1CB-161D-4F11-9A37-07D6F8D57E71}.Release|Any CPU.Build.0 = Release|Any CPU
+		{148101B2-0078-4CF4-90DF-81ECDA2A2345}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{148101B2-0078-4CF4-90DF-81ECDA2A2345}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{148101B2-0078-4CF4-90DF-81ECDA2A2345}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{148101B2-0078-4CF4-90DF-81ECDA2A2345}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{E13EB448-EDA8-4E6D-89BE-3C03E94F8EA1} = {6AD0CD11-D44D-4D3D-957C-2A5E7D08B820}
@@ -130,5 +154,9 @@ Global
 		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D6E} = {AC7D8289-898E-4730-9548-95700FFD0379}
 		{C2D3E4F5-6A7B-4C8D-9E0F-1A2B3C4D5E6F} = {6AD0CD11-D44D-4D3D-957C-2A5E7D08B820}
 		{D3E4F5A6-7B8C-4D9E-AF1A-2B3C4D5E6F7A} = {AC7D8289-898E-4730-9548-95700FFD0379}
+		{4F20A0D2-E3D5-4BCC-874F-18D72D59D493} = {6AD0CD11-D44D-4D3D-957C-2A5E7D08B820}
+		{A1455A51-1962-484B-AF1E-E7C80DDD3955} = {6AD0CD11-D44D-4D3D-957C-2A5E7D08B820}
+		{AF39E1CB-161D-4F11-9A37-07D6F8D57E71} = {AC7D8289-898E-4730-9548-95700FFD0379}
+		{148101B2-0078-4CF4-90DF-81ECDA2A2345} = {AC7D8289-898E-4730-9548-95700FFD0379}
 	EndGlobalSection
 EndGlobal
