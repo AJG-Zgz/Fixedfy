@@ -31,6 +31,13 @@ namespace Fixedfy.Infrastructure.Persistence.Repositories;
 /// 409 <c>Incident.AlreadyAssigned</c> que el invariante de Domain y NO publica eventos.
 /// </para>
 /// <para>
+/// <b>Commit de la transacción ambiente</b>: si la persistencia llega con una transacción
+/// explícita ya abierta en el contexto (la abre el contador de round-robin, cuyo contrato
+/// delega el commit en el save del caso de uso — hoy ESTE guard), se confirma AQUÍ con el
+/// patrón de <see cref="EfIncidentRepository.SaveChangesAsync"/>. Con 0 filas la transacción
+/// queda abierta y el dispose del scoped la deshace (nada persistido).
+/// </para>
+/// <para>
 /// <b>Aislamiento de tenant (AGENTS §15)</b>: la condición incluye SIEMPRE la organización del
 /// agregado Y el filtro global de la convención (enraizado en
 /// <c>FixedfyDbContext.CurrentTenantId</c>) sigue aplicándose a la sentencia (sin
@@ -72,6 +79,21 @@ public sealed class EfIncidentAssigneeGuard(FixedfyDbContext dbContext) : IIncid
             {
                 entry.OriginalValues.SetValues(entry.CurrentValues);
                 entry.State = EntityState.Unchanged;
+            }
+
+            // Commit de la transacción AMBIENTE compartida (patrón de
+            // <see cref="EfIncidentRepository.SaveChangesAsync"/>): en la asignación round-robin
+            // el contador (<see cref="EfAssignmentCounter.NextAsync"/>) abre la transacción
+            // EXPLÍCITA del contexto scoped y ESTE guard es el único punto de persistencia del
+            // caso de uso (BE-INTEG-01 sustituyó el save del repo por este ExecuteUpdate).
+            // Sin el commit, el dispose del scoped la deshace: el contador nunca se materializa
+            // (la rotación repite el índice 0) y la asignación no persiste — bug destapado por
+            // la batería dual (Assign_AutoRoundRobin_RotatesAcrossActiveAgents).
+            var transaction = dbContext.Database.CurrentTransaction;
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                await transaction.DisposeAsync();
             }
 
             return true;

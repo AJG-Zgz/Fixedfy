@@ -761,29 +761,13 @@ public sealed class TwoFactorNegativeDualDatabaseTests
         return (agent.Id.Value, organization.Id.Value);
     }
 
-    /// <summary>Organización del seed con id estable (backfill de la migración 003) o, si no
-    /// existe en la BD efímera, una provisional — el id no es objeto de estos tests.</summary>
-    private static async Task<Organization> GetOrCreateSeedOrganizationAsync(
+    /// <summary>Organización del seed con el id estable de <see cref="TwoFactorTestSupport.TenantA"/>
+    /// (helper idempotente de <see cref="TestTenantSeed"/>; DB-001: la migración ya no la siembra):
+    /// el id se fija sobre la raíz <c>Added</c> para que las memberships capturen ese id.</summary>
+    private static Task<Organization> GetOrCreateSeedOrganizationAsync(
         FixedfyDbContext db,
         Fixedfy.Domain.Abstractions.IDateTimeProvider clock)
-    {
-        var organization = await db.Organizations
-            .Include(candidate => candidate.Memberships)
-            .FirstOrDefaultAsync(candidate => candidate.Id == OrganizationId.From(TwoFactorTestSupport.TenantA));
-
-        if (organization is not null)
-        {
-            return organization;
-        }
-
-        organization = Organization.Provision(
-            "Seed Tenant",
-            $"tenant-{TwoFactorTestSupport.TenantA.ToString("N")[..8]}",
-            null,
-            clock).Value;
-        db.Organizations.Add(organization);
-        return organization;
-    }
+        => TestTenantSeed.EnsureOrganizationAsync(db, clock, TwoFactorTestSupport.TenantA);
 
     private static string Json(string value) => JsonSerializer.Serialize(value);
 }

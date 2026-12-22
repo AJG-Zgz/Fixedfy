@@ -1,5 +1,6 @@
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
+using Fixedfy.Domain.Identity;
 using Fixedfy.Domain.Ticketing;
 using Fixedfy.Domain.Ticketing.ValueObjects;
 using Fixedfy.Infrastructure.Clock;
@@ -41,7 +42,7 @@ public sealed class TaxonomyDualDatabaseTests
     {
         await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
 
-        var tenantA = await GetSeedTenantIdAsync(database);
+        var tenantA = await EnsureSeedTenantIdAsync(database);
 
         using (var scope = database.CreateScope())
         {
@@ -89,7 +90,7 @@ public sealed class TaxonomyDualDatabaseTests
         string connectionVariable)
     {
         await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
-        var tenantA = await GetSeedTenantIdAsync(database);
+        var tenantA = await EnsureSeedTenantIdAsync(database);
 
         using var scope = database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
@@ -122,7 +123,7 @@ public sealed class TaxonomyDualDatabaseTests
         string connectionVariable)
     {
         await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
-        var tenantA = await GetSeedTenantIdAsync(database);
+        var tenantA = await EnsureSeedTenantIdAsync(database);
 
         using var scope = database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
@@ -151,7 +152,7 @@ public sealed class TaxonomyDualDatabaseTests
         string connectionVariable)
     {
         await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
-        var tenantA = await GetSeedTenantIdAsync(database);
+        var tenantA = await EnsureSeedTenantIdAsync(database);
         var tenantB = Guid.NewGuid();
 
         using (var scope = database.CreateScope())
@@ -200,12 +201,37 @@ public sealed class TaxonomyDualDatabaseTests
 
     // ---------- helpers ----------
 
-    /// <summary>Tenant del traslado del seed (H5, insertado por la migración AddTenancySchema).</summary>
-    private static async Task<Guid> GetSeedTenantIdAsync(DualDatabase database)
+    /// <summary>
+    /// Garantía idempotente del tenant de pruebas con el id ESTABLE del seed dev
+    /// (<c>DevSeedData.TenantId</c>): la migración <c>AddTenancySchema</c> ya NO siembra la
+    /// organización (DB-001, spec 017), de modo que cada test provisiona su tenant AQUÍ —
+    /// patrón de <c>TestTenantSeed</c> (Fixedfy.Api.Tests), replicado sin dependencia entre
+    /// proyectos de test. El id se fija sobre la raíz <c>Added</c> (detached, ANTES del alta).
+    /// </summary>
+    private static async Task<Guid> EnsureSeedTenantIdAsync(DualDatabase database)
     {
         using var scope = database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
-        var organization = await db.Organizations.SingleAsync();
+        var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        var existing = await db.Organizations
+            .FirstOrDefaultAsync(candidate =>
+                candidate.Id == Fixedfy.Domain.Identity.ValueObjects.OrganizationId.From(DevSeedData.TenantId));
+        if (existing is not null)
+        {
+            return existing.Id.Value;
+        }
+
+        var organization = Organization.Provision(
+            DevSeedData.OrganizationName,
+            DevSeedData.TenantSlug,
+            null,
+            clock).Value;
+        db.Entry(organization).Property(candidate => candidate.Id).CurrentValue =
+            Fixedfy.Domain.Identity.ValueObjects.OrganizationId.From(DevSeedData.TenantId);
+        db.Organizations.Add(organization);
+        await db.SaveChangesAsync();
+
         return organization.Id.Value;
     }
 

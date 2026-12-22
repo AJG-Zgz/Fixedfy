@@ -22,26 +22,43 @@ namespace Fixedfy.Api.Tests.TestSupport;
 /// </remarks>
 public static class TestTenantSeed
 {
-    public static async Task<Organization> EnsureTestTenantAsync(
+    public static Task<Organization> EnsureTestTenantAsync(
         FixedfyDbContext db,
         Fixedfy.Domain.Abstractions.IDateTimeProvider clock)
+        => EnsureOrganizationAsync(db, clock, DevSeedData.TenantId);
+
+    /// <summary>
+    /// Garantía idempotente de una organización con el id EXACTO que el llamador solicita
+    /// (soportes dual-BD, DB-001): la migración <c>AddTenancySchema</c> ya no siembra ninguna
+    /// organización, de modo que un tenant del test se provisiona AQUÍ con su id estable
+    /// (<c>DevSeedData.TenantId</c> para el tenant canónico del seed) en lugar de asumir un
+    /// backfill. Si el llamador añade memberships DESPUÉS, capturan el id estable (la raíz se
+    /// fija sobre <c>Added</c> antes del alta), replicando la fila que insertaba la migración.
+    /// </summary>
+    public static async Task<Organization> EnsureOrganizationAsync(
+        FixedfyDbContext db,
+        Fixedfy.Domain.Abstractions.IDateTimeProvider clock,
+        Guid organizationId)
     {
         var organization = await db.Organizations
             .Include(candidate => candidate.Memberships)
-            .FirstOrDefaultAsync(candidate => candidate.Id == OrganizationId.From(DevSeedData.TenantId));
+            .FirstOrDefaultAsync(candidate => candidate.Id == OrganizationId.From(organizationId));
 
         if (organization is not null)
         {
             return organization;
         }
 
+        // El tenant canónico del seed dev conserva nombre/slug documentados; los tenants
+        // ad-hoc de las baterías dual derivan el slug del propio id (único por BD efímera).
+        var isSeedTenant = organizationId == DevSeedData.TenantId;
         organization = Organization.Provision(
-            DevSeedData.OrganizationName,
-            DevSeedData.TenantSlug,
+            isSeedTenant ? DevSeedData.OrganizationName : "Seed Tenant",
+            isSeedTenant ? DevSeedData.TenantSlug : $"tenant-{organizationId.ToString("N")[..8]}",
             null,
             clock).Value;
         db.Entry(organization).Property(candidate => candidate.Id).CurrentValue =
-            OrganizationId.From(DevSeedData.TenantId);
+            OrganizationId.From(organizationId);
         db.Organizations.Add(organization);
         await db.SaveChangesAsync();
 

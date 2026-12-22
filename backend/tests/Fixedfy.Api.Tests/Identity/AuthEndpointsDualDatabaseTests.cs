@@ -331,10 +331,10 @@ public sealed class AuthEndpointsDualDatabaseTests
         var (accessTokenA, cookieA) = await LoginAsync(client, TenantAEmail, Password);
         var (accessTokenB, _) = await LoginAsync(client, TenantBEmail, Password);
 
-        // T6 (D4/F-02): el claim sale de la MEMBERSHIP en BD. La org del seed A tiene id estable
-        // (backfill de la migración); la org ad-hoc de B recibe un id generado al provisionarla
-        // en el fixture. El invariante de aislamiento es claim == organización de la membership
-        // de CADA usuario y que sean DISTINTAS (el valor "22222222-…" ya no es la autoridad).
+        // T6 (D4/F-02): el claim sale de la MEMBERSHIP en BD. Las dos organizaciones las
+        // provisiona SeedUserAsync con el id estable SOLICITADO (helper idempotente de
+        // TestTenantSeed; DB-001): A con 1111…, B con 2222…. El invariante de aislamiento es
+        // claim == organización de la membership de CADA usuario y que sean DISTINTAS.
         var membershipOrgA = await ReadMembershipOrganizationIdAsync(database, userA);
         var membershipOrgB = await ReadMembershipOrganizationIdAsync(database, userB);
         Assert.NotEqual(membershipOrgA, membershipOrgB);
@@ -1062,21 +1062,12 @@ public sealed class AuthEndpointsDualDatabaseTests
         await db.SaveChangesAsync();
 
         // Spec 003 (D4): el login resuelve el tenant EXCLUSIVAMENTE desde la Membership activa.
-        // La semilla crea la membership Active del usuario en su organización (el backfill de la
-        // migración deja la organización del seed con id estable; para tenants ad-hoc la crea).
+        // La semilla garantiza la organización con el id ESTABLE solicitado (helper idempotente
+        // de TestTenantSeed; DB-001: la migración ya no la siembra) y añade ahí la membership
+        // Active del usuario.
         if (tenantId is { } organizationId)
         {
-            var organization = await db.Organizations
-                .Include(o => o.Memberships)
-                .FirstOrDefaultAsync(o => o.Id == OrganizationId.From(organizationId));
-
-            if (organization is null)
-            {
-                organization = Organization.Provision(
-                    "Seed Tenant", $"tenant-{organizationId.ToString("N")[..8]}", null, clock).Value;
-                db.Organizations.Add(organization);
-            }
-
+            var organization = await TestTenantSeed.EnsureOrganizationAsync(db, clock, organizationId);
             var addResult = organization.AddMembership(
                 user.Id, Role.TenantAdmin, MembershipStatus.Active, passwordChangeRequired: false, clock);
             Assert.True(addResult.IsSuccess, addResult.Error.Description);
