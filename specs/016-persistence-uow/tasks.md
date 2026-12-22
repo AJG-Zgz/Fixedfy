@@ -19,5 +19,5 @@
   - Acceptance: Api dual 141/141→(con tests nuevos) · Infra dual 46/46→… · offline completa · format limpio.
 - [ ] T4 — Verificación spec↔código (`openspec-verify-change`)
   - Owner: orquestador · Depends: T3
-- [ ] T5 — Cierre (sync + archivo + PR)
+- [x] T5 — Cierre (sync + archivo + PR) — PR #15 mergeada con squash (`main` `83962c3`, CI 8/8); cambio archivado como `openspec/changes/archive/2026-12-22-persistence-uow`; spec principal `openspec/specs/persistence-uow/` sincronizada (`d7d3df7`)
   - Owner: orquestador · Depends: T4
