@@ -5,7 +5,7 @@
 
 ## Backend
 
-- [ ] T1 — Application: puerto `IUnitOfWork`/`ITransactionScope` + handlers de Ticketing usan el UoW (commit por caso de uso)
+- [x] T1 — Application: puerto `IUnitOfWork`/`ITransactionScope` + handlers de Ticketing usan el UoW (commit por caso de uso) — commit `bf3c65c`; build 0 warnings; Application.Ticketing.Tests 306/306; format limpio en los 3 proyectos tocados (nota: fallo format local preexistente en `IncidentEndpoints.cs` 687-691, falso positivo de versión SDK local — fichero sin tocar, verde en CI de main)
   - Owner: backend-implementer · Depends: none
   - Scope: `backend/src/Fixedfy.Application.Ticketing/**` (+ `Fixedfy.Application` si el puerto es transversal), tests
   - Acceptance: handlers sin `SaveChangesAsync` de repos (commit vía UoW); fakes de UoW para tests; suites Application verdes.

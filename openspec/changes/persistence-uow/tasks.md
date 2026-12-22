@@ -2,7 +2,7 @@
 
 > Espejo de `specs/016-persistence-uow/tasks.md` (T1–T5). Red de seguridad: suites dual existentes (141/141 Api, 46/46 Infra) verdes.
 
-- [ ] T1 Application: puerto `IUnitOfWork`/`ITransactionScope` + handlers de Ticketing con commit vía UoW
+- [x] T1 Application: puerto `IUnitOfWork`/`ITransactionScope` + handlers de Ticketing con commit vía UoW (commit `bf3c65c`; 306/306 tests Application)
   - Owner: backend-implementer · Depends: none
   - Acceptance: handlers sin save de repos; fakes de UoW; suites Application verdes.
 - [ ] T2 Infrastructure: `EfUnitOfWork` + `TenantWriteInterceptor` (fail-closed) + pipeline de guardado extraído; contadores corregidos
