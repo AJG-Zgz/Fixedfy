@@ -5,7 +5,7 @@
 - [x] T1 Application: puerto `IUnitOfWork`/`ITransactionScope` + handlers de Ticketing con commit vía UoW (commit `bf3c65c`; 306/306 tests Application)
   - Owner: backend-implementer · Depends: none
   - Acceptance: handlers sin save de repos; fakes de UoW; suites Application verdes.
-- [ ] T2 Infrastructure: `EfUnitOfWork` + `TenantWriteInterceptor` (fail-closed) + pipeline de guardado extraído; contadores corregidos
+- [x] T2 Infrastructure: `EfUnitOfWork` + `TenantWriteInterceptor` (fail-closed) + pipeline de guardado extraído; contadores corregidos (commit `2a9a17d`; dual 54/54 Infra + 141/141 Api)
   - Owner: database-implementer · Depends: T1
   - Acceptance: interceptor unit + dual (cross-tenant/sin-tenant); insert condicionado; repos solo lectura.
 - [ ] T3 Verificación de semántica: suites dual + offline completas sin regresión

@@ -9,7 +9,7 @@
   - Owner: backend-implementer · Depends: none
   - Scope: `backend/src/Fixedfy.Application.Ticketing/**` (+ `Fixedfy.Application` si el puerto es transversal), tests
   - Acceptance: handlers sin `SaveChangesAsync` de repos (commit vía UoW); fakes de UoW para tests; suites Application verdes.
-- [ ] T2 — Infrastructure: `EfUnitOfWork` + `TenantWriteInterceptor` (D4) + pipeline de guardado extraído del repositorio
+- [x] T2 — Infrastructure: `EfUnitOfWork` + `TenantWriteInterceptor` (D4) + pipeline de guardado extraído del repositorio — commit `2a9a17d`; build 0 warnings; Infra offline 379/379 (+24 nuevos), dual 54/54 (46+8) ambos motores; Application 306/306; Api offline 384/384; dual Api 141/141; guard sin commit interno; contadores fail-fast DB-002; contenedores efímeros eliminados y credenciales borradas
   - Owner: database-implementer · Depends: T1
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**`, registro DI, tests
   - Acceptance: interceptor cross-tenant/sin-tenant fail-closed (unit + dual ambos motores); contadores con insert condicionado y docs corregidas; repos solo carga/consulta.
