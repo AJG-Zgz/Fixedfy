@@ -15,7 +15,10 @@
 - [ ] T4 Mobile: purga al logout (MOB-001) · allowBackup (MOB-002)
   - Owner: mobile-implementer · Depends: none
   - Acceptance: test de purga; gates móviles verdes; PENDING_DYNAMIC_TEST declarado.
-- [ ] T5 Verificación spec↔código (`openspec-verify-change`)
+- [x] T5 Verificación spec↔código (`openspec-verify-change`)
+  - ✅ **Evidencia**: No critical; 6/6 requirements con evidencia; validate change passed (0 issues).
   - Owner: orquestador · Depends: T1–T4
-- [ ] T6 Cierre (sync + archivo + PR)
+- [x] T6 Cierre (sync + archivo + PR)
+  - Owner: orquestador · Depends: T5
+  - ✅ **Evidencia** (commits `c65beb1` + archivo): sync (6 requirements) + archivo `2026-12-22-security-hardening` + PR a `main`.
   - Owner: orquestador · Depends: T5

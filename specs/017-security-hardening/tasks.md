@@ -30,5 +30,6 @@
 - [x] T5 — Verificación spec↔código (`openspec-verify-change`)
   - Owner: orquestador · Depends: T1–T4
   - ✅ **Evidencia** (2026-12-22): 6/6 requirements del delta con evidencia ejecutada (carrera asignación dual 2/2 motores; 429 con partición por actor; diffs sin texto libre — 2 asserts de taxonomía desactualizados corregidos contra BE-AUD-01; BD fresh 0 orgs; compose fail-fast; append-only en motor real; basename web 592/592; purga móvil 627/627). **No critical; ready for archive** (`openspec validate` change: passed, 0 issues).
-- [ ] T6 — Cierre (sync + archivo + PR)
+- [x] T6 — Cierre (sync + archivo + PR)
   - Owner: orquestador · Depends: T5
+  - ✅ **Evidencia** (commits `c65beb1` + archivo): sync → `openspec/specs/security-hardening/` con 6 requirements; archivo `2026-12-22-security-hardening`; PR a `main`.
