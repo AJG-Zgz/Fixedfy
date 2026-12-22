@@ -272,6 +272,66 @@ namespace Fixedfy.Infrastructure.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("Fixedfy.Domain.Notification.Notification", b =>
+                {
+                    // SIN HasColumnType de proveedor: el snapshot queda NEUTRO para esta entidad
+                    // (los tipos de columna los deriva el proveedor activo en design-time y en la
+                    // generación de SQL — el bloque Npgsql rompía el DDL de SQL Server con
+                    // "timestamp with time zone"/"uuid"). Mismo contrato agnóstico del Up().
+                    b.Property<Guid>("Id")
+                        ;
+
+                    b.Property<int>("Attempts")
+                        ;
+
+                    b.Property<int>("Channel")
+                        ;
+
+                    b.Property<Guid?>("IncidentId")
+                        ;
+
+                    b.Property<string>("LastErrorCode")
+                        .HasMaxLength(64)
+                        ;
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        ;
+
+                    b.Property<Guid>("OrganizationId")
+                        ;
+
+                    b.Property<string>("PayloadRef")
+                        .HasMaxLength(16)
+                        ;
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        ;
+
+                    b.Property<Guid>("RecipientUserId")
+                        ;
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        ;
+
+                    b.Property<int>("Status")
+                        ;
+
+                    b.Property<int>("Type")
+                        ;
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("IX_Notifications_Status");
+
+                    b.HasIndex("OrganizationId", "RecipientUserId", "ReadAt")
+                        .HasDatabaseName("IX_Notifications_OrganizationId_RecipientUserId_ReadAt");
+
+                    b.ToTable("Notifications", (string)null);
+                });
+
             modelBuilder.Entity("Fixedfy.Domain.Ticketing.Attachment", b =>
                 {
                     b.Property<Guid>("Id")

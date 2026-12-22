@@ -46,6 +46,14 @@ internal static class IgnoreQueryFiltersScanner
         // (todas las organizaciones del titular) — candidatos, estados y raíces para mutar vía
         // la raíz con el invariante de último admin sobre el conjunto completo.
         "Fixedfy.Infrastructure.Persistence.Repositories.RetentionCandidateStore",
+
+        // Spec 009 (T2, US-3): cola de lectura CROSS-TENANT de notificaciones de email
+        // pendientes — la consume el JOB de entrega del sistema (actor técnico sin tenant de
+        // petición, mismo perfil que el job de retención de 004). Solo lectura DETACHED de
+        // filas sin PII (Email+Pending, Guids + reference); TODA ESCRITURA del job va por un
+        // contexto POR FILA con el tenant resuelto desde la propia fila (filtro global +
+        // TenantWriteInterceptor intactos — ver doc de PendingEmailDeliveryQueue).
+        "Fixedfy.Infrastructure.Persistence.Repositories.PendingEmailDeliveryQueue",
     };
 
     private static readonly Regex BlockComment = new(
@@ -353,6 +361,17 @@ public sealed class IgnoreQueryFiltersConventionTests
     {
         Assert.Contains(
             "Fixedfy.Infrastructure.Persistence.Repositories.RetentionCandidateStore",
+            IgnoreQueryFiltersScanner.Allowlist);
+    }
+
+    /// <summary>H1: test guardián de la exención de la cola de entrega de email de 009 (US-3/T2).
+    /// La única lectura cross-tenant del contexto Notification: job del SISTEMA, filas sin PII;
+    /// falla si la allowlist pierde la entrada (el job de entrega quedaría bloqueado).</summary>
+    [Fact]
+    public void Allowlist_ContainsPendingEmailDeliveryQueueEntry()
+    {
+        Assert.Contains(
+            "Fixedfy.Infrastructure.Persistence.Repositories.PendingEmailDeliveryQueue",
             IgnoreQueryFiltersScanner.Allowlist);
     }
 

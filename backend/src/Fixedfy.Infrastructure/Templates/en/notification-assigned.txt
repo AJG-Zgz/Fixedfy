@@ -1,0 +1,6 @@
+Incident {reference} assigned to you
+Hello:
+
+Incident {reference} has been assigned to you. See the details in your Fixedfy workspace.
+
+This is an automated notice: do not reply to this email.

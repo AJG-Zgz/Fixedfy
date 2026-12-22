@@ -1,0 +1,6 @@
+Asignación de incidencia {reference}
+Hola:
+
+Se te ha asignado la incidencia {reference}. Consulta el detalle en tu espacio de trabajo de Fixedfy.
+
+Este aviso es automático: no respondas a este email.
