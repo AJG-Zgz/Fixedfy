@@ -9,7 +9,7 @@
   - Owner: backend-implementer · Depends: none
   - Scope: `backend/src/Fixedfy.Domain.Notification/**`, `backend/src/Fixedfy.Application.Notification/**`, sln, tests unit (reglas, política, exclusión de actor)
   - Acceptance: unit verdes; eventos → notificaciones in-app Pending con destinatarios correctos; sin referencia a Billing; sin PII en payloads
-- [ ] T2 — Infrastructure: EF `Notification` (filtro global) + migración `AddNotifications` + `SmtpEmailSender` + plantillas es/en + entrega con reintentos→Dead
+- [x] T2 — Infrastructure: EF `Notification` (filtro global) + migración `AddNotifications` + `SmtpEmailSender` + plantillas es/en + entrega con reintentos→Dead — commit `0079415`; offline Infra 413/413 (+34 netos), Api offline 384/384 (Δ=0); dual 60/60 (29 pg + 31 mssql, +6 nuevos de 009) y Api dual 141/141; format limpio ×3; decisiones: sin dependencia nueva (SmtpClient BCL), `PendingEmailDeliveryQueue` allowlist H1 con test guardián (solo lectura; escritura por fila con tenant de la fila), job con scope abierto por pasada, cola `Pending|Failed` (techo por agregado; desviación documentada del texto del puerto T1), snapshot/Designer neutralizados (sin `HasColumnType` de Npgsql — fix dual SqlServer), SMTP sin configurar → tick Skipped sin quemar reintentos; contenedores efímeros eliminados
   - Owner: database-implementer · Depends: T1
   - Scope: `backend/src/Fixedfy.Infrastructure/**`, migración, DI, tests unit + dual
   - Acceptance: dual-BD verde; 3 fallos → `Dead`; idioma según `PreferredLanguage`; email sin PII en logs

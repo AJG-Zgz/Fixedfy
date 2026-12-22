@@ -5,7 +5,7 @@
 - [x] T1 Domain + Application.Notification: agregado `Notification` + consumidores de eventos (política D2) + `IUnitOfWork` (commit `5269657`; 94 tests, cobertura ≥88%)
   - Owner: backend-implementer · Depends: none
   - Acceptance: unit verdes (reglas, política, exclusión de actor)
-- [ ] T2 Infrastructure: EF `Notification` + migración + `SmtpEmailSender` + plantillas es/en + reintentos→Dead
+- [x] T2 Infrastructure: EF `Notification` + migración + `SmtpEmailSender` + plantillas es/en + reintentos→Dead (commit `0079415`; offline 413/413, dual 60/60 ambos motores)
   - Owner: database-implementer · Depends: T1
   - Acceptance: dual verde; 3 fallos → Dead; idioma por `PreferredLanguage`; sin PII en logs
 - [ ] T3 Api: endpoints feed/unread-count/read + ownership + Swagger + PATCH `PreferredLanguage`
