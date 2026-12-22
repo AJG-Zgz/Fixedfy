@@ -25,11 +25,14 @@ import type { paths } from './schema';
  *    `VITE_API_BASE_URL=https://api.<dominio>` en el build; el bundle no debe
  *    contener URLs de desarrollo en texto plano (V9.1: todo tráfico remoto
  *    sobre TLS).
- * 3. En DESARROLLO (`npm run dev` en :5173, API en :7000/:7001 — README §7) el
- *    origen de la web NO es el de la API, así que se configura la variable
- *    explícitamente: copiar `frontend-web/.env.example` → `.env.local`
- *    (`VITE_API_BASE_URL=http://localhost:7000`, o
- *    `https://localhost:7001` con el override TLS de docker-compose).
+ * 3. En DESARROLLO (`npm run dev` en :5173, API en :7000/:7001 — README §7) **NO
+ *    se define** la variable: la sesión (cookie de refresh `SameSite=Strict`,
+ *    CORS sin credenciales) exige same-origin y `vite.config.ts` ya proxia
+ *    `/api` y `/health` al backend (destino configurable con `VITE_PROXY_TARGET`
+ *    en el entorno del proceso de Vite, no en `.env.local`). La plantilla
+ *    `frontend-web/.env.example` documenta `VITE_API_BASE_URL=http://localhost:7000`
+ *    comentada y el criterio completo; descomentar la variable solo para un
+ *    origen explícito sin proxy (p. ej. build contra `https://api.<dominio>`).
  *
  * Validación de `VITE_API_BASE_URL` (ASVS V9.1, MASVS-NETWORK): solo `https:`;
  * `http:` únicamente hacia loopback (localhost, 127.0.0.1, [::1]) y solo en

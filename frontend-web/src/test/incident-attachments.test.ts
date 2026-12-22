@@ -105,4 +105,30 @@ describe('saveAttachmentBlob (blob → <a download> autenticado, D5/Enmienda 1)'
     const anchor = clickSpy.mock.instances[0] as HTMLAnchorElement;
     expect(anchor.download).toBe(ATTACHMENT_DOWNLOAD_FALLBACK_FILENAME);
   });
+
+  it('WEB-003: fuerza el BASENAME — `../x` y `..\\x` descargan `x` sin separadores', () => {
+    vi.useFakeTimers();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:basename');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    // El nombre es input no confiable aunque el backend lo saneó (D8): ni la
+    // travesía unix `../`, ni la windows `..\`, ni una ruta absoluta pueden
+    // escribir fuera del directorio de descargas (misma regla que privacy).
+    const casos: ReadonlyArray<readonly [string, string]> = [
+      ['../x', 'x'],
+      ['..\\x', 'x'],
+      ['/etc/passwd', 'passwd'],
+      ['C:\\Users\\objetivo\\informe.pdf', 'informe.pdf'],
+      // Sin restos tras el último separador → fallback del feature.
+      ['ruta/al/directorio/', ATTACHMENT_DOWNLOAD_FALLBACK_FILENAME],
+    ];
+    casos.forEach(([entrada, esperado], indice) => {
+      saveAttachmentBlob(new Blob(['x']), entrada);
+      const anchor = clickSpy.mock.instances[indice] as HTMLAnchorElement;
+      expect(anchor.download).toBe(esperado);
+    });
+  });
 });
