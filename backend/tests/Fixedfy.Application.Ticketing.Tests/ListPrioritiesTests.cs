@@ -15,8 +15,16 @@ public class ListPrioritiesTests
     private readonly InMemoryPriorityRepository _priorities = new();
     private readonly InMemoryCategoryRepository _categories = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
-    private ListPrioritiesQueryHandler CreateHandler() => new(_priorities, _tenant, _clock, _publisher);
+    public ListPrioritiesTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria (la carrera de la semilla se dispara en ese save).
+        _uow = new FakeUnitOfWork(_priorities.SaveChangesAsync);
+    }
+
+    private ListPrioritiesQueryHandler CreateHandler() => new(_priorities, _tenant, _uow, _clock, _publisher);
 
     private static ListPrioritiesQuery Query() =>
         new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"));
@@ -60,7 +68,7 @@ public class ListPrioritiesTests
         result.IsSuccess.Should().BeTrue();
         result.Value.Items.Should().ContainSingle().Which.Name.Value.Should().Be("Urgente");
         result.Value.SeededNames.Should().BeEmpty();
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -116,11 +124,11 @@ public class ListPrioritiesTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new ListPrioritiesQueryHandler(
-            _priorities, new FakeTenantContext(null), _clock, _publisher)
+            _priorities, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Query(), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 }

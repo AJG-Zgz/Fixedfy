@@ -36,16 +36,21 @@ public class UploadIncidentAttachmentTests
     private readonly FileContentValidator _contentValidator = new();
     private readonly FakeFileStorage _storage = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
     public UploadIncidentAttachmentTests()
     {
         // D1: Reporter puede subir (el adjunto es parte de la conversación); un miembro sin
         // Incident:Comment no.
         _permissions.PermissionsByUser[Reporter] = ["Incident:Comment", "Incident:View"];
+
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria.
+        _uow = new FakeUnitOfWork(_incidents.SaveChangesAsync);
     }
 
     private UploadIncidentAttachmentCommandHandler CreateHandler() =>
-        new(_incidents, _permissions, _tenant, _quota, _contentValidator, _storage, _clock, _publisher);
+        new(_incidents, _permissions, _tenant, _quota, _contentValidator, _storage, _uow, _clock, _publisher);
 
     private static UploadIncidentAttachmentCommand Command(
         Guid actor, Guid incidentId, string contentType, string fileName, byte[] content) =>
@@ -74,7 +79,7 @@ public class UploadIncidentAttachmentTests
         StorageKey.Create(attachment.StorageKey.Value).IsSuccess.Should().BeTrue();
 
         // Commit único y evento D9 SIN PII (solo ids + tamaño + actor).
-        _incidents.SaveChangesCalls.Should().Be(1);
+        _uow.CommitCalls.Should().Be(1);
         var domainEvent = _publisher.Published.Should().ContainSingle()
             .Subject.Should().BeOfType<IncidentAttachmentAdded>().Subject;
         domainEvent.IncidentId.Value.Should().Be(incident.Id.Value);
@@ -113,7 +118,7 @@ public class UploadIncidentAttachmentTests
         result.Error.Code.Should().Be("Incident.NotFound");
         _storage.Saved.Should().BeEmpty();
         _quota.AllowAddAttachmentCalls.Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -143,7 +148,7 @@ public class UploadIncidentAttachmentTests
         result.Error.Code.Should().Be("Attachment.UploadForbidden");
         _storage.Saved.Should().BeEmpty();
         incident.Attachments.Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -177,7 +182,7 @@ public class UploadIncidentAttachmentTests
         _incidents.SeedCommitted([incident]);
         var deniedQuota = new FakeQuotaGuard(allowed: false);
         var handler = new UploadIncidentAttachmentCommandHandler(
-            _incidents, _permissions, _tenant, deniedQuota, _contentValidator, _storage, _clock, _publisher);
+            _incidents, _permissions, _tenant, deniedQuota, _contentValidator, _storage, _uow, _clock, _publisher);
         byte[] exe = [.. "MZ"u8.ToArray(), .. Enumerable.Repeat((byte)0x00, 60)];
 
         var act = () => handler.Handle(
@@ -188,7 +193,7 @@ public class UploadIncidentAttachmentTests
             .Which.Bytes.Should().Be(exe.Length); // tamaño MEDIDO del stream (D6)
         _storage.Saved.Should().BeEmpty();
         incident.Attachments.Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -288,7 +293,7 @@ public class UploadIncidentAttachmentTests
         result.Error.Code.Should().Be("AttachmentFileName.Empty");
         _storage.Saved.Should().BeEmpty();
         incident.Attachments.Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 

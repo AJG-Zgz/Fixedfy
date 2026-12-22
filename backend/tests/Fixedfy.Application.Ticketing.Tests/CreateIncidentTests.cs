@@ -23,6 +23,14 @@ public class CreateIncidentTests
     private readonly FakeReferenceCounter _counter = new();
     private readonly FakeQuotaGuard _quota = new(allowed: true);
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
+
+    public CreateIncidentTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria (misma simulación de índice único/carreras).
+        _uow = new FakeUnitOfWork(_incidents.SaveChangesAsync);
+    }
 
     private static readonly Guid Actor = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
     private static readonly Guid CategoryId = Guid.Parse("cccccccc-0000-0000-0000-000000000001");
@@ -34,7 +42,7 @@ public class CreateIncidentTests
     private Guid _priorityId = PriorityId;
 
     private CreateIncidentCommandHandler CreateHandler() => new(
-        _incidents, _categories, _priorities, _counter, _quota, _tenant, _clock, _publisher);
+        _incidents, _categories, _priorities, _counter, _quota, _tenant, _uow, _clock, _publisher);
 
     private CreateIncidentCommand Command(
         string title = "Impresora atascada",
@@ -71,7 +79,7 @@ public class CreateIncidentTests
         result.Value.OrganizationId.Value.Should().Be(TestTenants.TenantA);
 
         _incidents.Committed(TestTenants.TenantA).Should().ContainSingle();
-        _incidents.SaveChangesCalls.Should().Be(1); // commit único del caso de uso
+        _uow.CommitCalls.Should().Be(1); // commit único del caso de uso
     }
 
     [Fact]
@@ -124,7 +132,7 @@ public class CreateIncidentTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.InvalidCategory");
         _incidents.Committed(TestTenants.TenantA).Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _counter.TryIncrementCalls.Should().Be(0); // regla 4: el contador NO se toca
         _publisher.Published.Should().BeEmpty();
     }
@@ -165,7 +173,7 @@ public class CreateIncidentTests
         var result = await CreateHandler().Handle(Command(categoryId: category.Id.Value), default);
 
         result.Error.Code.Should().Be("Incident.InvalidPriority");
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _counter.TryIncrementCalls.Should().Be(0);
     }
 
@@ -206,7 +214,7 @@ public class CreateIncidentTests
         var deniedGuard = new FakeQuotaGuard(allowed: false);
         var denied = new CreateIncidentCommandHandler(
             _incidents, _categories, _priorities, _counter, deniedGuard,
-            _tenant, _clock, _publisher);
+            _tenant, _uow, _clock, _publisher);
 
         var act = () => denied.Handle(Command(), default);
 
@@ -216,7 +224,7 @@ public class CreateIncidentTests
         deniedGuard.AllowCreateTicketCalls.Should().ContainSingle().Which.Should().Be(TestTenants.TenantA);
         _counter.TryIncrementCalls.Should().Be(0); // regla 4: cuota ANTES del contador
         _incidents.Committed(TestTenants.TenantA).Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -237,7 +245,7 @@ public class CreateIncidentTests
         var result = await CreateHandler().Handle(Command(description: new string('x', 10_001)), default);
 
         result.Error.Code.Should().Be("Incident.InvalidDescription");
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -246,7 +254,7 @@ public class CreateIncidentTests
         // Guarda 2 (taxonomía) antes de la guarda 3 (cuota): sin categoría no llega a la cuota.
         var denied = new CreateIncidentCommandHandler(
             _incidents, _categories, _priorities, _counter, new FakeQuotaGuard(allowed: false),
-            _tenant, _clock, _publisher);
+            _tenant, _uow, _clock, _publisher);
 
         var result = await denied.Handle(Command(), default);
 
@@ -294,7 +302,7 @@ public class CreateIncidentTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.ReferenceConflict"); // Api → 500, señal de bug
         _incidents.Committed(TestTenants.TenantA).Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -314,7 +322,7 @@ public class CreateIncidentTests
         result.Value.Reference.Value.Should().Be("INC-000007"); // nueva referencia (nuevo número)
         _counter.TryIncrementCalls.Should().Be(2);
         _incidents.Committed(TestTenants.TenantA).Should().ContainSingle();
-        _incidents.SaveChangesCalls.Should().Be(2);
+        _uow.CommitCalls.Should().Be(2);
     }
 
     [Fact]
@@ -344,7 +352,7 @@ public class CreateIncidentTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Reference.CounterNegative");
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _counter.TryIncrementCalls.Should().Be(0);
         _quota.AllowCreateTicketCalls.Should().BeEmpty(); // la guarda de forma aborta antes de la cuota
     }
@@ -358,11 +366,11 @@ public class CreateIncidentTests
 
         var result = await new CreateIncidentCommandHandler(
             _incidents, _categories, _priorities, _counter, _quota,
-            new FakeTenantContext(null), _clock, _publisher)
+            new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Command(), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _counter.TryIncrementCalls.Should().Be(0);
         _quota.AllowCreateTicketCalls.Should().BeEmpty();
     }

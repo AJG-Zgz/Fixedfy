@@ -16,8 +16,16 @@ public class UpdatePriorityTests
     private readonly FakeTenantContext _tenant = new(TestTenants.TenantA);
     private readonly InMemoryPriorityRepository _priorities = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
-    private UpdatePriorityCommandHandler CreateHandler() => new(_priorities, _tenant, _clock, _publisher);
+    public UpdatePriorityTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria (misma simulación de índice único).
+        _uow = new FakeUnitOfWork(_priorities.SaveChangesAsync);
+    }
+
+    private UpdatePriorityCommandHandler CreateHandler() => new(_priorities, _tenant, _uow, _clock, _publisher);
 
     private Priority Existing(string name = "Media", int sortOrder = 2, bool isActive = true)
     {
@@ -98,7 +106,7 @@ public class UpdatePriorityTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Priority.NotFound");
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -113,7 +121,7 @@ public class UpdatePriorityTests
         crossTenant.Error.Code.Should().Be(unknown.Error.Code);
         crossTenant.Error.Description.Should().Be(unknown.Error.Description);
         crossTenant.Error.Code.Should().Be("Priority.NotFound");
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -126,7 +134,7 @@ public class UpdatePriorityTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Priority.DuplicateName"); // US-4 → 409
-        _priorities.SaveChangesCalls.Should().Be(0); // NADA persistido
+        _uow.CommitCalls.Should().Be(0); // NADA persistido
         other.Id.Value.Should().NotBe(renamed.Id.Value);
         _publisher.Published.Should().BeEmpty();
     }
@@ -139,7 +147,7 @@ public class UpdatePriorityTests
         var result = await CreateHandler().Handle(Command(priority.Id.Value, name: "media"), default);
 
         result.IsSuccess.Should().BeTrue();
-        _priorities.SaveChangesCalls.Should().Be(1);
+        _uow.CommitCalls.Should().Be(1);
     }
 
     [Fact]
@@ -152,7 +160,7 @@ public class UpdatePriorityTests
 
         below.Error.Code.Should().Be("Priority.InvalidSortOrder");
         above.Error.Code.Should().Be("Priority.InvalidSortOrder");
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -160,10 +168,10 @@ public class UpdatePriorityTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new UpdatePriorityCommandHandler(
-            _priorities, new FakeTenantContext(null), _clock, _publisher)
+            _priorities, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Command(Guid.NewGuid(), name: "X"), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 }

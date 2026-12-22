@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Common;
@@ -49,7 +50,13 @@ namespace Fixedfy.Application.Ticketing.Commands;
 /// una carrera paralela afecta 0 filas → el MISMO 409
 /// <see cref="IncidentErrors.ConcurrentAssignment"/> (código <c>Incident.AlreadyAssigned</c>,
 /// D7), sin estado corrupto y SIN publicar eventos (nada ocurrió). Esto sustituye la decisión
-/// MVP de 007 (Domain + petición única), que quedaba registrada como mejora.</item>
+/// MVP de 007 (Domain + petición única), que quedaba registrada como mejora. Todo el bloque de
+/// persistencia corre DENTRO de la transacción explícita del caso de uso (spec 016, D2/US-3:
+/// <see cref="IUnitOfWork.BeginTransactionAsync"/> + scope): el índice consumido por el
+/// round-robin y la asignación persistida comparten transacción — el commit es
+/// <see cref="ITransactionScope.CommitAsync"/> y cualquier fallo posterior al inicio deshace el
+/// consumo con <see cref="ITransactionScope.RollbackAsync"/> (la rotación jamás queda
+/// desincronizada).</item>
 /// </list>
 /// </para>
 /// <para>
@@ -84,6 +91,7 @@ public sealed class AssignIncidentCommandHandler(
     IAssignmentCounter assignmentCounter,
     ITenantPermissionReader permissions,
     ITenantContext tenantContext,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<AssignIncidentCommand, Result<Incident>>
 {
@@ -123,6 +131,13 @@ public sealed class AssignIncidentCommandHandler(
                 : Result.Success(incident); // inalcanzable en la práctica (AssignedTo ≠ null ⇒ Domain falla)
         }
 
+        // Guardas 4 y 5 — transacción EXPLÍCITA del caso de uso (spec 016, D2/US-3): el scope
+        // delimita la ventana y todo lo que persista dentro (el índice del round-robin, el
+        // update condicional del guard) comparte ESA transacción; el commit singular es el del
+        // scope. Fallos posteriores al Begin ⇒ rollback explícito (determinista; el dispose de
+        // un scope no consumido también deshace, jamás confirma — D2).
+        await using var scope = await unitOfWork.BeginTransactionAsync(cancellationToken);
+
         // Guarda 4 — asignación manual o round-robin.
         ActorId assigneeId;
         if (!request.Auto)
@@ -133,12 +148,14 @@ public sealed class AssignIncidentCommandHandler(
             var assignable = await agentPool.GetAssignableUsersAsync(tenantId, cancellationToken);
             if (assignable.IsFailure)
             {
+                await scope.RollbackAsync(cancellationToken);
                 return Result.Failure<Incident>(assignable.Error);
             }
 
             var assigneeIdValue = request.AssigneeId!.Value;
             if (!assignable.Value.Any(candidate => candidate.Value == assigneeIdValue))
             {
+                await scope.RollbackAsync(cancellationToken);
                 return Result.Failure<Incident>(IncidentErrors.InvalidAssignee);
             }
 
@@ -150,11 +167,13 @@ public sealed class AssignIncidentCommandHandler(
             var agents = await agentPool.GetActiveAgentsAsync(tenantId, cancellationToken);
             if (agents.IsFailure)
             {
+                await scope.RollbackAsync(cancellationToken);
                 return Result.Failure<Incident>(agents.Error);
             }
 
             if (agents.Value.Count == 0)
             {
+                await scope.RollbackAsync(cancellationToken);
                 return Result.Failure<Incident>(IncidentErrors.EmptyAgentPool);
             }
 
@@ -167,18 +186,26 @@ public sealed class AssignIncidentCommandHandler(
         var assignResult = incident.Assign(assigneeId, actorId, clock);
         if (assignResult.IsFailure)
         {
+            await scope.RollbackAsync(cancellationToken);
             return Result.Failure<Incident>(assignResult.Error);
         }
 
         // Persistencia CON GUARD (spec 017, BE-INTEG-01): UPDATE condicional … WHERE AssignedTo
-        // IS NULL. 0 filas ⇒ la perdedora de una carrera paralela: MISMO 409 AlreadyAssigned,
-        // sin estado corrupto y sin publicar eventos (nada ocurrió — patrón del status guard).
+        // IS NULL, DENTRO de la transacción del scope. 0 filas ⇒ la perdedora de una carrera
+        // paralela: MISMO 409 AlreadyAssigned, sin estado corrupto, sin publicar eventos (nada
+        // ocurrió — patrón del status guard) y con el consumo del índice DESHECHO por el
+        // rollback (la rotación no se desincroniza).
         var saved = await assigneeGuard.SaveWithAssigneeGuardAsync(incident, cancellationToken);
         if (!saved)
         {
+            await scope.RollbackAsync(cancellationToken);
             incident.ClearDomainEvents(); // higiene: los eventos de la asignación no aplicada no viajan
             return Result.Failure<Incident>(IncidentErrors.ConcurrentAssignment);
         }
+
+        // Commit único del caso de uso (spec 016, D2): índice del round-robin + asignación se
+        // confirman JUNTOS.
+        await scope.CommitAsync(cancellationToken);
 
         await PublishDomainEventsAsync(incident, cancellationToken);
 

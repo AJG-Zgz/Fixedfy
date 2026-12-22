@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Common;
@@ -24,7 +25,8 @@ namespace Fixedfy.Application.Ticketing.Commands;
 /// (<see cref="Incident.AddComment"/>: D8 bloquea comentarios en <c>Closed</c> con el MISMO código
 /// <c>Incident.InvalidTransition</c> → 409; la forma del cuerpo la valida el VO
 /// <see cref="CommentBody"/> y PROPAGA sus errores <c>CommentBody.Empty</c>/<c>CommentBody.TooLong</c>
-/// → 400) → commit → publicación del evento <c>IncidentCommented</c> (SIN el cuerpo: sin PII).
+/// → 400) → commit del caso de uso vía <see cref="IUnitOfWork.CommitAsync"/> (spec 016, D2) →
+/// publicación del evento <c>IncidentCommented</c> (SIN el cuerpo: sin PII).
 /// </para>
 /// <para>
 /// Devuelve la entidad hija <see cref="IncidentComment"/> para que la Api (T4) responda
@@ -63,6 +65,7 @@ public sealed class AddIncidentCommentCommandHandler(
     IIncidentRepository incidents,
     ITenantPermissionReader permissions,
     ITenantContext tenantContext,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<AddIncidentCommentCommand, Result<IncidentComment>>
 {
@@ -103,7 +106,9 @@ public sealed class AddIncidentCommentCommandHandler(
             return Result.Failure<IncidentComment>(commentResult.Error);
         }
 
-        await incidents.SaveChangesAsync(cancellationToken);
+        // Commit único del caso de uso (spec 016, D2): estampado de la hija nueva + save del
+        // contexto compartido.
+        await unitOfWork.CommitAsync(cancellationToken);
 
         await PublishDomainEventsAsync(incident, cancellationToken);
 

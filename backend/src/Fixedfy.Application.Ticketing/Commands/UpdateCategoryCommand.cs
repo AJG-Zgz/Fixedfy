@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Common;
@@ -80,6 +81,7 @@ public sealed class UpdateCategoryCommandValidator : AbstractValidator<UpdateCat
 public sealed class UpdateCategoryCommandHandler(
     ICategoryRepository categories,
     ITenantContext tenantContext,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<UpdateCategoryCommand, Result<UpdatedCategory>>
 {
@@ -150,7 +152,8 @@ public sealed class UpdateCategoryCommandHandler(
             }
         }
 
-        await categories.SaveChangesAsync(cancellationToken);
+        // Commit único del caso de uso (spec 016, D2).
+        await unitOfWork.CommitAsync(cancellationToken);
 
         await PublishDomainEventsAsync(category, cancellationToken);
 
