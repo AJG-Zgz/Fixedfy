@@ -13,7 +13,7 @@
   - Owner: database-implementer · Depends: T1
   - Scope: `backend/src/Fixedfy.Infrastructure/Persistence/**`, registro DI, tests
   - Acceptance: interceptor cross-tenant/sin-tenant fail-closed (unit + dual ambos motores); contadores con insert condicionado y docs corregidas; repos solo carga/consulta.
-- [ ] T3 — Verificación de semántica: suites dual existentes verdes + sin regresión offline completa
+- [x] T3 — Verificación de semántica: suites dual existentes verdes + sin regresión offline completa — verificación independiente (sesión nueva): offline 306/306 + 379/379 + 384/384 (Δ=0 vs baseline); dual 54/54 Infra + 141/141 Api ambos motores; format limpio en los 4 proyectos tocados; cruce semántico OK (repo sin save, guard sin commit, contadores fail-fast, interceptor D4, 0 mezclas de flavors); contenedores y credenciales limpiados; 0 defectos
   - Owner: database-implementer · Depends: T2
   - Scope: suites
   - Acceptance: Api dual 141/141→(con tests nuevos) · Infra dual 46/46→… · offline completa · format limpio.

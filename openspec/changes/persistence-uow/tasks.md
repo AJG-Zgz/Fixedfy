@@ -8,7 +8,7 @@
 - [x] T2 Infrastructure: `EfUnitOfWork` + `TenantWriteInterceptor` (fail-closed) + pipeline de guardado extraído; contadores corregidos (commit `2a9a17d`; dual 54/54 Infra + 141/141 Api)
   - Owner: database-implementer · Depends: T1
   - Acceptance: interceptor unit + dual (cross-tenant/sin-tenant); insert condicionado; repos solo lectura.
-- [ ] T3 Verificación de semántica: suites dual + offline completas sin regresión
+- [x] T3 Verificación de semántica: suites dual + offline completas sin regresión (verificación independiente: Δ=0 vs baseline en 5 suites; cruce semántico OK)
   - Owner: database-implementer · Depends: T2
   - Acceptance: dual existentes verdes + tests nuevos del interceptor; format limpio.
 - [ ] T4 Verificación spec↔código (`openspec-verify-change`)
