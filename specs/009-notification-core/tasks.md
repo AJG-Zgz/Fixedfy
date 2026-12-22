@@ -5,7 +5,7 @@
 
 ## Backend
 
-- [ ] T1 — Domain + Application.Notification: agregado `Notification` (reglas de estado) + consumidores de los 5 eventos (política D2) + `IUnitOfWork` (patrón 016)
+- [x] T1 — Domain + Application.Notification: agregado `Notification` (reglas de estado) + consumidores de los 5 eventos (política D2) + `IUnitOfWork` (patrón 016) — commit `5269657`; build 0 warnings; Domain 33/33 (cobertura 88.9% líneas/95% ramas), Application 61/61 (96.7%/98.4%); format limpio; decisiones: in-app nace Sent, email Pending (T2 lo entrega), 3er fallo→Dead (US-3), feed solo InApp, lookup `IIncidentParticipantsLookup` para creador, Rejected reservado (máquina 007 no lo tiene)
   - Owner: backend-implementer · Depends: none
   - Scope: `backend/src/Fixedfy.Domain.Notification/**`, `backend/src/Fixedfy.Application.Notification/**`, sln, tests unit (reglas, política, exclusión de actor)
   - Acceptance: unit verdes; eventos → notificaciones in-app Pending con destinatarios correctos; sin referencia a Billing; sin PII en payloads

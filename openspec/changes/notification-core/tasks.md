@@ -2,7 +2,7 @@
 
 > Espejo de `specs/009-notification-core/tasks.md` (T1–T7).
 
-- [ ] T1 Domain + Application.Notification: agregado `Notification` + consumidores de eventos (política D2) + `IUnitOfWork`
+- [x] T1 Domain + Application.Notification: agregado `Notification` + consumidores de eventos (política D2) + `IUnitOfWork` (commit `5269657`; 94 tests, cobertura ≥88%)
   - Owner: backend-implementer · Depends: none
   - Acceptance: unit verdes (reglas, política, exclusión de actor)
 - [ ] T2 Infrastructure: EF `Notification` + migración + `SmtpEmailSender` + plantillas es/en + reintentos→Dead
