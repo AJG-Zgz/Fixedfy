@@ -13,8 +13,16 @@ public class CreateCategoryTests
     private readonly FakeTenantContext _tenant = new(TestTenants.TenantA);
     private readonly InMemoryCategoryRepository _categories = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
-    private CreateCategoryCommandHandler CreateHandler() => new(_categories, _tenant, _clock, _publisher);
+    public CreateCategoryTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria (misma simulación de índice único/carreras).
+        _uow = new FakeUnitOfWork(_categories.SaveChangesAsync);
+    }
+
+    private CreateCategoryCommandHandler CreateHandler() => new(_categories, _tenant, _uow, _clock, _publisher);
 
     private static CreateCategoryCommand Command(string name = "Software", string? description = null) =>
         new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"), name, description);
@@ -32,7 +40,7 @@ public class CreateCategoryTests
         result.Value.CreatedAt.Should().Be(_clock.UtcNow);
 
         _categories.CommittedCount.Should().Be(1);
-        _categories.SaveChangesCalls.Should().Be(1); // commit único del caso de uso
+        _uow.CommitCalls.Should().Be(1); // commit único del caso de uso
     }
 
     [Fact]
@@ -56,7 +64,7 @@ public class CreateCategoryTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Category.DuplicateName");
         _categories.CommittedCount.Should().Be(1); // nada se crea (US-3)
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -97,7 +105,7 @@ public class CreateCategoryTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Taxonomy.LimitExceeded"); // fuente única: Domain
         _categories.CommittedCount.Should().Be(200);
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -130,11 +138,11 @@ public class CreateCategoryTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new CreateCategoryCommandHandler(
-            _categories, new FakeTenantContext(null), _clock, _publisher)
+            _categories, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Command(), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -145,6 +153,6 @@ public class CreateCategoryTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("TaxonomyName.TooLong");
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 }

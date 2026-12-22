@@ -16,8 +16,16 @@ public class UpdateCategoryTests
     private readonly FakeTenantContext _tenant = new(TestTenants.TenantA);
     private readonly InMemoryCategoryRepository _categories = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
-    private UpdateCategoryCommandHandler CreateHandler() => new(_categories, _tenant, _clock, _publisher);
+    public UpdateCategoryTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria (misma simulación de índice único).
+        _uow = new FakeUnitOfWork(_categories.SaveChangesAsync);
+    }
+
+    private UpdateCategoryCommandHandler CreateHandler() => new(_categories, _tenant, _uow, _clock, _publisher);
 
     private Category Existing(
         string name = "Software",
@@ -145,7 +153,7 @@ public class UpdateCategoryTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Category.NotFound");
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -162,7 +170,7 @@ public class UpdateCategoryTests
         crossTenant.Error.Code.Should().Be(unknown.Error.Code); // "Category.NotFound"
         crossTenant.Error.Description.Should().Be(unknown.Error.Description);
         crossTenant.Error.Code.Should().Be("Category.NotFound");
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -175,7 +183,7 @@ public class UpdateCategoryTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Category.DuplicateName"); // US-4 → 409
-        _categories.SaveChangesCalls.Should().Be(0); // NADA persistido (el renombrado no llegó a commit)
+        _uow.CommitCalls.Should().Be(0); // NADA persistido (el renombrado no llegó a commit)
         other.Id.Value.Should().NotBe(renamed.Id.Value);
         _publisher.Published.Should().BeEmpty();
     }
@@ -189,7 +197,7 @@ public class UpdateCategoryTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Category.NameKey.Should().Be("SOFTWARE");
-        _categories.SaveChangesCalls.Should().Be(1);
+        _uow.CommitCalls.Should().Be(1);
     }
 
     [Fact]
@@ -209,10 +217,10 @@ public class UpdateCategoryTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new UpdateCategoryCommandHandler(
-            _categories, new FakeTenantContext(null), _clock, _publisher)
+            _categories, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Command(Guid.NewGuid(), name: "X"), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 }

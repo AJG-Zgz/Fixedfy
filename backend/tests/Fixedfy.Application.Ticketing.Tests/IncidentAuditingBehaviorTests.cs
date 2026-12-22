@@ -38,9 +38,11 @@ public class IncidentAuditingBehaviorTests
         categories.SeedCommitted([category]);
         priorities.SeedCommitted([priority]);
 
+        var incidents = new InMemoryIncidentRepository();
+        var uow = new FakeUnitOfWork(incidents.SaveChangesAsync); // commit por el UoW (spec 016, T1)
         var handler = new CreateIncidentCommandHandler(
-            new InMemoryIncidentRepository(), categories, priorities,
-            new FakeReferenceCounter(), new FakeQuotaGuard(allowed: true), _tenant, _clock, new RecordingPublisher());
+            incidents, categories, priorities,
+            new FakeReferenceCounter(), new FakeQuotaGuard(allowed: true), _tenant, uow, _clock, new RecordingPublisher());
         var command = new CreateIncidentCommand(Actor, "Impresora atascada", "No imprime", category.Id.Value, priority.Id.Value);
         var response = await handler.Handle(command, default);
 
@@ -63,9 +65,11 @@ public class IncidentAuditingBehaviorTests
     public async Task Handle_CreateFailed_WritesFailedAuditWithReason()
     {
         // Fallo de taxonomía (sin sembrar): respuesta fallida → IncidentCreateFailed forense.
+        var incidents = new InMemoryIncidentRepository();
+        var uow = new FakeUnitOfWork(incidents.SaveChangesAsync); // commit por el UoW (spec 016, T1)
         var handler = new CreateIncidentCommandHandler(
-            new InMemoryIncidentRepository(), new InMemoryCategoryRepository(), new InMemoryPriorityRepository(),
-            new FakeReferenceCounter(), new FakeQuotaGuard(allowed: true), _tenant, _clock, new RecordingPublisher());
+            incidents, new InMemoryCategoryRepository(), new InMemoryPriorityRepository(),
+            new FakeReferenceCounter(), new FakeQuotaGuard(allowed: true), _tenant, uow, _clock, new RecordingPublisher());
         var command = new CreateIncidentCommand(Actor, "Impresora atascada", "No imprime", CategoryId, PriorityId);
         var response = await handler.Handle(command, default);
 
@@ -89,9 +93,11 @@ public class IncidentAuditingBehaviorTests
         const string freeTitle = "TEXTO-LIBRE-<script>alert(1)</script>-SECRETO";
         const string freeDescription = "DESCRIPCION-PRIVADA-CON-DATOS-SENSIBLES";
 
+        var incidents = new InMemoryIncidentRepository();
+        var uow = new FakeUnitOfWork(incidents.SaveChangesAsync); // commit por el UoW (spec 016, T1)
         var handler = new CreateIncidentCommandHandler(
-            new InMemoryIncidentRepository(), new InMemoryCategoryRepository(), new InMemoryPriorityRepository(),
-            new FakeReferenceCounter(), new FakeQuotaGuard(allowed: true), _tenant, _clock, new RecordingPublisher());
+            incidents, new InMemoryCategoryRepository(), new InMemoryPriorityRepository(),
+            new FakeReferenceCounter(), new FakeQuotaGuard(allowed: true), _tenant, uow, _clock, new RecordingPublisher());
         var command = new CreateIncidentCommand(Actor, freeTitle, freeDescription, CategoryId, PriorityId);
         var response = await handler.Handle(command, default);
 

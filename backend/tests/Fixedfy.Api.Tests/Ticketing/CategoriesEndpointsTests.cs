@@ -489,13 +489,18 @@ public sealed class CategoriesEndpointsTests
             .RootElement.GetProperty("id").GetGuid();
     }
 
-    /// <summary>Siembra N categorías DIRECTAMENTE en la BD de pruebas (raíces del Domain sobre el
-    /// DbContext del host): solo para alcanzar el límite de 200 de la regla 3.</summary>
+    /// <summary>Siembra N categorías DIRECTAMENTE en la BD de pruebas (raíces del Domain sobre
+    /// el DbContext del host): solo para alcanzar el límite de 200 de la regla 3. D4 (spec 016,
+    /// DB-002): el seed corre fuera de request, así que usa su PROPIO contexto de semilla con el
+    /// tenant que siembra (patrón del DevSeedRunner; ver
+    /// <see cref="TestTenantSeed.CreateSeedContext"/>) — el contexto DI sin tenant rechazaría la
+    /// escritura por diseño.</summary>
     private static async Task SeedCategoriesAsync(FixedfyApiFactory factory, int count)
     {
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
-        var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+        var services = scope.ServiceProvider;
+        await using var db = TestTenantSeed.CreateSeedContext(services, TaxonomyTestSupport.TenantA);
+        var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
         var organizationId = OrganizationId.From(TaxonomyTestSupport.TenantA);
         for (var index = 0; index < count; index++)

@@ -630,7 +630,10 @@ public sealed class TwoFactorNegativeDualDatabaseTests
     {
         await using var scope = database.Factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        var db = services.GetRequiredService<FixedfyDbContext>();
+        // D4 (spec 016, DB-002): el seed corre fuera de request — sin tenant en el contexto DI —
+        // así que usa su PROPIO contexto de semilla con el tenant que siembra (ver
+        // TestTenantSeed.CreateSeedContext).
+        await using var db = TestTenantSeed.CreateSeedContext(services, TwoFactorTestSupport.TenantA);
         var hasher = services.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
@@ -664,7 +667,10 @@ public sealed class TwoFactorNegativeDualDatabaseTests
     {
         await using var scope = database.Factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        var db = services.GetRequiredService<FixedfyDbContext>();
+        // D4 (spec 016, DB-002): el seed corre fuera de request — sin tenant en el contexto DI —
+        // así que usa su PROPIO contexto de semilla con el tenant que siembra (ver
+        // TestTenantSeed.CreateSeedContext).
+        await using var db = TestTenantSeed.CreateSeedContext(services, TwoFactorTestSupport.TenantA);
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
         var agent = User.Create(
@@ -724,7 +730,10 @@ public sealed class TwoFactorNegativeDualDatabaseTests
     {
         await using var scope = database.Factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        var db = services.GetRequiredService<FixedfyDbContext>();
+        // D4 (spec 016, DB-002): el seed corre fuera de request — sin tenant en el contexto DI —
+        // así que usa su PROPIO contexto de semilla con el tenant que siembra (ver
+        // TestTenantSeed.CreateSeedContext).
+        await using var db = TestTenantSeed.CreateSeedContext(services, TwoFactorTestSupport.TenantA);
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
         var agent = User.Create(

@@ -23,16 +23,21 @@ public class AddIncidentCommentTests
     private readonly InMemoryIncidentRepository _incidents = new();
     private readonly FakeTenantPermissionReader _permissions = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
     public AddIncidentCommentTests()
     {
         // Roles de 003: Reporter puede comentar PÚBLICO pero no interno (D9); Agent ambos.
         _permissions.PermissionsByUser[Agent] = ["Incident:Comment", "Incident:CommentInternal"];
         _permissions.PermissionsByUser[Reporter] = ["Incident:Comment"];
+
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria.
+        _uow = new FakeUnitOfWork(_incidents.SaveChangesAsync);
     }
 
     private AddIncidentCommentCommandHandler CreateHandler() =>
-        new(_incidents, _permissions, _tenant, _clock, _publisher);
+        new(_incidents, _permissions, _tenant, _uow, _clock, _publisher);
 
     private static AddIncidentCommentCommand Command(Guid actor, Guid incidentId, string body, bool IsInternal) =>
         new(actor, incidentId, body, IsInternal);
@@ -57,7 +62,7 @@ public class AddIncidentCommentTests
         domainEvent.CommentId.Value.Should().Be(comment.Id.Value);
         domainEvent.AuthorId.Value.Should().Be(Reporter);
         domainEvent.IsInternal.Should().BeFalse();
-        _incidents.SaveChangesCalls.Should().Be(1);
+        _uow.CommitCalls.Should().Be(1); // commit único del caso de uso
     }
 
     [Fact]
@@ -87,7 +92,7 @@ public class AddIncidentCommentTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.InternalCommentForbidden");
         incident.Comments.Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -105,7 +110,7 @@ public class AddIncidentCommentTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.InvalidTransition");
         incident.Comments.Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -120,7 +125,7 @@ public class AddIncidentCommentTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("CommentBody.Empty");
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -161,7 +166,7 @@ public class AddIncidentCommentTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new AddIncidentCommentCommandHandler(
-                _incidents, _permissions, new FakeTenantContext(null), _clock, _publisher)
+                _incidents, _permissions, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Command(Agent, Guid.NewGuid(), "Hola", IsInternal: false), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");

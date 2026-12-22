@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Common;
@@ -69,6 +70,7 @@ public sealed class UpdatePriorityCommandValidator : AbstractValidator<UpdatePri
 public sealed class UpdatePriorityCommandHandler(
     IPriorityRepository priorities,
     ITenantContext tenantContext,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<UpdatePriorityCommand, Result<UpdatedPriority>>
 {
@@ -136,7 +138,8 @@ public sealed class UpdatePriorityCommandHandler(
             }
         }
 
-        await priorities.SaveChangesAsync(cancellationToken);
+        // Commit único del caso de uso (spec 016, D2).
+        await unitOfWork.CommitAsync(cancellationToken);
 
         await PublishDomainEventsAsync(priority, cancellationToken);
 

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Ticketing;
 using Fixedfy.Domain.Ticketing.ValueObjects;
@@ -12,9 +13,11 @@ namespace Fixedfy.Infrastructure.Persistence.Repositories;
 /// Repositorio EF del agregado <see cref="Incident"/> (spec 006, tarea T3; implementa el puerto
 /// exacto <see cref="IIncidentRepository"/>). Mismo patrón que los repos de 003/005: TODOS los
 /// repos comparten el <c>DbContext</c> scoped de la petición, de modo que el incremento del
-/// contador (<c>EfReferenceCounter.TryIncrementAsync</c>), el staging y el
-/// <see cref="SaveChangesAsync"/> final participan de la MISMA transacción (boundary
-/// transaccional único, D1).
+/// contador (<c>EfReferenceCounter.TryIncrementAsync</c>), el staging y el commit del caso de uso
+/// (<see cref="IUnitOfWork.CommitAsync"/>, spec 016) participan de la MISMA transacción
+/// (boundary transaccional único, D1). Desde T2 (spec 016, D3) el repositorio queda SOLO con
+/// carga/consulta: la semántica de guardado vive en <see cref="TicketingSavePipeline"/>, invocado
+/// por el <c>EfUnitOfWork</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,8 +31,9 @@ namespace Fixedfy.Infrastructure.Persistence.Repositories;
 /// <para>
 /// <b>Árbol transaccional de la creación (D1, contrato de los puertos)</b>: el
 /// <see cref="IReferenceCounter.TryIncrementAsync"/> ABRE la transacción explícita del contexto
-/// scoped si no existe ninguna (idempotente) y este <see cref="SaveChangesAsync"/> la CIERRA
-/// con commit (o la deshace con rollback ante fallo). Sin transacción ambiental el save es el
+/// scoped si no existe ninguna (idempotente) y el commit del caso de uso
+/// (<see cref="IUnitOfWork.CommitAsync"/> → <see cref="TicketingSavePipeline"/>) la CIERRA con
+/// commit (o la deshace con rollback ante fallo). Sin transacción ambiental el save es el
 /// implícito de EF (flujo sin contador). Si el caso de uso aborta tras reservar número sin
 /// guardar (solo posible con <c>Reference.*</c> corrupto), el dispose del contexto scoped
 /// deshace la transacción abierta: nunca queda un número consumido sin incidente.
@@ -75,9 +79,10 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
         }
 
         // Conversación de la raíz (entidad hija mapeada standalone, sin FK): se lee SIEMPRE
-        // con tracking (Unchanged) para que el estampado de altas de
-        // <see cref="SaveChangesAsync"/> distinga nuevas de ya persistidas, y se hidrata en la
-        // colección privada `_comments` de Domain (AGENTS §2: las hijas solo vía raíz).
+        // con tracking (Unchanged) para que el estampado de altas del pipeline de guardado
+        // (<see cref="TicketingSavePipeline.StageNewChildren"/>, invocado por el UoW) distinga
+        // nuevas de ya persistidas, y se hidrata en la colección privada `_comments` de Domain
+        // (AGENTS §2: las hijas solo vía raíz).
         var comments = await dbContext.IncidentComments
             .Where(comment => EF.Property<Guid>(comment, IncidentCommentConfiguration.IncidentIdShadowName) == id
                 && EF.Property<Guid>(comment, IncidentCommentConfiguration.OrganizationIdShadowName) == organization)
@@ -96,8 +101,9 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
 
         // Adjuntos de la raíz (008, entidad hija mapeada standalone, sin FK): misma mecánica que
         // la conversación — lectura SIEMPRE con tracking (Unchanged) para que el estampado de
-        // altas de <see cref="SaveChangesAsync"/> distinga nuevas de ya persistidas, e
-        // hidratación de la colección privada `_attachments` de Domain (AGENTS §2). Orden DESC
+        // altas del pipeline de guardado (<see cref="TicketingSavePipeline.StageNewChildren"/>)
+        // distinga nuevas de ya persistidas, e hidratación de la colección privada
+        // `_attachments` de Domain (AGENTS §2). Orden DESC
         // por CreatedAt con desempate ordinal por id DESC: el listado del detalle es «más
         // recientes primero» (008 US-3, mismo desempate determinista que Application aplica).
         // El ORDER BY sobre DateTimeOffset no es traducible por el proveedor SQLite (motor
@@ -179,138 +185,37 @@ public sealed class EfIncidentRepository(FixedfyDbContext dbContext) : IIncident
         => await dbContext.Incidents.AddAsync(incident, cancellationToken);
 
     /// <summary>
-    /// Único commit del caso de uso. Cierra con commit la transacción abierta por el contador
-    /// (ver remarks — árbol transaccional). Ante violación del índice único de referencias lanza
-    /// <see cref="ReferenceConflictException"/> tras deshacer la transacción completa; ante
-    /// cualquier otro fallo de persistencia deshace también la transacción ambiental (higiene:
-    /// el contexto scoped no queda con una transacción a medio abrir) y propaga la original.
+    /// DELEGACIÓN del save (spec 016, D3/T2): toda la lógica de guardado — estampado de hijas
+    /// nuevas, <c>SaveChanges</c> con el <see cref="TenantWriteInterceptor"/> (D4) en el camino,
+    /// traducción de unicidad y commit de la transacción ambiente — vive en el pipeline interno
+    /// compartido <see cref="TicketingSavePipeline"/>, que invoca el
+    /// <see cref="IUnitOfWork.CommitAsync"/> (el ÚNICO punto de commit de los handlers de
+    /// Ticketing desde T1). Este repositorio queda SOLO con carga/consulta; el método se
+    /// conserva porque el puerto <see cref="IIncidentRepository"/> lo declara (contrato de T1, en
+    /// uso por los fakes de las pruebas de Application) y delega en el MISMO pipeline — una
+    /// única implementación de la semántica de guardado, sin duplicados.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 007: antes del save se ESTAMPAN las hijas nuevas de la conversación; 008 añade las hijas
-    /// nuevas de los adjuntos (<see cref="StageNewChildren"/>): las hijas creadas vía raíz
-    /// (<c>Incident.AddComment</c>/<c>Incident.AddAttachment</c>) llegan sin propiedades de
-    /// enlace (shadow) y sin relación EF — aquí se les fija <c>IncidentId</c>/<c>OrganizationId</c>
-    /// SIEMPRE desde la raíz propietaria del tenant (jamás de datos externos) y se dan de alta.
-    /// Una hija ya cargada (tracked Unchanged) no se re-alta.
+    /// <b>Árbol transaccional preservado</b>: el <see cref="IReferenceCounter.TryIncrementAsync"/>
+    /// ABRE la transacción explícita del contexto scoped si no existe ninguna (idempotente) y el
+    /// pipeline la CIERRA con commit (o la deshace ante fallo). Sin transacción ambiental el save
+    /// es el implícito de EF (flujo sin contador). Si el caso de uso aborta tras reservar número
+    /// sin guardar (solo posible con <c>Reference.*</c> corrupto), el dispose del contexto scoped
+    /// deshace la transacción abierta: nunca queda un número consumido sin incidente.
+    /// </para>
+    /// <para>
+    /// <b>Unicidad (regla 2)</b>: ante violación del índice único
+    /// <c>(OrganizationId, Reference)</c> durante el guardado, la <see cref="DbUpdateException"/>
+    /// se traduce a <see cref="ReferenceConflictException"/> (discriminación por índice/entidad
+    /// en <see cref="IncidentUniqueViolationTranslator"/>); la transacción completa — incluido el
+    /// incremento del contador — se deshace y las altas pendientes se desacoplan, de modo que el
+    /// reintento del handler (máx. 3) reserva un NUEVO número. Errores NO reconocidos se
+    /// propagan intactos.
     /// </para>
     /// </remarks>
-    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
-    {
-        StageNewChildren();
-
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception)
-        {
-            // Desacople de altas pendientes SOLO si el conflicto es de unicidad (patrón de 005);
-            // cualquier otro error sube con el change tracker intacto.
-            var translated = IncidentUniqueViolationTranslator.TryTranslate(dbContext, exception);
-
-            await RollbackAmbientTransactionAsync(cancellationToken);
-
-            if (translated)
-            {
-                throw new ReferenceConflictException(exception);
-            }
-
-            throw;
-        }
-
-        var transaction = dbContext.Database.CurrentTransaction;
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            await transaction.DisposeAsync();
-        }
-    }
-
-    private async Task RollbackAmbientTransactionAsync(CancellationToken cancellationToken)
-    {
-        var transaction = dbContext.Database.CurrentTransaction;
-        if (transaction is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await transaction.RollbackAsync(cancellationToken);
-        }
-        finally
-        {
-            await transaction.DisposeAsync();
-        }
-    }
-
-    /// <summary>
-    /// Alta de las hijas nuevas de la raíz (007 US-3 conversación; 008 US-1 adjuntos —
-    /// integridad lógica sin FK, plan §4): las hijas añadidas vía <c>Incident.AddComment</c>/
-    /// <c>Incident.AddAttachment</c> llegan SIN relación EF (la navegación está excluida del
-    /// modelo) y SIN propiedades de enlace (shadow). Se recorren las raíces tracked del
-    /// contexto y toda hija DETACHED se estampa con <c>IncidentId</c>/<c>OrganizationId</c>
-    /// tomados SIEMPRE de la raíz propietaria (jamás de un valor externo — AGENTS §15) y se
-    /// marca Added. Las hijas cargadas por <see cref="GetAsync"/> están tracked (Unchanged) y
-    /// no se re-alta; los comentarios y adjuntos no mutan ni se borran (sin edición/borrado —
-    /// fuera de alcance). El barrido corre con el detector de cambios desactivado (ver cuerpo:
-    /// re-entrada del EntityReferenceMap).
-    /// </summary>
-    private void StageNewChildren()
-    {
-        // El barrido del tracker corre con el DETECTOR DE CAMBIOS DESACTIVADO y restaurado
-        // SIEMPRE (higiene del contexto scoped): sin este apagado, Entries<Incident>() fuerza
-        // un DetectChanges que, ante una raíz Added con hijas detached en su colección (la
-        // conversación/adjuntos NO son navegaciones mapeadas), re-entra en el EntityReferenceMap
-        // del change tracker y revienta con «Collection was modified» (evidenciado en la
-        // batería offline de 007). Con el detector desactivado la lectura del tracker y las
-        // altas no compiten por el mapa de referencias; el estado del resto del agregado (la
-        // raíz Modified/Added) ya está descubierto por las operaciones previas del contexto.
-        var autoDetectChanges = dbContext.ChangeTracker.AutoDetectChangesEnabled;
-        dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
-        try
-        {
-            foreach (var incidentEntry in dbContext.ChangeTracker.Entries<Incident>().ToList())
-            {
-                var incident = incidentEntry.Entity;
-
-                foreach (var comment in incident.Comments.ToList())
-                {
-                    var commentEntry = dbContext.Entry(comment);
-                    if (commentEntry.State != EntityState.Detached)
-                    {
-                        continue; // ya tracked (Unchanged cargado o Added estampado antes)
-                    }
-
-                    var added = dbContext.IncidentComments.Add(comment);
-                    added.Property(IncidentCommentConfiguration.IncidentIdShadowName).CurrentValue =
-                        incident.Id.Value;
-                    added.Property(IncidentCommentConfiguration.OrganizationIdShadowName).CurrentValue =
-                        incident.OrganizationId.Value;
-                }
-
-                foreach (var attachment in incident.Attachments.ToList())
-                {
-                    var attachmentEntry = dbContext.Entry(attachment);
-                    if (attachmentEntry.State != EntityState.Detached)
-                    {
-                        continue; // ya tracked (Unchanged cargado o Added estampado antes)
-                    }
-
-                    var added = dbContext.Attachments.Add(attachment);
-                    added.Property(AttachmentConfiguration.IncidentIdShadowName).CurrentValue =
-                        incident.Id.Value;
-                    added.Property(AttachmentConfiguration.OrganizationIdShadowName).CurrentValue =
-                        incident.OrganizationId.Value;
-                }
-            }
-        }
-        finally
-        {
-            dbContext.ChangeTracker.AutoDetectChangesEnabled = autoDetectChanges;
-        }
-    }
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+        => TicketingSavePipeline.SaveChangesAsync(dbContext, cancellationToken);
 }
 
 /// <summary>

@@ -31,11 +31,15 @@ namespace Fixedfy.Infrastructure.Persistence.Repositories;
 /// 409 <c>Incident.AlreadyAssigned</c> que el invariante de Domain y NO publica eventos.
 /// </para>
 /// <para>
-/// <b>Commit de la transacción ambiente</b>: si la persistencia llega con una transacción
-/// explícita ya abierta en el contexto (la abre el contador de round-robin, cuyo contrato
-/// delega el commit en el save del caso de uso — hoy ESTE guard), se confirma AQUÍ con el
-/// patrón de <see cref="EfIncidentRepository.SaveChangesAsync"/>. Con 0 filas la transacción
-/// queda abierta y el dispose del scoped la deshace (nada persistido).
+/// <b>Commit EXCLUSIVO del scope del caso de uso (spec 016, D2/T2)</b>: este guard YA NO
+/// confirma la transacción ambiente — el <see cref="IUnitOfWork.BeginTransactionAsync"/> +
+/// <see cref="ITransactionScope"/> es el ÚNICO punto de commit de la ruta transaccional (en la
+/// asignación round-robin, <c>AssignIncidentCommand</c> abre el scope ANTES de consumir el
+/// índice y lo confirma al final con <see cref="ITransactionScope.CommitAsync"/>). El
+/// <c>ExecuteUpdate</c> corre DENTRO de la transacción del scope (el contador de round-robin
+/// encuentra la transacción ya abierta y es no-op). Sin scope (uso directo fuera de la ruta de
+/// 007), la persistencia queda sujeta a la transacción ambiente del contexto — que solo el
+/// commit del caso de uso (UoW o scope) confirma; el dispose del scoped la deshace.
 /// </para>
 /// <para>
 /// <b>Aislamiento de tenant (AGENTS §15)</b>: la condición incluye SIEMPRE la organización del
@@ -81,21 +85,9 @@ public sealed class EfIncidentAssigneeGuard(FixedfyDbContext dbContext) : IIncid
                 entry.State = EntityState.Unchanged;
             }
 
-            // Commit de la transacción AMBIENTE compartida (patrón de
-            // <see cref="EfIncidentRepository.SaveChangesAsync"/>): en la asignación round-robin
-            // el contador (<see cref="EfAssignmentCounter.NextAsync"/>) abre la transacción
-            // EXPLÍCITA del contexto scoped y ESTE guard es el único punto de persistencia del
-            // caso de uso (BE-INTEG-01 sustituyó el save del repo por este ExecuteUpdate).
-            // Sin el commit, el dispose del scoped la deshace: el contador nunca se materializa
-            // (la rotación repite el índice 0) y la asignación no persiste — bug destapado por
-            // la batería dual (Assign_AutoRoundRobin_RotatesAcrossActiveAgents).
-            var transaction = dbContext.Database.CurrentTransaction;
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-                await transaction.DisposeAsync();
-            }
-
+            // SIN commit aquí (spec 016, D2/T2): el commit de la transacción del scope es
+            // EXCLUSIVO del caso de uso (AssignIncidentCommand → ITransactionScope.CommitAsync);
+            // este guard solo escribe dentro de ella (ExecuteUpdate + realineación del tracker).
             return true;
         }
 

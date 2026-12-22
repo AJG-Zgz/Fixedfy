@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Common;
@@ -30,8 +31,8 @@ namespace Fixedfy.Application.Ticketing.Commands;
 /// optimista por <c>NameKey</c> vía <see cref="ICategoryRepository.GetByNameKeyAsync"/>
 /// (árbitro final ante carreras: índice único, que la implementación traduce a
 /// <see cref="CategoryNameConflictException"/>); creación vía raíz
-/// <see cref="Category.Create"/> (invariantes de forma en Domain). El commit es único
-/// (<see cref="ICategoryRepository.SaveChangesAsync"/>).
+/// <see cref="Category.Create"/> (invariantes de forma en Domain). El commit es único del caso
+/// de uso vía <see cref="IUnitOfWork.CommitAsync"/> (spec 016, D2).
 /// </para>
 /// </remarks>
 public sealed record CreateCategoryCommand(
@@ -59,6 +60,7 @@ public sealed class CreateCategoryCommandValidator : AbstractValidator<CreateCat
 public sealed class CreateCategoryCommandHandler(
     ICategoryRepository categories,
     ITenantContext tenantContext,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<CreateCategoryCommand, Result<Category>>
 {
@@ -108,7 +110,8 @@ public sealed class CreateCategoryCommandHandler(
         var category = createResult.Value;
 
         await categories.AddAsync(category, cancellationToken);
-        await categories.SaveChangesAsync(cancellationToken);
+        // Commit único del caso de uso (spec 016, D2).
+        await unitOfWork.CommitAsync(cancellationToken);
 
         await PublishDomainEventsAsync(category, cancellationToken);
 

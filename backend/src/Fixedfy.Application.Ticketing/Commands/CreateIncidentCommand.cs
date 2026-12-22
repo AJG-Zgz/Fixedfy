@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Common;
@@ -41,9 +42,11 @@ namespace Fixedfy.Application.Ticketing.Commands;
 /// puerto; Api → 403 <c>QuotaExceeded</c>, sin consumir contador ni crear nada).</item>
 /// <item><b>Contador atómico + insert</b> (D1): <see cref="IReferenceCounter.TryIncrementAsync"/>,
 /// <see cref="Reference.Next"/>, <see cref="Incident.Create"/>, <see cref="IIncidentRepository.AddAsync"/>
-/// y commit único. Si el save detecta la carrera del índice único
-/// (<see cref="ReferenceConflictException"/>) o el incremento reporta conflicto de concurrencia,
-/// SE REINTENTA hasta <see cref="MaxReferenceAttempts"/> veces; agotados, devuelve
+/// y commit único del caso de uso vía <see cref="IUnitOfWork.CommitAsync"/> (spec 016, D2). El
+/// incremento del contador abre la transacción ambiente del contexto compartido y el commit del
+/// UoW la confirma: contador e insert van JUNTOS. Si el commit detecta la carrera del índice
+/// único (<see cref="ReferenceConflictException"/>) o el incremento reporta conflicto de
+/// concurrencia, SE REINTENTA hasta <see cref="MaxReferenceAttempts"/> veces; agotados, devuelve
 /// <see cref="IncidentErrors.ReferenceConflict"/> (Api → 500, señal de bug).</item>
 /// </list>
 /// El evento <see cref="IncidentCreated"/> se publica tras el commit (patrón de 003/005).
@@ -85,6 +88,7 @@ public sealed class CreateIncidentCommandHandler(
     IReferenceCounter referenceCounter,
     IQuotaGuard quotaGuard,
     ITenantContext tenantContext,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<CreateIncidentCommand, Result<Incident>>
 {
@@ -179,12 +183,14 @@ public sealed class CreateIncidentCommandHandler(
             await incidents.AddAsync(incident, cancellationToken);
             try
             {
-                await incidents.SaveChangesAsync(cancellationToken);
+                // Commit único del caso de uso (spec 016, D2): vacía el contexto compartido y
+                // confirma la transacción ambiente abierta por el incremento del contador.
+                // Ante violación del índice único (OrganizationId, Reference): la transacción
+                // completa (incluido el incremento) se deshizo; reintento con un NUEVO número.
+                await unitOfWork.CommitAsync(cancellationToken);
             }
             catch (ReferenceConflictException)
             {
-                // Carrera del índice único (OrganizationId, Reference): la transacción completa
-                // (incluido el incremento) se deshizo; reintento con un NUEVO número.
                 continue;
             }
 

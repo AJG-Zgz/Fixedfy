@@ -755,7 +755,10 @@ public sealed class TenancyEndpointsTests
     {
         using var scope = factory.Services.CreateScope();
         var services = scope.ServiceProvider;
-        var db = services.GetRequiredService<FixedfyDbContext>();
+        // D4 (spec 016, DB-002): el seeding de soporte corre fuera de cualquier request — sin
+        // tenant en el contexto DI — así que usa su PROPIO contexto de semilla con el tenant que
+        // siembra (patrón del DevSeedRunner; ver TestTenantSeed.CreateSeedContext).
+        await using var db = TestTenantSeed.CreateSeedContext(services, TenantA);
         await db.Database.MigrateAsync();
 
         var hasher = services.GetRequiredService<IPasswordHasher>();

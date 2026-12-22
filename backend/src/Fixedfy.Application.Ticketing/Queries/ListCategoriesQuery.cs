@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing.Ports;
 using Fixedfy.Domain.Common;
@@ -55,6 +56,7 @@ public sealed class ListCategoriesQueryValidator : AbstractValidator<ListCategor
 public sealed class ListCategoriesQueryHandler(
     ICategoryRepository categories,
     ITenantContext tenantContext,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<ListCategoriesQuery, Result<CategoryList>>
 {
@@ -115,7 +117,8 @@ public sealed class ListCategoriesQueryHandler(
 
         try
         {
-            await categories.SaveChangesAsync(cancellationToken);
+            // Commit único del caso de uso (spec 016, D2).
+            await unitOfWork.CommitAsync(cancellationToken);
         }
         catch (CategoryNameConflictException)
         {

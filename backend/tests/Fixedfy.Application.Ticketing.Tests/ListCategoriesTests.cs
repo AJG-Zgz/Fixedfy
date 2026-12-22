@@ -14,8 +14,16 @@ public class ListCategoriesTests
     private readonly FakeTenantContext _tenant = new(TestTenants.TenantA);
     private readonly InMemoryCategoryRepository _categories = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
-    private ListCategoriesQueryHandler CreateHandler() => new(_categories, _tenant, _clock, _publisher);
+    public ListCategoriesTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria (la carrera de la semilla se dispara en ese save).
+        _uow = new FakeUnitOfWork(_categories.SaveChangesAsync);
+    }
+
+    private ListCategoriesQueryHandler CreateHandler() => new(_categories, _tenant, _uow, _clock, _publisher);
 
     private static ListCategoriesQuery Query(Guid actorId = default) =>
         new(actorId == default ? Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001") : actorId);
@@ -39,6 +47,9 @@ public class ListCategoriesTests
             category.IsActive
             && category.OrganizationId.Equals(Fixedfy.Domain.Ticketing.ValueObjects.OrganizationId.From(TestTenants.TenantA))
             && category.CreatedAt == _clock.UtcNow);
+
+        // La semilla es un único commit del caso de uso (spec 016, T1).
+        _uow.CommitCalls.Should().Be(1);
     }
 
     [Fact]
@@ -62,7 +73,7 @@ public class ListCategoriesTests
         result.IsSuccess.Should().BeTrue();
         result.Value.Items.Should().ContainSingle().Which.Name.Value.Should().Be("Personalizada");
         result.Value.SeededNames.Should().BeEmpty();
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -110,11 +121,11 @@ public class ListCategoriesTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new ListCategoriesQueryHandler(
-            _categories, new FakeTenantContext(null), _clock, _publisher)
+            _categories, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Query(), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
-        _categories.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 }

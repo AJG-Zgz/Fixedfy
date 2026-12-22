@@ -13,8 +13,16 @@ public class CreatePriorityTests
     private readonly FakeTenantContext _tenant = new(TestTenants.TenantA);
     private readonly InMemoryPriorityRepository _priorities = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
 
-    private CreatePriorityCommandHandler CreateHandler() => new(_priorities, _tenant, _clock, _publisher);
+    public CreatePriorityTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save del
+        // repositorio en memoria (misma simulación de índice único/carreras).
+        _uow = new FakeUnitOfWork(_priorities.SaveChangesAsync);
+    }
+
+    private CreatePriorityCommandHandler CreateHandler() => new(_priorities, _tenant, _uow, _clock, _publisher);
 
     private static CreatePriorityCommand Command(string name = "Urgente", int sortOrder = 7) =>
         new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"), name, sortOrder);
@@ -32,7 +40,7 @@ public class CreatePriorityTests
         result.Value.CreatedAt.Should().Be(_clock.UtcNow);
 
         _priorities.CommittedCount.Should().Be(1);
-        _priorities.SaveChangesCalls.Should().Be(1);
+        _uow.CommitCalls.Should().Be(1);
     }
 
     [Fact]
@@ -55,7 +63,7 @@ public class CreatePriorityTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Priority.DuplicateName");
         _priorities.CommittedCount.Should().Be(1);
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _publisher.Published.Should().BeEmpty();
     }
 
@@ -101,11 +109,11 @@ public class CreatePriorityTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new CreatePriorityCommandHandler(
-            _priorities, new FakeTenantContext(null), _clock, _publisher)
+            _priorities, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Command(), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
     }
 
     [Fact]
@@ -117,7 +125,7 @@ public class CreatePriorityTests
 
         below.Error.Code.Should().Be("Priority.InvalidSortOrder");
         above.Error.Code.Should().Be("Priority.InvalidSortOrder");
-        _priorities.SaveChangesCalls.Should().Be(0);
+        _uow.CommitCalls.Should().Be(0);
         _priorities.CommittedCount.Should().Be(0);
     }
 }

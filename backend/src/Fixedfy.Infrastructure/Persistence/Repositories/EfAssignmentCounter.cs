@@ -18,9 +18,11 @@ namespace Fixedfy.Infrastructure.Persistence.Repositories;
 /// <list type="number">
 /// <item>
 /// <see cref="NextAsync"/> abre la transacción EXPLÍCITA del contexto scoped si no existe ninguna
-/// (idempotente); el commit lo hace el <c>SaveChangesAsync</c> del caso de uso (en la asignación
-/// round-robin, <c>EfIncidentRepository.SaveChangesAsync</c>) — el consumo del índice y la
-/// asignación persistida participan de la MISMA transacción: si el save revienta, el consumo se
+/// (idempotente); el commit lo hace el caso de uso por la puerta del UoW (spec 016, D2/T2: en la
+/// asignación round-robin, <c>AssignIncidentCommand</c> abre el scope con
+/// <c>IUnitOfWork.BeginTransactionAsync</c> y lo confirma con
+/// <c>ITransactionScope.CommitAsync</c>) — el consumo del índice y la asignación persistida
+/// participan de la MISMA transacción: si el save revienta, el consumo se
 /// deshace (la rotación no se desincroniza).
 /// </item>
 /// <item>
@@ -55,8 +57,15 @@ namespace Fixedfy.Infrastructure.Persistence.Repositories;
 /// <c>FixedfyDbContext.CurrentTenantId</c>) y la clave <c>(organizationId, categoryId)</c>
 /// explícita son las dos barreras; sin <c>IgnoreQueryFilters</c>. El parámetro
 /// <paramref name="organizationId"/> SIEMPRE es el tenant autenticado (el Api lo deriva del
-/// JWT): un montaje donde el tenant del contexto NO coincida pliega el UPDATE a cero filas y el
-/// upsert falla RÁPIDO (fail-closed, sin fuga cross-tenant).
+/// JWT). <b>Contrato de coincidencia en ESCRITURA (D4 de spec 016, hallazgo DB-002)</b>: el
+/// filtro global gobierna el UPDATE pero NINGÚN INSERT; por eso la implementación VERIFICA al
+/// entrar que el tenant del contexto coincide con el parámetro y FALLA de forma explícita
+/// (<see cref="TenantWriteViolationException"/>, fail-closed) cuando difiere — jamás materializa
+/// la fila del contador de una organización que el contexto no reclama (antes de esta
+/// verificación, «0 filas» tras el UPDATE de un montaje cross-tenant derivaba en el upsert, que
+/// sí creaba la fila ajena: exactamente la brecha DB-002). «0 filas» del UPDATE, una vez
+/// verificada la coincidencia, solo puede significar «fila ausente» (categoría sin consumos)
+/// y legítimamente deriva en el upsert.
 /// </para>
 /// <para>
 /// <b>Límite documentado</b>: si el caso de uso consume índice y aborta SIN confirmar el save
@@ -74,6 +83,12 @@ public sealed class EfAssignmentCounter(FixedfyDbContext dbContext) : IAssignmen
         // Contrato del puerto: poolCount ≥ 1 SIEMPRE (el handler responde EmptyAgentPool ANTES
         // de consumir); un valor menor es un bug de llamada y se falla explícitamente.
         ArgumentOutOfRangeException.ThrowIfLessThan(poolCount, 1);
+
+        // Contrato de coincidencia D4 (DB-002, spec 016): el tenant del contexto DEBE ser el
+        // parámetro. Sin esta verificación, un montaje cross-tenant pliega el UPDATE a «0
+        // filas» y el upsert posterior INSERTA la fila ajena (el filtro global no gobierna
+        // INSERTs): fail-closed, nada se crea.
+        EnsureContextTenantMatches(organizationId);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -102,13 +117,17 @@ public sealed class EfAssignmentCounter(FixedfyDbContext dbContext) : IAssignmen
     private async Task<int?> TryNextAsync(Guid organizationId, Guid categoryId, int poolCount, CancellationToken cancellationToken)
     {
         // 1) Transacción compartida con el save del caso de uso (idempotente; el commit lo
-        //    hace el SaveChangesAsync del repositorio de incidentes, ver remarks de la clase).
+        //    hace el scope/UoW del caso de uso — spec 016, D2/T2 —, ver remarks de la clase).
+        //    La coincidencia contexto↔parámetro ya fue verificada en <see cref="NextAsync"/>.
         if (dbContext.Database.CurrentTransaction is null)
         {
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
         }
 
         // 2) UPDATE atómico de una sentencia (ExecuteUpdate de EF, portable — ver remarks).
+        //    Con el filtro global enraizado en el tenant del contexto Y la verificación de
+        //    coincidencia ya realizada, «0 filas» significa EXCLUSIVAMENTE «fila ausente»
+        //    (primera asignación auto de la categoría) — jamás «excluida por filtro».
         var affected = await dbContext.AssignmentCounters
             .Where(counter => counter.OrganizationId == organizationId && counter.CategoryId == categoryId)
             .ExecuteUpdateAsync(
@@ -131,7 +150,9 @@ public sealed class EfAssignmentCounter(FixedfyDbContext dbContext) : IAssignmen
         }
 
         // 3) Upsert: fila inexistente (primera asignación auto de la categoría) → materializar
-        //    con LastNumber = 1 (el índice 0 ya RESERVADO, contrato del puerto).
+        //    con LastNumber = 1 (el índice 0 ya RESERVADO, contrato del puerto). El INSERT solo
+        //    procede tras la verificación de coincidencia contexto↔parámetro (D4): si difieren
+        //    no se llega aquí — nada se crea para una organización que el contexto no reclama.
         try
         {
             dbContext.AssignmentCounters.Add(AssignmentCounterRecord.CreateInitial(organizationId, categoryId));
@@ -147,6 +168,26 @@ public sealed class EfAssignmentCounter(FixedfyDbContext dbContext) : IAssignmen
             // raíz), de modo que el rollback no descarta trabajo ajeno.
             await RollbackAndDetachCounterAsync(cancellationToken);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Verificación D4 (DB-002, spec 016): el tenant del contexto (misma resolución que el
+    /// filtro global, <see cref="FixedfyDbContext.CurrentTenantId"/>) DEBE coincidir con el
+    /// parámetro. Contexto sin tenant o cross-tenant → <see cref="TenantWriteViolationException"/>
+    /// ANTES de abrir transacción, tocar el UPDATE o materializar fila alguna.
+    /// </summary>
+    private void EnsureContextTenantMatches(Guid organizationId)
+    {
+        var currentTenantId = dbContext.CurrentTenantId;
+        if (currentTenantId is null || currentTenantId.Value != organizationId)
+        {
+            throw new TenantWriteViolationException(
+                "Consumo del contador de asignación rechazado (fail-closed): el tenant del " +
+                $"contexto ({currentTenantId?.ToString() ?? "sin tenant"}) no coincide con la " +
+                $"organización del parámetro ({organizationId}). El filtro global no gobierna " +
+                "INSERTs: sin esta verificación el upsert materializaría la fila de una " +
+                "organización ajena (hallazgo DB-002/BE-201).");
         }
     }
 

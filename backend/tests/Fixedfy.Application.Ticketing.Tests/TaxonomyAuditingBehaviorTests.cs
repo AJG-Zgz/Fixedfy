@@ -25,6 +25,14 @@ public class TaxonomyAuditingBehaviorTests
     private readonly InMemoryCategoryRepository _categories = new();
     private readonly InMemoryPriorityRepository _priorities = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow;
+
+    public TaxonomyAuditingBehaviorTests()
+    {
+        // El commit del caso de uso va por el UoW (spec 016, T1): el fake delega en el save de
+        // AMBOS repositorios en memoria (los handlers solo tocan uno).
+        _uow = new FakeUnitOfWork(_categories.SaveChangesAsync, _priorities.SaveChangesAsync);
+    }
 
     private TaxonomyAuditingBehavior<TRequest, TResponse> Behavior<TRequest, TResponse>()
         where TRequest : notnull =>
@@ -33,7 +41,7 @@ public class TaxonomyAuditingBehaviorTests
     [Fact]
     public async Task Handle_CategoryCreated_WritesAuditWithActorAndTenant()
     {
-        var handler = new CreateCategoryCommandHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new CreateCategoryCommandHandler(_categories, _tenant, _uow, _clock, _publisher);
         var command = new CreateCategoryCommand(Actor, "Software", null);
         var response = await handler.Handle(command, default);
 
@@ -56,7 +64,7 @@ public class TaxonomyAuditingBehaviorTests
     public async Task Handle_CreateFailed_WritesFailedAuditWithReason()
     {
         _categories.SeedCommitted([TestTaxonomy.Category("Software")]);
-        var handler = new CreateCategoryCommandHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new CreateCategoryCommandHandler(_categories, _tenant, _uow, _clock, _publisher);
         var command = new CreateCategoryCommand(Actor, "Software", null);
         var response = await handler.Handle(command, default);
 
@@ -75,7 +83,7 @@ public class TaxonomyAuditingBehaviorTests
         var category = TestTaxonomy.Category("Software", TestTenants.TenantA, "Herramientas");
         _categories.SeedCommitted([category]);
 
-        var handler = new UpdateCategoryCommandHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new UpdateCategoryCommandHandler(_categories, _tenant, _uow, _clock, _publisher);
         var command = new UpdateCategoryCommand(Actor, category.Id.Value, Name: "Sistemas");
         var response = await handler.Handle(command, default);
 
@@ -96,7 +104,7 @@ public class TaxonomyAuditingBehaviorTests
         var other = TestTaxonomy.Category("Hardware", TestTenants.TenantA);
         _categories.SeedCommitted([renamed, other]);
 
-        var handler = new UpdateCategoryCommandHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new UpdateCategoryCommandHandler(_categories, _tenant, _uow, _clock, _publisher);
         var command = new UpdateCategoryCommand(Actor, renamed.Id.Value, Name: "Hardware"); // 409
         var response = await handler.Handle(command, default);
 
@@ -124,7 +132,7 @@ public class TaxonomyAuditingBehaviorTests
         var other = TestTaxonomy.Category(duplicateName, TestTenants.TenantA); // colisión → 409
         _categories.SeedCommitted([renamed, other]);
 
-        var handler = new UpdateCategoryCommandHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new UpdateCategoryCommandHandler(_categories, _tenant, _uow, _clock, _publisher);
         var command = new UpdateCategoryCommand(Actor, renamed.Id.Value, Name: duplicateName, Description: freeDescription);
         var response = await handler.Handle(command, default);
         response.IsFailure.Should().BeTrue(); // la carrera del test depende del fallo
@@ -147,7 +155,7 @@ public class TaxonomyAuditingBehaviorTests
     [Fact]
     public async Task Handle_Seed_WritesTaxonomySeededWithNames()
     {
-        var handler = new ListCategoriesQueryHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new ListCategoriesQueryHandler(_categories, _tenant, _uow, _clock, _publisher);
         var query = new ListCategoriesQuery(Actor);
         var response = await handler.Handle(query, default);
 
@@ -168,7 +176,7 @@ public class TaxonomyAuditingBehaviorTests
     {
         _categories.SeedCommitted([TestTaxonomy.Category("Personalizada")]);
 
-        var handler = new ListCategoriesQueryHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new ListCategoriesQueryHandler(_categories, _tenant, _uow, _clock, _publisher);
         var query = new ListCategoriesQuery(Actor);
         var response = await handler.Handle(query, default);
 
@@ -188,7 +196,7 @@ public class TaxonomyAuditingBehaviorTests
             _categories.SeedCommitted(defaults);
         };
 
-        var handler = new ListCategoriesQueryHandler(_categories, _tenant, _clock, _publisher);
+        var handler = new ListCategoriesQueryHandler(_categories, _tenant, _uow, _clock, _publisher);
         var query = new ListCategoriesQuery(Actor);
         var response = await handler.Handle(query, default);
 
@@ -201,7 +209,7 @@ public class TaxonomyAuditingBehaviorTests
     [Fact]
     public async Task Handle_PrioritySeed_WritesTaxonomySeededAsPriority()
     {
-        var handler = new ListPrioritiesQueryHandler(_priorities, _tenant, _clock, _publisher);
+        var handler = new ListPrioritiesQueryHandler(_priorities, _tenant, _uow, _clock, _publisher);
         var query = new ListPrioritiesQuery(Actor);
         var response = await handler.Handle(query, default);
 
@@ -235,7 +243,7 @@ public class TaxonomyAuditingBehaviorTests
     public async Task Handle_PriorityCreateFailed_WritesFailedAudit()
     {
         _priorities.SeedCommitted([TestTaxonomy.Priority("Urgente", 1)]);
-        var handler = new CreatePriorityCommandHandler(_priorities, _tenant, _clock, _publisher);
+        var handler = new CreatePriorityCommandHandler(_priorities, _tenant, _uow, _clock, _publisher);
         var command = new CreatePriorityCommand(Actor, "Urgente", 5);
         var response = await handler.Handle(command, default);
 
@@ -256,7 +264,7 @@ public class TaxonomyAuditingBehaviorTests
         var priority = TestTaxonomy.Priority("Media", 2, TestTenants.TenantA);
         _priorities.SeedCommitted([priority]);
 
-        var handler = new UpdatePriorityCommandHandler(_priorities, _tenant, _clock, _publisher);
+        var handler = new UpdatePriorityCommandHandler(_priorities, _tenant, _uow, _clock, _publisher);
         var command = new UpdatePriorityCommand(Actor, priority.Id.Value, SortOrder: 9);
         var response = await handler.Handle(command, default);
 

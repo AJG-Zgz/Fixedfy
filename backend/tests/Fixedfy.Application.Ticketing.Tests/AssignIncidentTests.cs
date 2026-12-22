@@ -30,6 +30,7 @@ public class AssignIncidentTests
     private readonly FakeAssignmentCounter _counter = new();
     private readonly FakeTenantPermissionReader _permissions = new();
     private readonly RecordingPublisher _publisher = new();
+    private readonly FakeUnitOfWork _uow = new(); // grabador: la persistencia va por el scope transaccional (spec 016, US-3)
 
     public AssignIncidentTests()
     {
@@ -49,7 +50,7 @@ public class AssignIncidentTests
     }
 
     private AssignIncidentCommandHandler CreateHandler() =>
-        new(_incidents, _assigneeGuard, _pool, _counter, _permissions, _tenant, _clock, _publisher);
+        new(_incidents, _assigneeGuard, _pool, _counter, _permissions, _tenant, _uow, _clock, _publisher);
 
     private static AssignIncidentCommand Manual(Guid actor, Guid incidentId, Guid assignee) =>
         new(actor, incidentId, assignee, Auto: false);
@@ -174,6 +175,12 @@ public class AssignIncidentTests
             call.OrganizationId == TestTenants.TenantA
             && call.CategoryId == category
             && call.PoolCount == 2);
+
+        // Transacción EXPLÍCITA (spec 016, US-3): una por asignación, TODAS commiteadas con el
+        // scope (índice + asignación van juntos) y el await using siempre dispone.
+        _uow.BeginTransactionCalls.Should().Be(3);
+        _uow.Transactions.Should().OnlyContain(scope =>
+            scope.CommitCalls == 1 && scope.RollbackCalls == 0 && scope.Disposed);
     }
 
     [Fact]
@@ -186,13 +193,16 @@ public class AssignIncidentTests
         _incidents.SeedCommitted([incident]);
         var tenantCContext = new FakeTenantContext(tenantC);
         var handler = new AssignIncidentCommandHandler(
-            _incidents, _assigneeGuard, _pool, _counter, _permissions, tenantCContext, _clock, _publisher);
+            _incidents, _assigneeGuard, _pool, _counter, _permissions, tenantCContext, _uow, _clock, _publisher);
 
         var result = await handler.Handle(Auto(Admin, incident.Id.Value), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.EmptyAgentPool");
         _counter.Calls.Should().BeEmpty();
+
+        // El pool vacío aborta DENTRO del scope (spec 016, US-3): rollback explícito.
+        _uow.Transactions.Should().ContainSingle().Which.RollbackCalls.Should().Be(1);
     }
 
     // ------------------------------------------------------------------ Permiso (segunda barrera)
@@ -230,6 +240,13 @@ public class AssignIncidentTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.AlreadyAssigned");
         _publisher.Published.Should().BeEmpty();
+
+        // La carrera perdida aborta DENTRO del scope (spec 016, US-3): rollback explícito, el
+        // commit singular del caso de uso JAMÁS se alcanza.
+        var lostScope = _uow.Transactions.Should().ContainSingle().Subject;
+        lostScope.RollbackCalls.Should().Be(1);
+        lostScope.CommitCalls.Should().Be(0);
+        lostScope.Disposed.Should().BeTrue();
     }
 
     [Fact]
@@ -265,6 +282,12 @@ public class AssignIncidentTests
         result.Error.Code.Should().Be("Incident.AlreadyAssigned");
         _counter.Calls.Should().HaveCount(1); // el índice se consumió (pool no vacío), el guard falló
         _publisher.Published.Should().BeEmpty();
+
+        // Carrera perdida en round-robin (spec 016, US-3): el rollback del scope DESHACE el
+        // consumo del índice — la rotación queda intacta.
+        var lostScope = _uow.Transactions.Should().ContainSingle().Subject;
+        lostScope.RollbackCalls.Should().Be(1);
+        lostScope.CommitCalls.Should().Be(0);
     }
 
     // ------------------------------------------------------------------ 404 uniforme (US-2)
@@ -293,7 +316,7 @@ public class AssignIncidentTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new AssignIncidentCommandHandler(
-                _incidents, _assigneeGuard, _pool, _counter, _permissions, new FakeTenantContext(null), _clock, _publisher)
+                _incidents, _assigneeGuard, _pool, _counter, _permissions, new FakeTenantContext(null), _uow, _clock, _publisher)
             .Handle(Auto(Agent1, Guid.NewGuid()), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");

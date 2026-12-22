@@ -1,4 +1,5 @@
 using Fixedfy.Application.Messaging;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
 using Fixedfy.Application.Ticketing.Files;
@@ -59,8 +60,9 @@ namespace Fixedfy.Application.Ticketing.Commands;
 /// RESULTANTE fail-closed → los errores <c>AttachmentFileName.*</c> se PROPAGAN → 400) y el
 /// tamaño/clave ya validados. Emite exactamente un <see cref="Fixedfy.Domain.Ticketing.Events.IncidentAttachmentAdded"/>
 /// (D9, sin PII).</item>
-/// <item><b>Persistencia</b>: commit NORMAL del repositorio (patrón de assign, 007 — el guard
-/// condicional de estado es exclusivo del caso de transición). <b>Auditoría</b>: el pipeline
+/// <item><b>Persistencia</b>: commit NORMAL del caso de uso vía <see cref="IUnitOfWork.CommitAsync"/>
+/// (spec 016, D2; patrón de assign, 007 — el guard condicional de estado es exclusivo del caso de
+/// transición). <b>Auditoría</b>: el pipeline
 /// <c>IncidentAuditingBehavior</c> registra <c>IncidentAttachmentAdded</c> con diff
 /// <c>{attachment-id, file-name-saneado, size-bytes}</c> — JAMÁS el contenido (§10).</item>
 /// </list>
@@ -116,6 +118,7 @@ public sealed class UploadIncidentAttachmentCommandHandler(
     IQuotaGuard quotaGuard,
     IFileContentValidator contentValidator,
     IFileStorage fileStorage,
+    IUnitOfWork unitOfWork,
     DateTimeProvider clock,
     IPublisher publisher) : IRequestHandler<UploadIncidentAttachmentCommand, Result<Attachment>>
 {
@@ -202,8 +205,8 @@ public sealed class UploadIncidentAttachmentCommandHandler(
             return Result.Failure<Attachment>(attachmentResult.Error);
         }
 
-        // Commit normal (patrón de assign, 007) y publicación del evento D9 tras el commit.
-        await incidents.SaveChangesAsync(cancellationToken);
+        // Commit único del caso de uso (spec 016, D2) y publicación del evento D9 tras el commit.
+        await unitOfWork.CommitAsync(cancellationToken);
 
         await PublishDomainEventsAsync(incident, cancellationToken);
 
