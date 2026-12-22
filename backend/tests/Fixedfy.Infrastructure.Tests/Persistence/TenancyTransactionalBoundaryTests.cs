@@ -129,13 +129,14 @@ public sealed class TenancyTransactionalBoundaryTests
             default));
 
         // Rollback parcial (H3): cero filas huérfanas — ni el usuario ni la org "acme" ni su
-        // membership sobreviven al fallo del save (solo queda la org del backfill del seed).
+        // membership sobreviven al fallo del save. DB-001 (spec 017): la migración ya no siembra
+        // la org del seed, así que tras el fallo NO queda NINGUNA organización en la BD fresh
+        // (y, por tanto, cero memberships en todo el sistema).
         await using var check = new FixedfyDbContext(options, NullTenantContext.Instance);
         Assert.Equal(0, await check.Users.CountAsync());
         Assert.Equal(0, await check.Organizations.CountAsync(organization => (string)organization.Slug == "acme"));
-
-        var seedOrganization = await check.Organizations.SingleAsync();
-        Assert.Equal(0, await CheckMembershipCountAsync(connection, seedOrganization.Id.Value));
+        Assert.Equal(0, await check.Organizations.CountAsync());
+        Assert.Equal(0, await check.Memberships.IgnoreQueryFilters().CountAsync());
 
         var userRepository = new EfUserRepository(check);
         Assert.Null(await userRepository.FindByEmailAsync("ana@acme.test"));

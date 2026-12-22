@@ -260,6 +260,9 @@ public sealed class RetentionAndPrivacyNegativeTests
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
         await db.Database.MigrateAsync();
 
+        // DB-001: la migración ya no siembra la organización test-tenant — helper compartido.
+        await TestTenantSeed.EnsureTestTenantAsync(db, clock);
+
         // Admin de control con email ÚNICO por candidato (el email es único GLOBAL).
         var control = User.Create(
             Email.Create($"control-{email}").Value,

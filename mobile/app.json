@@ -11,7 +11,8 @@
       "bundleIdentifier": "com.fixedfy.mobile"
     },
     "android": {
-      "package": "com.fixedfy.mobile"
+      "package": "com.fixedfy.mobile",
+      "allowBackup": false
     },
     "web": {
       "bundler": "metro",

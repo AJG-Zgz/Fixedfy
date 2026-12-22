@@ -41,6 +41,12 @@ builder.Services.AddFixedfyDevSeed(builder.Environment.EnvironmentName);
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit =
     Fixedfy.Domain.Ticketing.Attachment.MaxSizeBytes);
 
+// Spec 017 (BE-DO-01): rate limit de la subida de adjuntos por actor (partición sobre el sub
+// del token), con el patrón 003/004 (RateLimitGate + IRateLimiter/MemoryRateLimiter) y valores
+// por defecto en AttachmentRateLimitOptions (10/min/actor). Configurable por sección.
+builder.Services.Configure<AttachmentRateLimitOptions>(
+    builder.Configuration.GetSection(AttachmentRateLimitOptions.SectionName));
+
 // 4.4: pipeline CQRS global (MediatR + ValidationBehavior + AddValidatorsFromAssembly) registrado
 // en el composition root: Application define contratos; solo Api conoce los ensamblados cableados.
 builder.Services.AddFixedfyMessaging();

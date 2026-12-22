@@ -25,6 +25,7 @@ public class AssignIncidentTests
     private readonly FixedClock _clock = new(Now);
     private readonly FakeTenantContext _tenant = new(TestTenants.TenantA);
     private readonly InMemoryIncidentRepository _incidents = new();
+    private readonly InMemoryIncidentAssigneeGuard _assigneeGuard;
     private readonly FakeAgentPoolResolver _pool = new();
     private readonly FakeAssignmentCounter _counter = new();
     private readonly FakeTenantPermissionReader _permissions = new();
@@ -32,6 +33,7 @@ public class AssignIncidentTests
 
     public AssignIncidentTests()
     {
+        _assigneeGuard = new InMemoryIncidentAssigneeGuard(_incidents);
         // Pool del tenant A (D3): 2 Agents activos; pool extendido = Agents + Admin.
         _pool.AgentsByOrganization[TestTenants.TenantA] = [Agent1, Agent2];
         _pool.AssignableByOrganization[TestTenants.TenantA] = [Agent1, Agent2, Admin];
@@ -47,7 +49,7 @@ public class AssignIncidentTests
     }
 
     private AssignIncidentCommandHandler CreateHandler() =>
-        new(_incidents, _pool, _counter, _permissions, _tenant, _clock, _publisher);
+        new(_incidents, _assigneeGuard, _pool, _counter, _permissions, _tenant, _clock, _publisher);
 
     private static AssignIncidentCommand Manual(Guid actor, Guid incidentId, Guid assignee) =>
         new(actor, incidentId, assignee, Auto: false);
@@ -73,7 +75,7 @@ public class AssignIncidentTests
         var domainEvent = _publisher.Published.Should().ContainSingle().Subject.Should().BeOfType<IncidentAssigned>().Subject;
         domainEvent.ActorId.Value.Should().Be(Agent1);
         domainEvent.AssigneeId.Value.Should().Be(Agent1);
-        _incidents.SaveChangesCalls.Should().Be(1); // un único commit del caso de uso
+        _assigneeGuard.Calls.Should().Be(1); // un único commit CONDICIONAL del caso de uso (017/BE-INTEG-01)
     }
 
     [Fact]
@@ -100,7 +102,7 @@ public class AssignIncidentTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.InvalidAssignee");
         _publisher.Published.Should().BeEmpty();
-        _incidents.SaveChangesCalls.Should().Be(0); // nada se persiste
+        _assigneeGuard.Calls.Should().Be(0); // nada se persiste (el guard es el único commit)
     }
 
     [Fact]
@@ -184,7 +186,7 @@ public class AssignIncidentTests
         _incidents.SeedCommitted([incident]);
         var tenantCContext = new FakeTenantContext(tenantC);
         var handler = new AssignIncidentCommandHandler(
-            _incidents, _pool, _counter, _permissions, tenantCContext, _clock, _publisher);
+            _incidents, _assigneeGuard, _pool, _counter, _permissions, tenantCContext, _clock, _publisher);
 
         var result = await handler.Handle(Auto(Admin, incident.Id.Value), default);
 
@@ -208,7 +210,61 @@ public class AssignIncidentTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Incident.AssignForbidden");
         incident.AssignedTo.Should().BeNull();
-        _incidents.SaveChangesCalls.Should().Be(0);
+        _assigneeGuard.Calls.Should().Be(0); // nada se persiste (el guard es el único commit)
+    }
+
+    // ------------------------------------------------------------------ Carrera de asignación (017/BE-INTEG-01)
+
+    [Fact]
+    public async Task Handle_ParallelAssignmentLostRace_ReturnsAlreadyAssignedWithoutPublishing()
+    {
+        // Guard de asignación (spec 017/BE-INTEG-01): la perdedora de la carrera afecta 0 filas
+        // (otra petición asignó bajo nosotros). Mismo 409 AlreadyAssigned de D7, sin estado
+        // corrupto y SIN publicar el IncidentAssigned (nada ocurrió — patrón del status guard).
+        var incident = TestIncidents.Create(TestTenants.TenantA, 1, Now);
+        _incidents.SeedCommitted([incident]);
+        _assigneeGuard.ConflictsToReturn = 1;
+
+        var result = await CreateHandler().Handle(Manual(Agent1, incident.Id.Value, Agent2), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Incident.AlreadyAssigned");
+        _publisher.Published.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_SecondAssignmentThroughTheGuard_ReturnsAlreadyAssigned()
+    {
+        // La fila YA asignada en «BD» (ganadora anterior) pliega a 0 filas aunque el agregado
+        // local llegara sin asignado: el arbitraje es el guard, no el snapshot del handler.
+        var incident = TestIncidents.Create(TestTenants.TenantA, 1, Now);
+        _incidents.SeedCommitted([incident]);
+        TestIncidents.WithAssignee(incident, Agent2, Now); // ganadora previa (misma fila confirmada)
+        _assigneeGuard.ConflictsToReturn = 0;
+
+        var result = await CreateHandler().Handle(Manual(Agent1, incident.Id.Value, Agent1), default);
+
+        // Guarda 3 (D7 en memoria) es la primera barrera aquí; el guard no llega a invocarse.
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Incident.AlreadyAssigned");
+        _assigneeGuard.Calls.Should().Be(0);
+        _publisher.Published.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_AutoAssignment_RacesThroughTheAssigneeGuardToo()
+    {
+        // Round-robin pierde la carrera igual que la manual: mismo 409, sin eventos.
+        var incident = TestIncidents.Create(TestTenants.TenantA, 1, Now);
+        _incidents.SeedCommitted([incident]);
+        _assigneeGuard.ConflictsToReturn = 1;
+
+        var result = await CreateHandler().Handle(Auto(Agent1, incident.Id.Value), default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Incident.AlreadyAssigned");
+        _counter.Calls.Should().HaveCount(1); // el índice se consumió (pool no vacío), el guard falló
+        _publisher.Published.Should().BeEmpty();
     }
 
     // ------------------------------------------------------------------ 404 uniforme (US-2)
@@ -237,7 +293,7 @@ public class AssignIncidentTests
     public async Task Handle_MissingTenantContext_ReturnsNoTenantContextError()
     {
         var result = await new AssignIncidentCommandHandler(
-                _incidents, _pool, _counter, _permissions, new FakeTenantContext(null), _clock, _publisher)
+                _incidents, _assigneeGuard, _pool, _counter, _permissions, new FakeTenantContext(null), _clock, _publisher)
             .Handle(Auto(Agent1, Guid.NewGuid()), default);
 
         result.Error.Code.Should().Be("Ticketing.NoTenantContext");

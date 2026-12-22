@@ -94,6 +94,10 @@ public static class TwoFactorTestSupport
         var hasher = services.GetRequiredService<IPasswordHasher>();
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
+        // DB-001: la migración ya no siembra la organización test-tenant (id estable) — la
+        // garantiza el helper compartido (los hosts de prueba corren con Database:Seed=false).
+        await TestTenantSeed.EnsureTestTenantAsync(db, clock);
+
         var user = User.Create(
             Email.Create(email).Value,
             PasswordHash.CreateFromHash(hasher.Hash(password)),

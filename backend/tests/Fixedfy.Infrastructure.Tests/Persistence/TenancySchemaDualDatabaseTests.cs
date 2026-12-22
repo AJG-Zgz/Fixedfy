@@ -39,20 +39,20 @@ public sealed class TenancySchemaDualDatabaseTests
     private const string PostgresConnectionVariable = "FIXEDFY_TEST_POSTGRES_CONNECTIONSTRING";
     private const string SqlServerConnectionVariable = "FIXEDFY_TEST_SQLSERVER_CONNECTIONSTRING";
 
-    /// <summary>Id estable de la organización del seed (H5, insertado por la migración).</summary>
+    /// <summary>Id estable de la organización del seed (lo fija DevSeedRunner al provisionar).</summary>
     private static readonly Guid SeedTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
-    // ---------- Migración + traslado del seed (H4/H5) ----------
+    // ---------- Migración en motor real (DB-001: sin seed de datos) ----------
 
     /// <summary>
-    /// La migración se aplica en el motor real y el traslado del tenant seed deja la organización
-    /// <c>test-tenant</c> con id estable y SIN memberships (las completa el seed idempotente).
+    /// La migración se aplica en el motor real y <b>NO siembra datos</b> (DB-001, spec 017): BD
+    /// fresh migrada ⇒ cero organizaciones (el tenant de desarrollo lo crea DevSeedRunner).
     /// </summary>
     [Theory]
     [InlineData("Postgres", PostgresConnectionVariable)]
     [InlineData("SqlServer", SqlServerConnectionVariable)]
     [Trait("Requires", "docker")]
-    public async Task Migration_AppliesOnRealEngine_AndBackfillsSeedOrganization(
+    public async Task Migration_AppliesOnRealEngine_LeavesZeroOrganizationsOnFreshDatabase(
         string provider,
         string connectionVariable)
     {
@@ -60,10 +60,8 @@ public sealed class TenancySchemaDualDatabaseTests
         using var scope = database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
 
-        var organization = await db.Organizations.SingleAsync();
-        Assert.Equal(SeedTenantId, organization.Id.Value);
-        Assert.Equal(DevSeedData.TenantSlug, (string)organization.Slug);
-        Assert.True(organization.IsActive);
+        Assert.Equal(0, await db.Organizations.CountAsync());
+        Assert.Equal(0, await db.Memberships.IgnoreQueryFilters().CountAsync());
     }
 
     // ---------- Restricciones únicas (F-01/F-05), árbitro real del esquema ----------
@@ -80,9 +78,18 @@ public sealed class TenancySchemaDualDatabaseTests
         var db = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
         var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
+        var organization = Organization.Provision(
+            "Primera Org",
+            DevSeedData.TenantSlug,
+            null,
+            clock).Value;
+        db.Organizations.Add(organization);
+        await db.SaveChangesAsync();
+
+        // MISMO slug: la restricción lo rechaza en el esquema.
         db.Organizations.Add(Organization.Provision(
             "Otra Org",
-            DevSeedData.TenantSlug, // mismo slug que la fila del traslado
+            DevSeedData.TenantSlug,
             null,
             clock).Value);
 
@@ -108,7 +115,7 @@ public sealed class TenancySchemaDualDatabaseTests
                 PasswordHash.CreateFromHash("hash"),
                 clock).Value;
 
-            var organization = await db.Organizations.SingleAsync();
+            var organization = Organization.Provision("Primera Org", "primera-org", null, clock).Value;
             Assert.True(organization.AddMembership(
                 user.Id,
                 Role.TenantAdmin,
@@ -117,6 +124,7 @@ public sealed class TenancySchemaDualDatabaseTests
                 clock).IsSuccess);
 
             db.Users.Add(user);
+            db.Organizations.Add(organization);
             await db.SaveChangesAsync();
         }
 
@@ -185,8 +193,9 @@ public sealed class TenancySchemaDualDatabaseTests
     // ---------- Seed idempotente (el mismo runner de arranque, contra el motor real) ----------
 
     /// <summary>
-    /// El seed completa usuario + membership sobre la organización insertada por la migración y
-    /// la segunda ejecución NO duplica (idempotencia arbitrada por el filtro y los índices).
+    /// El seed materializa el tenant completo sobre la BD fresh migrada (la organización la crea
+    /// AHORA el seed con id estable — DB-001: la migración ya no la inserta) y la segunda ejecución
+    /// NO duplica (idempotencia arbitrada por el filtro y los índices).
     /// </summary>
     [Theory]
     [InlineData("Postgres", PostgresConnectionVariable)]
@@ -209,7 +218,7 @@ public sealed class TenancySchemaDualDatabaseTests
         using var scopeCheck = database.CreateScope();
         var db = scopeCheck.ServiceProvider.GetRequiredService<FixedfyDbContext>();
 
-        // La organización del traslado NO se duplica y conserva su id estable.
+        // La organización del seed NO se duplica y conserva el id estable que fija el runner.
         Assert.Equal(1, await db.Organizations.CountAsync());
         var organization = await db.Organizations.SingleAsync();
         Assert.Equal(SeedTenantId, organization.Id.Value);

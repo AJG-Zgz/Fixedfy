@@ -115,4 +115,14 @@ public static class IncidentErrors
     /// </summary>
     public static readonly Error ConcurrentTransition =
         new("Incident.InvalidTransition", "The incident was modified concurrently; the transition was not applied");
+
+    /// <summary>
+    /// US-2 (asignaciones paralelas, spec 017/BE-INTEG-01): 409 — el update condicional
+    /// (<see cref="Ports.IIncidentAssigneeGuard.SaveWithAssigneeGuardAsync"/>) afectó 0 filas:
+    /// otra petición asignó el incidente bajo nosotros (la fila ya no estaba
+    /// <c>AssignedTo IS NULL</c>). El código es el MISMO <c>Incident.AlreadyAssigned</c> del
+    /// invariante de Domain D7 (T4 lo mapea a 409 por código; determinista y sin estado corrupto).
+    /// </summary>
+    public static readonly Error ConcurrentAssignment =
+        new("Incident.AlreadyAssigned", "The incident was assigned concurrently; the assignment was not applied");
 }

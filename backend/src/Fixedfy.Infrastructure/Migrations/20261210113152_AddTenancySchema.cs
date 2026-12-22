@@ -20,21 +20,22 @@ namespace Fixedfy.Infrastructure.Migrations
     /// columna se derivan del mapping de cada proveedor (Postgres/SQL Server/Sqlite).
     /// </para>
     /// <para>
-    /// <b>Regla de traslado de datos (H5)</b>: SOLO se traslada el tenant del seed de desarrollo.
-    /// Se crea aquí la organización <c>test-tenant</c> con id estable
-    /// (<c>11111111-1111-1111-1111-111111111111</c>), que además es el id que consume
-    /// <c>DevSeedData.TenantId</c>. Los usuarios con <c>TenantId</c> arbitrario o <c>null</c>
-    /// quedan <b>sin membership</b> (login → <c>403 NoActiveMembership</c>): no hay camino de
-    /// negocio para derivar su organización de forma segura y no se inventa una.
+    /// <b>Regla de seed (DB-001, spec 017)</b>: esta migración NO siembra datos. La organización
+    /// <c>test-tenant</c> del desarrollo ya no se traslada aquí (<see cref="InsertData"/> retirado
+    /// — hallazgo DB-001 del acta <c>specs/audits/2026-12-21-owasp-fase2.md</c>: una migración de
+    /// esquema no debe llevar filas de negocio; sin despliegues productivos previos). El tenant de
+    /// desarrollo completo (organización con id estable <c>DevSeedData.TenantId</c>, usuario
+    /// <c>admin@fixedfy.test</c> y su membership <c>TenantAdmin</c>/<c>Active</c>) lo crea de forma
+    /// IDEMPOTENTE <see cref="Fixedfy.Infrastructure.Persistence.DevSeedRunner"/>, exclusivamente
+    /// en entornos sandbox (Development/Test). Una BD fresh migrada queda con <c>Organizations</c>
+    /// a cero filas (el test lo fija). Las BDs de desarrollo previas conservan la fila insertada
+    /// por la versión anterior de esta migración: se limpian a mano o se dejan (dev-only, mismo
+    /// registro que habría dejado el runner).
     /// </para>
     /// <para>
-    /// Las <c>Memberships</c> del tenant del seed NO se insertan aquí: el id del usuario
-    /// (<c>admin@fixedfy.test</c>) lo genera el dominio en runtime (<c>UserId.Create()</c>) y no es
-    /// conocido en tiempo de autoría de la migración; <see cref="InsertData"/> solo admite valores
-    /// literales (sin INSERT…SELECT agnóstico en <see cref="MigrationBuilder"/>). El seed
-    /// idempotente (<see cref="Fixedfy.Infrastructure.Persistence.DevSeedRunner"/>) completa la
-    /// membership <c>TenantAdmin</c>/<c>Active</c> del admin en runtime, con los índices únicos de
-    /// esta migración como árbitro de carreras.
+    /// Los usuarios con <c>TenantId</c> arbitrario o <c>null</c> quedan <b>sin membership</b>
+    /// (login → <c>403 NoActiveMembership</c>): no hay camino de negocio para derivar su
+    /// organización de forma segura y no se inventa una.
     /// </para>
     /// </remarks>
     public partial class AddTenancySchema : Migration
@@ -103,23 +104,6 @@ namespace Fixedfy.Infrastructure.Migrations
                 table: "Organizations",
                 column: "Slug",
                 unique: true);
-
-            // H5: traslado del tenant del seed (dev). Id estable = DevSeedData.TenantId.
-            // La org nace activa (el invariante de último admin la exige; la membership la
-            // completa DevSeedRunner en runtime).
-            migrationBuilder.InsertData(
-                table: "Organizations",
-                columns: new[] { "Id", "Name", "Slug", "IsActive", "CreatedAt" },
-                values: new object[,]
-                {
-                    {
-                        Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                        "Test Tenant",
-                        "test-tenant",
-                        true,
-                        new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)
-                    }
-                });
         }
 
         /// <inheritdoc />

@@ -557,6 +557,9 @@ public sealed class TenancyIsolationNegativeTests
         var hasher = services.GetRequiredService<IPasswordHasher>();
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
+        // DB-001: la migración ya no siembra la organización test-tenant — helper compartido.
+        await TestTenantSeed.EnsureTestTenantAsync(db, clock);
+
         var user = User.Create(
             Email.Create(AdminEmail).Value,
             PasswordHash.CreateFromHash(hasher.Hash(AdminPassword)),

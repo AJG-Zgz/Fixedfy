@@ -24,8 +24,10 @@ namespace Fixedfy.Application.Ticketing.Behaviors;
 /// <c>failureReason</c> forense en la variante Failed (patrón de 002/003/005). Las LECTURAS
 /// (<c>ListIncidentsQuery</c>/<c>GetIncidentQuery</c>) no se auditan (§9, patrón de 005). El
 /// diff contiene SOLO referencia/título/ids de categoría y prioridad, estados y ids de
-/// asignado/comentario: SIN descripción Markdown NI bodies (contenido libre del usuario —
-/// riesgo de PII y tamaño) y SIN emails (los diffs usan ids, D8). El tenant sale SIEMPRE de
+/// asignado/comentario — y el título del intento fallido de creación solo como LONGITUD
+/// (BE-AUD-01 de 017: el texto libre del usuario jamás entra en el diff, patrón bodyLength):
+/// SIN descripción Markdown NI bodies (contenido libre del usuario — riesgo de PII y tamaño) y
+/// SIN emails (los diffs usan ids, D8). El tenant sale SIEMPRE de
 /// <see cref="ITenantContext"/>; el actor, del campo <c>ActorId</c> del comando que la Api
 /// resuelve desde el token.
 /// </para>
@@ -126,10 +128,13 @@ public sealed class IncidentAuditingBehavior<TRequest, TResponse>(
         {
             entityId = null;
 
-            // El diff registra el INTENTO (título/ids + failureReason) sin referencia resultante.
+            // El diff registra el INTENTO (ids + failureReason) sin referencia resultante.
+            // BE-AUD-01 (017): el título del intento fallido es TEXTO LIBRE del usuario (sin
+            // validar contra el VO) — jamás entra en el diff (patrón bodyLength del comentario):
+            // solo su longitud, valor forense acotado y sin contenido.
             diff = Truncate(Serialize(new
             {
-                title = create.Title,
+                titleLength = create.Title?.Trim().Length ?? 0,
                 categoryId = create.CategoryId,
                 priorityId = create.PriorityId,
                 failureReason = result?.Error.Code,

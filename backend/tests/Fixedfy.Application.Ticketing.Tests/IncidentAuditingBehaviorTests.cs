@@ -76,7 +76,36 @@ public class IncidentAuditingBehaviorTests
         entry.Action.Should().Be("IncidentCreateFailed");
         entry.EntityId.Should().BeNull(); // no se creó nada
         entry.Diff.Should().Contain("Incident.InvalidCategory"); // failureReason forense
+        entry.Diff.Should().Contain("\"titleLength\":18"); // BE-AUD-01: longitud, jamás el texto
+        entry.Diff.Should().NotContain("Impresora atascada"); // SIN texto libre del usuario
         entry.Diff.Should().NotContain("INC-"); // sin referencia (no se emitió ninguna)
+    }
+
+    /// <summary>BE-AUD-01 (017): el diff del intento fallido de creación JAMÁS porta el texto
+    /// libre del usuario (ni su descripción ni su título — solo longitudes/ids/código).</summary>
+    [Fact]
+    public async Task Handle_CreateFailed_NeverCarriesUserFreeTextInDiff()
+    {
+        const string freeTitle = "TEXTO-LIBRE-<script>alert(1)</script>-SECRETO";
+        const string freeDescription = "DESCRIPCION-PRIVADA-CON-DATOS-SENSIBLES";
+
+        var handler = new CreateIncidentCommandHandler(
+            new InMemoryIncidentRepository(), new InMemoryCategoryRepository(), new InMemoryPriorityRepository(),
+            new FakeReferenceCounter(), new FakeQuotaGuard(allowed: true), _tenant, _clock, new RecordingPublisher());
+        var command = new CreateIncidentCommand(Actor, freeTitle, freeDescription, CategoryId, PriorityId);
+        var response = await handler.Handle(command, default);
+
+        await Behavior<CreateIncidentCommand, Fixedfy.Domain.Common.Result<Fixedfy.Domain.Ticketing.Incident>>()
+            .Handle(command, () => Task.FromResult(response), default);
+
+        var entry = _audit.Entries.Should().ContainSingle().Subject;
+        entry.Action.Should().Be("IncidentCreateFailed");
+        Assert.NotNull(entry.Diff);
+        Assert.DoesNotContain(freeTitle, entry.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain(freeDescription, entry.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("TEXTO-LIBRE", entry.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("DESCRIPCION-PRIVADA", entry.Diff, StringComparison.Ordinal);
+        Assert.Contains("\"titleLength\"", entry.Diff, StringComparison.Ordinal);
     }
 
     [Fact]

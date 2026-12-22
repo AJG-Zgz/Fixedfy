@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Fixedfy.Api.Tests.Identity;
+using Fixedfy.Api.Tests.TestSupport;
 using Fixedfy.Domain.Identity;
 using Fixedfy.Domain.Identity.ValueObjects;
 using Fixedfy.Infrastructure.Persistence;
@@ -357,6 +358,63 @@ public sealed class IncidentLifecycleDualDatabaseTests
         Assert.Single(transitions);
         Assert.Single(failures);
         Assert.Equal(incidentId.ToString(), transitions.Single().EntityId);
+    }
+
+    /// <summary>US-2 (carrera paralela de ASIGNACIÓN sobre el motor REAL, spec 017/BE-INTEG-01):
+    /// dos assign manuales concurrentes sobre una incidencia SIN asignar → EXACTAMENTE un 200;
+    /// la perdedora recibe 409 <c>AlreadyAssigned</c> (guard <c>UPDATE … WHERE Id AND org AND
+    /// AssignedTo IS NULL</c>: 0 filas, el arbitraje es la BD), el estado final es el del
+    /// ganador y la auditoría registra EXACTAMENTE un <c>IncidentAssigned</c> (diff
+    /// <c>{assignedTo}</c>) y UN intento forense <c>IncidentAssignFailed</c> — la perdedora de la
+    /// carrera no publica eventos ni duplica el diff de éxito.</summary>
+    [Theory]
+    [InlineData("Postgres", PostgresConnectionVariable)]
+    [InlineData("SqlServer", SqlServerConnectionVariable)]
+    [Trait("Requires", "docker")]
+    public async Task Assign_ParallelRequests_ExactlyOneWinsWithConsistentState(
+        string provider,
+        string connectionVariable)
+    {
+        await using var database = await DualDatabase.CreateAsync(provider, connectionVariable);
+        await SeedAdminAsync(database, AdminEmail, TenantA);
+        var client = database.Factory.CreateClient(CookieLessClient);
+        var adminToken = await LoginForTokenAsync(client, AdminEmail, Password);
+        var (agentId, _) = await InviteMemberAsync(client, adminToken, "agent-assign-race@fixedfy.test", "Agent");
+        var (categoryId, priorityId) = await SeedTaxonomyAsync(client, adminToken);
+        var incidentId = await TaxonomyTestSupport.CreateIncidentAsync(
+            client, adminToken, "Carrera de asignación", "Descripción.", categoryId, priorityId);
+
+        var json = $$"""{"assignee-id":"{{agentId}}"}""";
+        var first = AssignAsync(client, adminToken, incidentId, json);
+        var second = AssignAsync(client, adminToken, incidentId, json);
+        await Task.WhenAll(first, second);
+
+        using var responseA = first.Result;
+        using var responseB = second.Result;
+        var statuses = new[] { responseA.StatusCode, responseB.StatusCode };
+
+        Assert.Equal(1, statuses.Count(status => status == HttpStatusCode.OK));
+        Assert.Equal(1, statuses.Count(status => status == HttpStatusCode.Conflict));
+        var loser = responseA.StatusCode == HttpStatusCode.Conflict ? responseA : responseB;
+        var (loserStatus, loserCode, _) = await TaxonomyTestSupport.ReadProblemAsync(loser);
+        Assert.Equal(HttpStatusCode.Conflict, loserStatus);
+        Assert.Equal("AlreadyAssigned", loserCode);
+
+        // Estado final = ganador: asignado al Agent, SIN estado corrupto (ni doble write).
+        using var detail = await GetDetailAsync(client, adminToken, incidentId);
+        var detailBody = JsonDocument.Parse(await detail.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(agentId, detailBody.GetProperty("assigned-to").GetGuid());
+        Assert.NotNull(detailBody.GetProperty("assigned-at").GetString());
+
+        // Auditoría: EXACTAMENTE un IncidentAssigned (ganador, diff {assignedTo}) y UN
+        // IncidentAssignFailed (perdedora forense; entityId null porque nada cambió).
+        var assignments = await TaxonomyTestSupport.ReadAuditEntriesAsync(database.Factory, "IncidentAssigned");
+        var failures = await TaxonomyTestSupport.ReadAuditEntriesAsync(database.Factory, "IncidentAssignFailed");
+        Assert.Single(assignments);
+        Assert.Single(failures);
+        Assert.Equal(incidentId.ToString(), assignments.Single().EntityId);
+        Assert.Contains($"\"assignedTo\":\"{agentId}\"", assignments.Single().Diff, StringComparison.Ordinal);
+        Assert.Contains("AlreadyAssigned", failures.Single().Diff, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ US-2: asignación
@@ -1077,16 +1135,7 @@ public sealed class IncidentLifecycleDualDatabaseTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var organization = await db.Organizations
-            .Include(organization => organization.Memberships)
-            .FirstOrDefaultAsync(organization => organization.Id == OrganizationId.From(tenantId));
-
-        if (organization is null)
-        {
-            organization = Organization.Provision(
-                "Seed Tenant", $"tenant-{tenantId.ToString("N")[..8]}", null, clock).Value;
-            db.Organizations.Add(organization);
-        }
+        var organization = await TestTenantSeed.EnsureOrganizationAsync(db, clock, tenantId);
 
         var addResult = organization.AddMembership(
             user.Id, Role.TenantAdmin, MembershipStatus.Active, passwordChangeRequired: false, clock);

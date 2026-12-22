@@ -101,7 +101,10 @@ public sealed class PrioritiesEndpointsTests
         Assert.Equal(TaxonomyTestSupport.TenantA, audit.TenantId);
         Assert.Equal(adminUserId, audit.ActorId);
         Assert.Equal(id.ToString(), audit.EntityId);
-        Assert.Contains("Urgente", audit.Diff, StringComparison.Ordinal);
+        // BE-AUD-01 (017): el nombre es TEXTO LIBRE del usuario — el diff lleva su LONGITUD
+        // (patrón bodyLength) y JAMÁS el contenido.
+        Assert.Contains("\"nameLength\":7", audit.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("Urgente", audit.Diff, StringComparison.Ordinal);
     }
 
     [Fact]

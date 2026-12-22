@@ -6,6 +6,8 @@
  * solo viajan al disco del usuario vía descarga (H-14).
  */
 
+import { sanitizeDownloadFilename } from '../../../lib/download-filename';
+
 /** Fallback si la cabecera falta o viene corrupta (mismo patrón de nombre). */
 export const EXPORT_FALLBACK_FILENAME = 'fixedfy-data.json';
 
@@ -16,9 +18,10 @@ const FILENAME = /(?:^|[;\s])filename\s*=\s*(?:"([^"]*)"|([^;]+))/iu;
 
 /**
  * Sanea un nombre proveniente de una cabecera no confiable: quita el prefijo
- * charset RFC 5987, decide porcentual-code, conserva solo el BASENAME (una
- * cabecera maliciosa no puede escribir rutas ni hacer path traversal) y elimina
- * comillas, punto y coma y caracteres de control. `null` si no queda nombre.
+ * charset RFC 5987, decide porcentual-code y delega en el núcleo compartido
+ * `sanitizeDownloadFilename` (basename forzado + sin comillas/punto y coma ni
+ * control chars; WEB-003 — un único punto para la regla de seguridad). `null`
+ * si no queda nombre.
  */
 function sanitizeFilename(raw: string): string | null {
   let value = raw.trim();
@@ -31,11 +34,7 @@ function sanitizeFilename(raw: string): string | null {
       // Porcentaje mal formado: se conserva el texto crudo (sigue saneándose).
     }
   }
-  const basename = value.split(/[\\/]/u).pop() ?? '';
-  // `\p{Cc}` = toda la clase de control Unicode (evita el literal de control en
-  // la regex: mismo efecto, compatible con la regla `no-control-regex`).
-  const cleaned = basename.replace(/[";\p{Cc}]/gu, '').trim();
-  return cleaned === '' ? null : cleaned;
+  return sanitizeDownloadFilename(value);
 }
 
 /**

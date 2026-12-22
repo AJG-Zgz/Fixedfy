@@ -3,9 +3,14 @@
  * réplica de PRESENTACIÓN, nunca autoridad: los tipos que se previsualizan son
  * las imágenes seguras de D5 (el inline del server es la referencia) y el
  * backend revalida todo en la subida (allowlist D3 + magic bytes, 413/415/422).
- * Módulo propio del feature (features = bounded contexts, AGENTS §2 — espejo
- * deliberado del `lib/download.ts` de privacy, no import entre features).
+ * Módulo propio del feature (features = bounded contexts, AGENTS §2), salvo el
+ * saneado del nombre de descarga: esa regla de seguridad es común con el espejo
+ * `lib/download.ts` de privacy y vive en el helper compartido
+ * `src/lib/download-filename` (WEB-003 — un único punto de verdad; compartir
+ * `src/lib` no es importar entre features).
  */
+
+import { sanitizeDownloadFilename } from '../../../lib/download-filename';
 
 /**
  * Content-types CANÓNICOS previsualizables como `<img>` (D5: inline solo
@@ -64,15 +69,16 @@ const REVOKE_DELAY_MS = 1000;
 
 /**
  * Guarda un blob como fichero vía `<a download>` temporal. El nombre llega del
- * backend YA SANEADO (D8: sin separadores ni control chars); aun así se quitan
- * posibles caracteres de control por defensa en profundidad (el input es
- * no-confiable, AGENTS §3). El ancla es un mecanismo funcional, no UI (sin
- * estilos, como en privacy).
+ * backend YA SANEADO (D8: sin separadores ni control chars); aun así se aplica
+ * el núcleo compartido (WEB-003: basename forzado al dividir por `/` y `\` +
+ * sin comillas/punto y coma/control chars) por defensa en profundidad — el
+ * input es no-confiable y una copia duplicada ya derivó una vez (AGENTS §3).
+ * Vacío tras sanear → fallback del feature. El ancla es un mecanismo funcional,
+ * no UI (sin estilos, como en privacy).
  */
 export function saveAttachmentBlob(blob: Blob, rawFilename: string): void {
-  // `\p{Cc}` = clase de control Unicode (evita literales de control en el
-  // regex, regla `no-control-regex`); además se recorta y se impide vacío.
-  const filename = rawFilename.replace(/[";\p{Cc}]/gu, '').trim() || ATTACHMENT_DOWNLOAD_FALLBACK_FILENAME;
+  const filename =
+    sanitizeDownloadFilename(rawFilename) ?? ATTACHMENT_DOWNLOAD_FALLBACK_FILENAME;
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Fixedfy.Api.Tests.Identity;
+using Fixedfy.Api.Tests.TestSupport;
 using Fixedfy.Domain.Identity;
 using Fixedfy.Domain.Identity.ValueObjects;
 using Fixedfy.Infrastructure.Persistence;
@@ -191,8 +192,9 @@ public sealed class IncidentDualDatabaseTests
         return record.LastNumber;
     }
 
-    /// <summary>Sembrado de admin con membership activa en la org indicada (org del seed de la
-    /// migración para TenantA; <see cref="Organization.Provision"/> para tenants ad-hoc).</summary>
+    /// <summary>Sembrado de admin con membership activa en la org con el id estable solicitado
+    /// (helper idempotente de <see cref="TestTenantSeed"/>; DB-001: la migración ya no siembra la
+    /// organización del seed).</summary>
     private static async Task SeedAdminAsync(
         AuthEndpointsDualDatabaseTests.DualDatabase database,
         string email,
@@ -212,16 +214,7 @@ public sealed class IncidentDualDatabaseTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var organization = await db.Organizations
-            .Include(organization => organization.Memberships)
-            .FirstOrDefaultAsync(organization => organization.Id == OrganizationId.From(tenantId));
-
-        if (organization is null)
-        {
-            organization = Organization.Provision(
-                "Seed Tenant", $"tenant-{tenantId.ToString("N")[..8]}", null, clock).Value;
-            db.Organizations.Add(organization);
-        }
+        var organization = await TestTenantSeed.EnsureOrganizationAsync(db, clock, tenantId);
 
         var addResult = organization.AddMembership(
             user.Id, Role.TenantAdmin, MembershipStatus.Active, passwordChangeRequired: false, clock);

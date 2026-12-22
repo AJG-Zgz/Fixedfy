@@ -107,12 +107,19 @@ export class TicketingQueryCache {
    * los datos de una sesión anterior no se releen). Se llama en render — no
    * en un efecto — porque los efectos de los hijos corren ANTES que los del
    * provider y una purga tardía invalidaría las cargas recién iniciadas.
+   *
+   * Devuelve `true` SOLO cuando hubo transición real (purga). MOB-001 (spec
+   * 017): el provider lo usa para extender la misma garantía a los ficheros de
+   * adjuntos en `Paths.cache`, que no viven en memoria y por tanto esta caché
+   * no puede borrar.
    */
-  syncSession(sessionId: string | null): void {
+  syncSession(sessionId: string | null): boolean {
     if (this.#sessionTag !== UNSET && this.#sessionTag !== sessionId) {
       this.resetForNewSession();
+      return true;
     }
     this.#sessionTag = sessionId;
+    return false;
   }
 
   get size(): number {

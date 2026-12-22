@@ -34,7 +34,7 @@ mobile/
 | Comando | Qué hace |
 |---|---|
 | `npm start` | Metro / Expo dev server |
-| `npm test` | Jest (i18n, placeholder, login, session-store, api-client, gate MOB-S10) |
+| `npm test` | Jest (i18n, placeholder, login, session-store, api-client, gate MOB-S10, ticketing/adjuntos y purga MOB-001) |
 | `npm run lint` | ESLint flat (eslint-config-expo + `@typescript-eslint/no-explicit-any: error`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run generate:api-client` | Regenera `src/api-client/schema.ts` desde el fixture |
@@ -62,6 +62,74 @@ módulo (AGENTS.md §5, gate ESLint MOB-S10).
   un refresher registrado por `src/features/auth` (rompe el ciclo de imports).
 - `createInMemorySessionStore()` y un adaptador de almacenamiento inyectable permiten
   testear sin Keychain real (`expo-secure-store` está mockeado en `jest.setup.ts`).
+
+## Almacenamiento local: adjuntos y backup del SO (spec 017)
+
+### MOB-001 — purga de adjuntos al cambiar de sesión
+
+El contenido de los adjuntos se materializa en `Paths.cache`
+(`attachment-transfer.saveToCache`). Es caché privada de la app, **pero el cierre
+de sesión no borra disco por sí solo**: `signOut`/`onSessionExpired` limpian
+`sessionStore` y la caché de consultas (`TicketingQueryCache.syncSession`). Por
+eso la misma transición de sesión que purga las consultas arrastra
+`purgeAttachmentCache()` (en `ticketing-context.tsx`; MASVS-STORAGE-1):
+
+- **Registro exacto**: cada nombre que el módulo escribe queda en un `Set` en
+  memoria (se registra ANTES de escribir, para cubrir escrituras parciales) y se
+  borra primero.
+- **Barrido por namespace**: además se lista `Paths.cache` y se elimina solo lo
+  que tiene la forma exacta de `safeCacheFileName`
+  (`isAttachmentCacheFileName`: dos tokens saneados unidos por `--`). Cubre los
+  huérfanos de un proceso anterior (el registro es memoria) y el caso raro de
+  una escritura que termina justo después de la purga — se recupera en la
+  siguiente transición.
+- La purga **nunca lanza ni bloquea el logout** (cada borrado es best-effort) y
+  no toca ficheros ajenos al namespace ni subdirectorios.
+- El barrido se ejecuta en TODO transición observable por el provider (login,
+  logout, expiración, cambio de usuario), no solo en el logout.
+- Tests: `__tests__/attachment-cache-purge.test.tsx` (`expo-file-system`
+  mockeado con directorio falso). La purga real en dispositivo sigue siendo
+  `PENDING_DYNAMIC_TEST`.
+
+### MOB-002 — backup del SO (`app.json`)
+
+**Android**: `"android": { "allowBackup": false }`. Es clave declarativa del
+config de Expo (SDK 58, `config/app → android.allowBackup`: «if this is set to
+false, no backup or restore of the application will ever be performed»), y
+desactiva a la vez el Auto Backup a Google Drive y el device-to-device transfer.
+
+- Se descartó la alternativa `dataExtractionRules` / `fullBackupContent`: **no
+  son claves del app config de Expo**. Exigirían un recurso XML nativo
+  (`res/xml/*`), es decir, prebuild mantenido o un config plugin propio — más
+  superficie y sin ganancia sobre `allowBackup: false` (AGENTS.md §9: cero deps
+  nuevas).
+- Contexto del baseline: el Auto Backup de Android **ya excluye siempre** el
+  directorio de `getCacheDir()` (donde vive `Paths.cache`), así que los
+  adjuntos nunca fueron candidatos de backup; `allowBackup: false` cierra el
+  resto del data dir (SharedPreferences, `files/`, bases de datos) — defensa en
+  profundidad.
+- Al estar el backup desactivado, la exclusión de `SecureStore` que hace el
+  config plugin de `expo-secure-store` (`configureAndroidBackup`, por defecto
+  `true`) queda subordinada: no se añade el plugin a `plugins` en esta spec.
+
+**iOS**: no se añade ninguna clave a `ios.infoPlist`, y no por olvido: **no
+existe clave de Info.plist que excluya una ruta del backup de iCloud/iTunes** —
+la exclusión es por fichero (`URLResourceValues.isExcludedFromBackup`, API
+nativa) y no es configurable declarativamente desde `app.json`. No hace falta
+para este feature: `Paths.cache` resuelve en iOS a `Library/Caches`
+(`expo-modules-core`: `AppContextConfig.cacheDirectory` =
+`FileManager.default.urls(for: .cachesDirectory …)`), directorio que la política
+de backup de Apple **no copia** por diseño.
+
+- **Restricción registrada**: si algún día se escribiera contenido de negocio
+  fuera de `Paths.cache` (p. ej. `Paths.document`), ese fichero SÍ entraría en
+  el backup de iCloud y exigiría código nativo o config plugin para excluirlo.
+  La app debe seguir escribiendo adjuntos únicamente en la caché.
+
+**`PENDING_DYNAMIC_TEST`**: el manifiesto/Info.plist *efectivo* solo puede
+comprobarse en el primer build nativo (`expo prebuild` + APK/IPA). `app.json` y
+`expo export` no lo materializan, así que en esta spec MOB-002 queda como
+**config declarada**, nunca como manifest verificado.
 
 ## API base URL
 

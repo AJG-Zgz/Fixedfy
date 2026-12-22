@@ -134,7 +134,10 @@ public sealed class CategoriesEndpointsTests
         Assert.Equal(TaxonomyTestSupport.TenantA, audit.TenantId);
         Assert.Equal(adminUserId, audit.ActorId);
         Assert.Equal(id.ToString(), audit.EntityId);
-        Assert.Contains("Redes", audit.Diff, StringComparison.Ordinal);
+        // BE-AUD-01 (017): el nombre es TEXTO LIBRE del usuario — el diff lleva su LONGITUD
+        // (patrón bodyLength) y JAMÁS el contenido.
+        Assert.Contains("\"nameLength\":5", audit.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("Redes", audit.Diff, StringComparison.Ordinal);
     }
 
     [Theory]

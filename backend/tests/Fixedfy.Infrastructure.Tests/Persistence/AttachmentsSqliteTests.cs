@@ -135,6 +135,36 @@ public sealed class AttachmentsSqliteTests
         Assert.Empty(reloaded!.Attachments);
     }
 
+    /// <summary>DB-005 (spec 017): doble <c>GetAsync</c> de la MISMA raíz en el MISMO scope
+    /// (contexto compartido por petición). La segunda lectura re-lee los adjuntos persistidos
+    /// (tracked, mismas instancias) y los hidrataría OTRA VEZ en <c>_attachments</c>; el dedup
+    /// por Id del <c>Hydrate</c> evita que la proyección del detalle duplique filas idénticas.</summary>
+    [Fact]
+    public async Task GetAsync_TwiceInSameScope_DoesNotDuplicateHydratedAttachments()
+    {
+        await using var fixture = LifecycleSqliteFixture.Create();
+        var (incidentId, tenant) = await SeedIncidentWithAttachmentAsync(fixture, TenantA);
+
+        await using var context = fixture.CreateContext(new FakeTenantContext(tenant));
+        var repository = new EfIncidentRepository(context);
+
+        var first = await repository.GetAsync(incidentId, TicketingOrganizationId.From(tenant));
+        Assert.NotNull(first);
+        Assert.Single(first!.Attachments);
+
+        var second = await repository.GetAsync(incidentId, TicketingOrganizationId.From(tenant));
+
+        // Identity map: la raíz ya estaba tracked (misma instancia) y la colección NO crece.
+        Assert.Same(first, second);
+        Assert.Single(second!.Attachments);
+        var distinctAttachmentIds = second.Attachments
+            .Select(attachment => attachment.Id.Value)
+            .Distinct()
+            .ToList();
+        Assert.Single(distinctAttachmentIds);
+        Assert.Equal(second.Attachments.Single().Id.Value, distinctAttachmentIds[0]);
+    }
+
     /// <summary>Comentarios (007) y adjuntos (008) conviven en la MISMA raíz: la re-carga
     /// hidrata AMBAS colecciones privadas sin interferencia.</summary>
     [Fact]

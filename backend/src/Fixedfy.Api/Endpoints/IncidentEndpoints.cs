@@ -5,6 +5,8 @@ using Fixedfy.Api.Contracts;
 using Fixedfy.Api.Setup;
 using Fixedfy.Application.Identity;
 using Fixedfy.Application.Identity.Authorization;
+using Fixedfy.Application.Identity.Ports;
+using Fixedfy.Application.Identity.Security;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Ticketing;
 using Fixedfy.Application.Ticketing.Commands;
@@ -15,6 +17,7 @@ using Fixedfy.Domain.Ticketing;
 using Fixedfy.Domain.Ticketing.ValueObjects;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Fixedfy.Api.Endpoints;
 
@@ -154,6 +157,8 @@ public static class IncidentEndpoints
         // Content-Length y límite de buffer por sección — ver UploadAttachmentAsync) y compone el
         // 201 con el email del uploader por IUserDirectory (D8). Location apunta al recurso de
         // negocio creado (patrón del comentario 007); la clave de storage JAMÁS se expone (D4).
+        // Spec 017 (BE-DO-01): rate limit de subida por actor → 429 con Retry-After
+        // (ver UploadAttachmentAsync).
         incidents.MapPost("/{id:guid}/attachments", UploadAttachmentAsync)
             .RequireAuthorization(Permissions.IncidentComment)
             .WithName("createIncidentAttachment")
@@ -165,7 +170,8 @@ public static class IncidentEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return app;
     }
@@ -416,6 +422,19 @@ public static class IncidentEndpoints
     /// Sin exactamente un part <c>file</c> → 400 <c>ValidationFailed</c> (forma del contrato,
     /// misma forma que el pipeline FluentValidation). El orden de errores de negocio
     /// (404 → 403 → 409 → cuota → 413/415) lo aplica el handler de Application.
+    /// <para>
+    /// <b>Rate limit (spec 017, BE-DO-01)</b>: ANTES de leer el cuerpo multipart se aplica la
+    /// partición por ACTOR (claim <c>sub</c> — jamás un valor del cliente) con el patrón 003/004
+    /// (<see cref="RateLimitGate"/> + <see cref="IRateLimiter"/>, ventana deslizante
+    /// fail-closed): excedida → 429 con <c>Retry-After</c> y ProblemDetails ES/EN (el MISMO
+    /// contrato 429 de Identity, código <c>RateLimitExceeded</c> — reuso decidido en 017);
+    /// almacén caído → el mismo gate deviene el 503 fail-closed de Identity. El control vive en
+    /// el borde HTTP y antes del buffer del multipart (posición óptima API4:2023; la lógica de
+    /// negocio no se toca). Los valores viven en
+    /// <see cref="AttachmentRateLimitOptions"/> (10/min/actor por defecto), donde también queda
+    /// documentada la recomendación de un limiter HTTP global para los endpoints de negocio en
+    /// una spec futura (NO implementado en 017).
+    /// </para>
     /// </summary>
     private static async Task<IResult> UploadAttachmentAsync(
         Guid id,
@@ -426,6 +445,28 @@ public static class IncidentEndpoints
         if (!TryGetActor(httpContext.User, out var actorId))
         {
             await TenancyProblemWriter.WriteAsync(httpContext, AuthErrors.NoActiveMembership);
+            return Results.Empty;
+        }
+
+        // Rate limit de subida por actor (BE-DO-01): partición ventana deslizante sobre el sub.
+        // Fail-closed (el gate devuelve RateLimiterUnavailable ante almacén caído → 503 del
+        // writer); el 429 lleva Retry-After con la ventana de la partición.
+        var rateLimitOptions = httpContext.RequestServices
+            .GetRequiredService<IOptions<AttachmentRateLimitOptions>>().Value;
+        var limiter = httpContext.RequestServices.GetRequiredService<IRateLimiter>();
+        var rateLimitError = await RateLimitGate.EnforceAsync(
+            limiter,
+            [new RateLimitPartition(
+                $"ratelimit:attachments:upload:{actorId}",
+                rateLimitOptions.MaxUploadsPerMinute,
+                rateLimitOptions.Window)],
+            cancellationToken);
+        if (rateLimitError is not null)
+        {
+            await TenancyProblemWriter.WriteAsync(
+                httpContext,
+                rateLimitError.Value,
+                rateLimitError.Value == AuthErrors.RateLimitExceeded ? rateLimitOptions.Window : null);
             return Results.Empty;
         }
 

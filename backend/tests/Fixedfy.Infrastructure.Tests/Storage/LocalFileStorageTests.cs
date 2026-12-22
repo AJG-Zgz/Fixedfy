@@ -1,4 +1,5 @@
 using Fixedfy.Application.Storage;
+using Fixedfy.Domain.Ticketing.ValueObjects;
 using Fixedfy.Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -81,6 +82,50 @@ public sealed class LocalFileStorageTests : IDisposable
             NullLogger<LocalFileStorage>.Instance);
 
         Assert.False(await sut.TestConnectionAsync());
+    }
+
+    /// <summary>BE-STOR-01 (spec 017): el mapa de extensiones cubre la allowlist D3 COMPLETA —
+    /// para CADA content-type permitido (incluidos docx/xlsx/csv, que antes nacían «.bin») la
+    /// clave del objeto lleva la extensión segura esperada, nunca «.bin».</summary>
+    [Fact]
+    public async Task LocalFileStorage_Save_AllowsMappedExtensionForEveryAllowlistedContentType()
+    {
+        var expectedByContentType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["application/pdf"] = ".pdf",
+            ["image/png"] = ".png",
+            ["image/jpeg"] = ".jpg",
+            ["image/gif"] = ".gif",
+            ["image/webp"] = ".webp",
+            ["text/plain"] = ".txt",
+            ["text/csv"] = ".csv",
+            ["application/zip"] = ".zip",
+            ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = ".docx",
+            ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = ".xlsx",
+        };
+
+        // La lista de partida es la allowlist D3 de Domain (misma fuente que la validación de
+        // subida): si Domain añade un tipo sin mapeo, este test falla y el «.bin» no vuelve.
+        Assert.Superset(expectedByContentType.Keys.ToHashSet(), StoredContentType.AllowedValues.ToHashSet());
+
+        foreach (var contentType in StoredContentType.AllowedValues)
+        {
+            var storageKey = await _sut.SaveAsync(new MemoryStream([1, 2, 3]), contentType);
+
+            var extension = Path.GetExtension(storageKey);
+            Assert.Equal(expectedByContentType[contentType], extension);
+            Assert.NotEqual(".bin", extension);
+        }
+    }
+
+    /// <summary>Complemento del mapa BE-STOR-01: un tipo FUERA de la allowlist sigue cayendo en
+    /// «.bin» (fail-closed cosmético; la validación real de tipos vive en Application/D3).</summary>
+    [Fact]
+    public async Task LocalFileStorage_Save_UnknownContentTypeFallsBackToBin()
+    {
+        var storageKey = await _sut.SaveAsync(new MemoryStream([1, 2, 3]), "application/x-unknown");
+
+        Assert.Equal(".bin", Path.GetExtension(storageKey));
     }
 
     public void Dispose()

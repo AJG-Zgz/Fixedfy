@@ -47,7 +47,9 @@ public class TaxonomyAuditingBehaviorTests
         entry.TenantId.Should().Be(TestTenants.TenantA);
         entry.ActorId.Should().Be(Actor);
         entry.OccurredAt.Should().Be(Now);
-        entry.Diff.Should().Contain("Software");
+        // BE-AUD-01 (017): el nombre es texto libre del usuario — el diff lleva su LONGITUD.
+        entry.Diff.Should().Contain("\"nameLength\":8"); // "Software" → 8
+        entry.Diff.Should().NotContain("Software");
     }
 
     [Fact]
@@ -103,6 +105,42 @@ public class TaxonomyAuditingBehaviorTests
 
         var entry = _audit.Entries.Should().ContainSingle().Subject;
         entry.Action.Should().Be("CategoryUpdateFailed");
+        entry.Diff.Should().Contain("Category.DuplicateName");
+        // BE-AUD-01 (017): el intento fallido registra la LONGITUD del nombre pedido, jamás el
+        // texto (que es libre del usuario — hostil potencial).
+        entry.Diff.Should().Contain("\"nameLength\":8"); // "Hardware" → 8
+        entry.Diff.Should().NotContain("Hardware");
+    }
+
+    /// <summary>BE-AUD-01 (017): el diff del intento fallido de update JAMÁS porta el nombre ni
+    /// la descripción del usuario (texto libre) — solo sus longitudes.</summary>
+    [Fact]
+    public async Task Handle_UpdateFailed_NeverCarriesUserFreeTextInDiff()
+    {
+        const string duplicateName = "CATEGORIA-DUPLICADA-SECRETA";
+        const string freeDescription = "DESCRIPCION-LIBRE-CON-DATOS-SENSIBLES-<script>";
+
+        var renamed = TestTaxonomy.Category("Software", TestTenants.TenantA);
+        var other = TestTaxonomy.Category(duplicateName, TestTenants.TenantA); // colisión → 409
+        _categories.SeedCommitted([renamed, other]);
+
+        var handler = new UpdateCategoryCommandHandler(_categories, _tenant, _clock, _publisher);
+        var command = new UpdateCategoryCommand(Actor, renamed.Id.Value, Name: duplicateName, Description: freeDescription);
+        var response = await handler.Handle(command, default);
+        response.IsFailure.Should().BeTrue(); // la carrera del test depende del fallo
+
+        await Behavior<UpdateCategoryCommand, Fixedfy.Domain.Common.Result<Fixedfy.Application.Ticketing.Commands.UpdatedCategory>>()
+            .Handle(command, () => Task.FromResult(response), default);
+
+        var entry = _audit.Entries.Should().ContainSingle().Subject;
+        entry.Action.Should().Be("CategoryUpdateFailed");
+        Assert.NotNull(entry.Diff);
+        Assert.DoesNotContain(duplicateName, entry.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain(freeDescription, entry.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("CATEGORIA-DUPLICADA", entry.Diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("DESCRIPCION-LIBRE", entry.Diff, StringComparison.Ordinal);
+        Assert.Contains("\"nameLength\"", entry.Diff, StringComparison.Ordinal);
+        Assert.Contains("\"descriptionLength\"", entry.Diff, StringComparison.Ordinal);
         entry.Diff.Should().Contain("Category.DuplicateName");
     }
 
@@ -207,6 +245,9 @@ public class TaxonomyAuditingBehaviorTests
         var entry = _audit.Entries.Should().ContainSingle().Subject;
         entry.Action.Should().Be("PriorityCreateFailed");
         entry.Diff.Should().Contain("Priority.DuplicateName");
+        // BE-AUD-01 (017): el nombre pedido es texto libre del usuario — solo su longitud.
+        entry.Diff.Should().Contain("\"nameLength\":7"); // "Urgente" → 7
+        entry.Diff.Should().NotContain("Urgente");
     }
 
     [Fact]

@@ -30,12 +30,15 @@ export {
   canUploadAttachments,
   guessAttachmentContentType,
   IMAGE_PREVIEW_MIME_TYPES,
+  isAttachmentCacheFileName,
   isPreviewableImage,
   safeCacheFileName,
 } from './incident-attachments';
 export {
+  attachmentCacheFileNames,
   attachmentTransfer,
   createAttachmentTransfer,
+  purgeAttachmentCache,
   type AttachmentDownloadApi,
   type AttachmentTransfer,
   type SavedAttachment,
