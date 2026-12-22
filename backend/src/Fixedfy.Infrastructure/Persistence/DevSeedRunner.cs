@@ -21,7 +21,10 @@ public static class DevSeedData
     /// <summary>Contraseña de desarrollo documentada en AGENTS.md §8. SOLO Development/Test.</summary>
     public const string AdminPasswordDevelopmentOnly = "Admin123!";
 
-    /// <summary>Organización estable del seed de desarrollo (migración AddTenancySchema: H4/H5).</summary>
+    /// <summary>
+    /// Organización estable del seed de desarrollo (id fijado por <see cref="DevSeedRunner"/> al
+    /// provisionar; la migración AddTenancySchema ya no siembra datos — DB-001, spec 017).
+    /// </summary>
     public static readonly Guid TenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
     /// <summary>Nombre visible de la organización del seed (slug: <see cref="TenantSlug"/>).</summary>
@@ -43,10 +46,11 @@ public static class DevSeedGate
 }
 
 /// <summary>
-/// Runner del paso de seed de desarrollo (tareas 4.5 y 003/DB-01). Materializa de forma
-/// IDEMPOTENTE el tenant de desarrollo completo: organización <c>test-tenant</c> (id estable,
-/// insertado por la migración <c>AddTenancySchema</c>), usuario <c>admin@fixedfy.test</c> y su
-/// membership <c>TenantAdmin</c>/<c>Active</c>, en UN solo <c>SaveChanges</c>. El alojamiento como
+/// Runner del paso de seed de desarrollo (tareas 4.5 y 003/DB-01; DB-001 de la spec 017). Materializa
+/// de forma IDEMPOTENTE el tenant de desarrollo completo: organización <c>test-tenant</c> (id
+/// estable <see cref="DevSeedData.TenantId"/>, fijado aquí sobre la raíz Added — la migración
+/// <c>AddTenancySchema</c> ya NO siembra datos), usuario <c>admin@fixedfy.test</c> y su membership
+/// <c>TenantAdmin</c>/<c>Active</c>, en UN solo <c>SaveChanges</c>. El alojamiento como
 /// <c>IHostedService</c> vive en Api (adaptador <c>DevSeedHostedService</c>): Infrastructure no
 /// referencia Hosting.Abstractions (sin dependencia nueva).
 /// </summary>
@@ -163,8 +167,8 @@ public sealed class DevSeedRunner
                     passwordHasher.Hash(DevSeedData.AdminPasswordDevelopmentOnly));
 
                 // Spec 003, ola 2 (H4): `User.Create` ya no lleva tenantId — el tenant vive SOLO en
-                // la membership (la migración AddTenancySchema insertó la organización del seed con
-                // id estable DevSeedData.TenantId; aquí solo se enlaza el usuario a ella).
+                // la membership (el seed provisiona la organización con id estable
+                // DevSeedData.TenantId; aquí solo se enlaza el usuario a ella).
                 var created = Fixedfy.Domain.Identity.User.Create(email, passwordHash, clock);
                 if (created.IsFailure)
                 {
@@ -183,16 +187,18 @@ public sealed class DevSeedRunner
             var membershipNeeded = userAdded ||
                 !dbContext.Memberships.Any(membership => membership.UserId == user!.Id);
 
-            var organizationAdded = false;
             if (organization is null)
             {
-                // El id ESTABLE (1111…-1111…) lo inserta la migración AddTenancySchema
-                // (InsertData, H5). Este camino solo se recorre cuando la BD no pasó por la
-                // migración (bases de prueba con EnsureCreated): el id lo genera el dominio.
+                // DB-001 (spec 017): la migración AddTenancySchema YA NO siembra la organización
+                // (InsertData retirado): la BD fresh migrada llega SIN organizaciones y este runner
+                // es su única fuente. El id ESTABLE (1111…-1111…) se fija AQUÍ (antes de crear
+                // ninguna hija: la membership lleva OrganizationId al crearse), de modo que
+                // DevSeedTenantContext (y DevSeedData.TenantId) coinciden con la org y la
+                // comprobación de idempotencia por el filtro global sigue siendo válida.
                 var provisioned = Fixedfy.Domain.Identity.Organization.Provision(
                     DevSeedData.OrganizationName,
                     DevSeedData.TenantSlug,
-                    membershipNeeded ? user.Id : null,
+                    null,
                     clock);
                 if (provisioned.IsFailure)
                 {
@@ -201,9 +207,16 @@ public sealed class DevSeedRunner
                 }
 
                 organization = provisioned.Value;
-                organizationAdded = true;
+
+                // El id estable se fija sobre la instancia DETACHED (Entry sin trackear) ANTES del
+                // alta: así la PK nace con el valor final y ninguna hija puede capturar un id
+                // distinto del definitivo.
+                dbContext.Entry(organization).Property(entity => entity.Id).CurrentValue =
+                    Fixedfy.Domain.Identity.ValueObjects.OrganizationId.From(DevSeedData.TenantId);
+                dbContext.Organizations.Add(organization);
             }
-            else if (membershipNeeded)
+
+            if (membershipNeeded)
             {
                 // El usuario existía pero no pertenece a la organización (p. ej. BD previa a
                 // spec 003): la membership la crea la RAÍZ del agregado (hijas solo vía raíz).
@@ -225,11 +238,8 @@ public sealed class DevSeedRunner
                 dbContext.Users.Add(user);
             }
 
-            if (organizationAdded)
-            {
-                // La raíz arrastra a sus hijas (colección backing trackeada por EF).
-                dbContext.Organizations.Add(organization);
-            }
+            // (La organización, si se provisionó, ya fue dada de alta con su id estable; la raíz
+            // arrastra a sus hijas — colección backing trackeada por EF.)
 
             // Boundary transaccional único (mismo criterio que el provisioning de spec 003, H3):
             // usuario + organización + membership se confirman en UN solo commit.

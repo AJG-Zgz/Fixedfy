@@ -360,6 +360,48 @@ public sealed class InMemoryIncidentStatusGuard(IIncidentRepository repository) 
     }
 }
 
+/// <summary>
+/// Guard de asignación falso (puerto de 017/BE-INTEG-01) sobre el repositorio en memoria:
+/// verifica que la fila SIGUE sin asignar (id + organización + «AssignedTo IS NULL»), como un
+/// <c>UPDATE … WHERE AssignedTo IS NULL</c> que encontrara la fila libre. El estado «ya asignada
+/// en BD» se modela en un registro PROPIO de ids confirmados (el fake comparte INSTANCIAS entre
+/// repositorio y handler, de modo que el agregado ya mutado no puede servir de fila «antes del
+/// update»). El gancho <see cref="ConflictsToReturn"/> simula que OTRA petición ganó la carrera
+/// (0 filas afectadas) durante las siguientes N llamadas: el handler debe responder el MISMO
+/// código 409 de D7 y no publicar eventos.
+/// </summary>
+public sealed class InMemoryIncidentAssigneeGuard(IIncidentRepository repository) : IIncidentAssigneeGuard
+{
+    /// <summary>Ids de incidencias cuya fila CONFIRMADA ya tiene asignado (simula la BD).</summary>
+    private readonly HashSet<Guid> _committedAssignments = [];
+
+    /// <summary>Las siguientes N llamadas devuelven <see langword="false"/> (conflicto paralelo).</summary>
+    public int ConflictsToReturn { get; set; }
+
+    public int Calls { get; private set; }
+
+    public async Task<bool> SaveWithAssigneeGuardAsync(Incident incident, CancellationToken cancellationToken = default)
+    {
+        Calls++;
+
+        if (ConflictsToReturn > 0)
+        {
+            ConflictsToReturn--;
+            return false;
+        }
+
+        // La fila confirmada de BD sigue sin asignar ⇒ el update condicional gana (1 fila).
+        var persisted = await repository.GetAsync(incident.Id, incident.OrganizationId, cancellationToken);
+        if (persisted is null || _committedAssignments.Contains(incident.Id.Value))
+        {
+            return false;
+        }
+
+        _committedAssignments.Add(incident.Id.Value);
+        return true;
+    }
+}
+
 /// <summary>Fábrica de agregados <see cref="Incident"/> para preparar estado de test.</summary>
 public static class TestIncidents
 {

@@ -383,6 +383,10 @@ public sealed class AuthEndpointsTests
         var hasher = services.GetRequiredService<Fixedfy.Domain.Identity.IPasswordHasher>();
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
 
+        // DB-001: la migración ya no siembra la organización test-tenant (id estable) — la
+        // garantiza el helper compartido (los hosts de prueba corren con Database:Seed=false).
+        await TestTenantSeed.EnsureTestTenantAsync(db, clock);
+
         // Ola 2 (H4/D4): el usuario no lleva tenant; la membership de abajo es la única fuente.
         var user = User.Create(
             Email.Create(email).Value,
@@ -394,7 +398,7 @@ public sealed class AuthEndpointsTests
 
         // Spec 003 (D4): el login resuelve el tenant EXCLUSIVAMENTE desde la Membership activa.
         // La semilla de pruebas crea la membership Active del usuario en la organización del seed
-        // (el backfill de la migración AddTenancySchema ya deja la organización con id estable).
+        // (el helper TestTenantSeed la deja con id estable; la migración ya no la siembra — DB-001).
         var organization = await db.Organizations
             .Include(organization => organization.Memberships)
             .SingleAsync(organization => organization.Id == OrganizationId.From(TenantA));

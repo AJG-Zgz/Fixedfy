@@ -11,8 +11,9 @@ using DateTimeProvider = Fixedfy.Domain.Abstractions.IDateTimeProvider;
 namespace Fixedfy.Application.Ticketing.Commands;
 
 /// <summary>
-/// Asignación de una incidencia, MANUAL o ROUND-ROBIN (spec 007, US-2/D3/D7): <c>POST
-/// /api/v1/incidents/{id}/assign {assignee-id | auto}</c>. El permiso <c>Incident:Assign</c> lo
+/// Asignación de una incidencia, MANUAL o ROUND-ROBIN (spec 007, US-2/D3/D7; guard de
+/// concurrencia spec 017/BE-INTEG-01): <c>POST /api/v1/incidents/{id}/assign
+/// &#123;assignee-id | auto&#125;</c>. El permiso <c>Incident:Assign</c> lo
 /// aplica la política de Api como primera barrera (T4) y este handler como segunda (AGENTS §14:
 /// la autorización se re-valida en el Command).
 /// </summary>
@@ -42,11 +43,13 @@ namespace Fixedfy.Application.Ticketing.Commands;
 /// <c>mod</c> tamaño del pool → asignado.</item>
 /// <item><b>Domain</b>: <see cref="Incident.Assign"/> (forma + exclusividad + evento
 /// <c>IncidentAssigned</c>).</item>
-/// <item><b>Persistencia</b>: commit NORMAL del repositorio (un solo SaveChanges del caso de
-/// uso). DECISIÓN DOCUMENTADA (MVP): la exclusividad la arbitra Domain
-/// (<c>AlreadyAssigned</c>) + la petición única; un guard condicional
-/// <c>WHERE AssignedTo IS NULL</c> sería más fuerte y queda registrado como mejora (el test de
-/// concurrencia de asignación NO es obligatorio en 007).</item>
+/// <item><b>Persistencia CON GUARD (spec 017, BE-INTEG-01)</b>: commit condicional
+/// <c>UPDATE … WHERE Id AND OrganizationId AND AssignedTo IS NULL</c> — el patrón probado del
+/// status guard de 007. La exclusividad queda arbitrada por la BASE DE DATOS: la perdedora de
+/// una carrera paralela afecta 0 filas → el MISMO 409
+/// <see cref="IncidentErrors.ConcurrentAssignment"/> (código <c>Incident.AlreadyAssigned</c>,
+/// D7), sin estado corrupto y SIN publicar eventos (nada ocurrió). Esto sustituye la decisión
+/// MVP de 007 (Domain + petición única), que quedaba registrada como mejora.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -76,6 +79,7 @@ public sealed class AssignIncidentCommandValidator : AbstractValidator<AssignInc
 
 public sealed class AssignIncidentCommandHandler(
     IIncidentRepository incidents,
+    IIncidentAssigneeGuard assigneeGuard,
     IAgentPoolResolver agentPool,
     IAssignmentCounter assignmentCounter,
     ITenantPermissionReader permissions,
@@ -166,9 +170,15 @@ public sealed class AssignIncidentCommandHandler(
             return Result.Failure<Incident>(assignResult.Error);
         }
 
-        // Persistencia normal (decisión documentada: Domain + petición única arbitran la
-        // exclusividad en MVP; guard WHERE AssignedTo IS NULL registrado como mejora).
-        await incidents.SaveChangesAsync(cancellationToken);
+        // Persistencia CON GUARD (spec 017, BE-INTEG-01): UPDATE condicional … WHERE AssignedTo
+        // IS NULL. 0 filas ⇒ la perdedora de una carrera paralela: MISMO 409 AlreadyAssigned,
+        // sin estado corrupto y sin publicar eventos (nada ocurrió — patrón del status guard).
+        var saved = await assigneeGuard.SaveWithAssigneeGuardAsync(incident, cancellationToken);
+        if (!saved)
+        {
+            incident.ClearDomainEvents(); // higiene: los eventos de la asignación no aplicada no viajan
+            return Result.Failure<Incident>(IncidentErrors.ConcurrentAssignment);
+        }
 
         await PublishDomainEventsAsync(incident, cancellationToken);
 

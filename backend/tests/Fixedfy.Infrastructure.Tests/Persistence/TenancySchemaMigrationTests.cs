@@ -8,21 +8,20 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 namespace Fixedfy.Infrastructure.Tests.Persistence;
 
 /// <summary>
-/// Tarea 003/DB-01 (H4/H5): la migración <c>AddTenancySchema</c> se aplica REALMENTE (SQLite con
-/// <c>MigrateAsync</c>, no <c>EnsureCreated</c>) y materializa el traslado del tenant del seed:
-/// organización <c>test-tenant</c> con id estable <c>11111111-1111-1111-1111-111111111111</c> y
-/// SIN memberships (el id del usuario del seed se genera en runtime; las memberships las completa
-/// el seed idempotente — desviación de T2 aceptada por el orquestador). Los índices únicos
+/// Tarea 003/DB-01 (H4) + DB-001 (spec 017): la migración <c>AddTenancySchema</c> se aplica REALMENTE
+/// (SQLite con <c>MigrateAsync</c>, no <c>EnsureCreated</c>) y <b>NO siembra datos</b>: una BD fresh
+/// migrada queda con <c>Organizations</c> a cero filas (el tenant de desarrollo lo crea el seed
+/// idempotente <c>DevSeedRunner</c> en runtime, exclusivamente en sandbox). Los índices únicos
 /// globales creados POR LA MIGRACIÓN arbitran slug y membership por usuario. La validación en
 /// Postgres/SQL Server reales vive en <see cref="TenancySchemaDualDatabaseTests"/>.
 /// </summary>
 public sealed class TenancySchemaMigrationTests
 {
-    /// <summary>Id estable de la organización del seed (DevSeedData.TenantId / H5).</summary>
-    private static readonly Guid SeedTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    /// <summary>Slug del tenant del seed (DevSeedData.TenantSlug): la migración NO lo inserta.</summary>
+    private const string SeedTenantSlug = "test-tenant";
 
     [Fact]
-    public async Task Migration_AppliesOnSqlite_AndBackfillsSeedOrganization()
+    public async Task Migration_AppliesOnSqlite_LeavesZeroOrganizationsOnFreshDatabase()
     {
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
@@ -30,16 +29,11 @@ public sealed class TenancySchemaMigrationTests
 
         await db.Database.MigrateAsync();
 
-        // H5: la organización del seed existe con id estable y slug correcto.
-        var organization = await db.Organizations.SingleAsync();
-        Assert.Equal(SeedTenantId, organization.Id.Value);
-        Assert.Equal(DevSeedData.TenantSlug, (string)organization.Slug);
-        Assert.Equal(DevSeedData.OrganizationName, organization.Name);
-        Assert.True(organization.IsActive);
-
-        // Sin memberships: el seed las completa en runtime (DevSeedRunner). La carga por
-        // navegación no aplica query filters, así que la comprobación es válida sin contexto.
-        Assert.Empty(organization.Memberships);
+        // DB-001 (spec 017): TODAS las migraciones aplicadas sobre BD fresh ⇒ cero organizaciones
+        // (el seed de desarrollo vive EXCLUSIVAMENTE en DevSeedRunner, gateado por entorno) y,
+        // por tanto, cero memberships.
+        Assert.Equal(0, await db.Organizations.CountAsync());
+        Assert.Equal(0, await db.Memberships.IgnoreQueryFilters().CountAsync());
     }
 
     /// <summary>F-05: el índice único creado por la migración arbitra el slug duplicado.</summary>
@@ -51,9 +45,19 @@ public sealed class TenancySchemaMigrationTests
         await using var db = CreateContext(connection);
 
         await db.Database.MigrateAsync();
+
+        var organization = Organization.Provision(
+            "Primera Org",
+            SeedTenantSlug,
+            null,
+            new TestClock()).Value;
+        db.Organizations.Add(organization);
+        await db.SaveChangesAsync();
+
+        // MISMO slug que la primera: la restricción lo rechaza en el esquema.
         db.Organizations.Add(Organization.Provision(
             "Otra Org",
-            DevSeedData.TenantSlug, // MISMO slug que la fila del traslado
+            SeedTenantSlug,
             null,
             new TestClock()).Value);
 
@@ -75,7 +79,11 @@ public sealed class TenancySchemaMigrationTests
             Fixedfy.Domain.Identity.ValueObjects.PasswordHash.CreateFromHash("hash"),
             new TestClock()).Value;
 
-        var organization = await db.Organizations.SingleAsync();
+        var organization = Organization.Provision(
+            "Primera Org",
+            "primera-org",
+            null,
+            new TestClock()).Value;
         Assert.True(organization.AddMembership(
             user.Id,
             Fixedfy.Domain.Identity.ValueObjects.Role.TenantAdmin,
@@ -84,7 +92,8 @@ public sealed class TenancySchemaMigrationTests
             new TestClock()).IsSuccess);
 
         db.Users.Add(user);
-        // La membership ya está trackeada a través del agregado cargado (la colección privada
+        db.Organizations.Add(organization);
+        // La membership ya está trackeada a través del agregado añadido (la colección privada
         // de la raíz): re-add de la organización duplicaría la fila (slug/PK ya en BD).
         await db.SaveChangesAsync();
 

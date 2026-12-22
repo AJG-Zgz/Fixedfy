@@ -402,6 +402,9 @@ public static class InfrastructureServiceCollectionExtensions
         // Spec 007 (T3): puertos del ciclo de vida — el orquestador ya ratificó que los 361
         // fails de Api.Tests son por DI pendiente de estos registros (patrón de 006).
         services.AddScoped<IIncidentStatusGuard, EfIncidentStatusGuard>();   // US-1: UPDATE condicional
+        // Spec 017 (BE-INTEG-01): guardia de asignación — el MISMO patrón condicional del status
+        // guard aplicado a la carrera de asignaciones paralelas (arbitraje real en BD).
+        services.AddScoped<IIncidentAssigneeGuard, EfIncidentAssigneeGuard>(); // US-2: WHERE AssignedTo IS NULL
         services.AddScoped<IAgentPoolResolver, EfAgentPoolResolver>();       // US-2: pool D3
         services.AddScoped<IAssignmentCounter, EfAssignmentCounter>();       // US-2: round-robin D3
         services.AddScoped<ITenantRoleReader, EfTenantRoleReader>();         // US-1: matriz D2

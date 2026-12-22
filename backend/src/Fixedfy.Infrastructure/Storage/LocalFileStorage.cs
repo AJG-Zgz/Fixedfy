@@ -12,6 +12,11 @@ public sealed class LocalFileStorage : IFileStorage
 {
     private const int BufferSize = 81920;
 
+    // BE-STOR-01 (spec 017): el mapa cubre la allowlist D3 COMPLETA
+    // (StoredContentType.AllowedValues — la lista la fija Domain.Ticketing y Application la
+    // re-verifica por magic bytes): antes los adjuntos docx/xlsx/csv nacían como «.bin». La
+    // extensión es SOLO cosmética del proveedor local (la clave sigue siendo opaca y la
+    // descarga usa el Content-Type canónico persistido, jamás la extensión).
     private static readonly IReadOnlyDictionary<string, string> SafeExtensions =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -21,7 +26,10 @@ public sealed class LocalFileStorage : IFileStorage
             ["image/gif"] = ".gif",
             ["application/pdf"] = ".pdf",
             ["text/plain"] = ".txt",
+            ["text/csv"] = ".csv",
             ["application/zip"] = ".zip",
+            ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = ".docx",
+            ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = ".xlsx",
         };
 
     private readonly string _root;

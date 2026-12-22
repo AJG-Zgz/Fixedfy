@@ -749,7 +749,8 @@ public sealed class TenancyEndpointsTests
     }
 
     /// <summary>Seed del admin del TENANT PRINCIPAL (patrón de AuthEndpointsTests, T4): usuario +
-    /// membership TenantAdmin Active en la organización test-tenant del backfill.</summary>
+    /// membership TenantAdmin Active en la organización test-tenant (id estable; la garantiza
+    /// <see cref="TestTenantSeed.EnsureTestTenantAsync"/> — la migración ya no la siembra, DB-001).</summary>
     private static async Task<Guid> SeedAdminAsync(FixedfyApiFactory factory)
     {
         using var scope = factory.Services.CreateScope();
@@ -759,6 +760,9 @@ public sealed class TenancyEndpointsTests
 
         var hasher = services.GetRequiredService<IPasswordHasher>();
         var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+
+        // DB-001: la migración ya no siembra la organización test-tenant — helper compartido.
+        await TestTenantSeed.EnsureTestTenantAsync(db, clock);
 
         var user = User.Create(
             Email.Create(AdminEmail).Value,

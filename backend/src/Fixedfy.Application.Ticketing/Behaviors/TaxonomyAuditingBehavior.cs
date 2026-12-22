@@ -22,9 +22,10 @@ namespace Fixedfy.Application.Ticketing.Behaviors;
 /// <c>PriorityUpdated</c> en éxito, con la variante <c>…Failed</c> + <c>failureReason</c> en
 /// el diff para los intentos fallidos (valor forense, patrón de 002/003) y
 /// <c>TaxonomySeeded</c> para la semilla perezosa D3 (solo cuando ESTA petición sembró).
-/// Lecturas sin semilla: sin auditoría (§9). El diff contiene únicamente cambios de
-/// taxonomía (nombres/descripción/orden/estado): sin PII — la taxonomía no la contiene por
-/// diseño (§9). El tenant sale SIEMPRE de <see cref="ITenantContext"/>; el actor, del campo
+/// Lecturas sin semilla: sin auditoría (§9). El diff contiene únicamente datos de taxonomía
+/// ACOTADOS (longitudes de name/description, orden, estado y valores previos/persistidos de los
+/// updates — BE-AUD-01 de 017: el TEXTO LIBRE del usuario jamás entra en el diff, patrón
+/// bodyLength): sin PII — la taxonomía no la contiene por diseño (§9). El tenant sale SIEMPRE de <see cref="ITenantContext"/>; el actor, del campo
 /// <c>ActorId</c> del comando/query que la Api resuelve desde el token.
 /// </para>
 /// </summary>
@@ -73,9 +74,14 @@ public sealed class TaxonomyAuditingBehavior<TRequest, TResponse>(
                     var result = response as Result<Category>;
                     var success = result is { IsSuccess: true };
 
+                    // BE-AUD-01 (017): el nombre es TEXTO LIBRE del usuario — el diff registra su
+                    // LONGITUD (patrón bodyLength), jamás el contenido (único diff del create,
+                    // cubre éxito y fallo).
+                    var nameLength = create.Name?.Trim().Length ?? 0;
+
                     var diff = Truncate(Serialize(new
                     {
-                        name = create.Name,
+                        nameLength,
                         failureReason = success ? null : result?.Error.Code,
                     }));
 
@@ -115,10 +121,13 @@ public sealed class TaxonomyAuditingBehavior<TRequest, TResponse>(
                     }
                     else
                     {
+                        // BE-AUD-01 (017): en fallo el payload es el INTENTO — el nombre y la
+                        // descripción son TEXTO LIBRE del usuario: solo su longitud (patrón
+                        // bodyLength), jamás el contenido.
                         payload = new
                         {
-                            name = update.Name,
-                            description = update.Description,
+                            nameLength = update.Name?.Trim().Length ?? 0,
+                            descriptionLength = update.Description?.Trim().Length ?? 0,
                             isActive = update.IsActive,
                             failureReason = result?.Error.Code,
                         };
@@ -141,9 +150,13 @@ public sealed class TaxonomyAuditingBehavior<TRequest, TResponse>(
                     var result = response as Result<Priority>;
                     var success = result is { IsSuccess: true };
 
+                    // BE-AUD-01 (017): el nombre es TEXTO LIBRE del usuario — solo su longitud
+                    // (patrón bodyLength); el sortOrder es un entero acotado, no contenido libre.
+                    var nameLength = create.Name?.Trim().Length ?? 0;
+
                     var diff = Truncate(Serialize(new
                     {
-                        name = create.Name,
+                        nameLength,
                         sortOrder = create.SortOrder,
                         failureReason = success ? null : result?.Error.Code,
                     }));
@@ -182,9 +195,11 @@ public sealed class TaxonomyAuditingBehavior<TRequest, TResponse>(
                     }
                     else
                     {
+                        // BE-AUD-01 (017): en fallo el payload es el INTENTO — el nombre es TEXTO
+                        // LIBRE del usuario: solo su longitud (patrón bodyLength), jamás el contenido.
                         payload = new
                         {
-                            name = update.Name,
+                            nameLength = update.Name?.Trim().Length ?? 0,
                             sortOrder = update.SortOrder,
                             isActive = update.IsActive,
                             failureReason = result?.Error.Code,

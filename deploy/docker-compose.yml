@@ -8,7 +8,8 @@
 #     powershell -File deploy/make-dev-cert.ps1   # genera deploy/certs/fixedfy-dev.pfx (gitignored)
 #     docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up --build
 # Imagenes (todas OSS): mcr.microsoft.com/dotnet (MIT), postgres:16-alpine (PostgreSQL),
-# mailhog v1.0.1 (MIT). Secretos solo por env, con defectos DEV-ONLY (nunca reutilizar fuera).
+# mailhog v1.0.1 (MIT). Secretos SOLO por env, FAIL-FAST (DB-003, spec 017): POSTGRES_PASSWORD y
+# APPPG_PASSWORD son obligatorias (sin defectos silenciosos — ver deploy/README.md).
 
 name: fixedfy-dev
 
@@ -25,7 +26,8 @@ services:
       # Kestrel plano: http interno (TLS se anade via docker-compose.tls.yml).
       ASPNETCORE_URLS: http://+:8080
       Database__Provider: Postgres
-      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=fixedfy;Username=fixedfy_app;Password=${APPPG_PASSWORD:-fixedfy-dev-app}"
+      # Fail-fast (DB-003): sin APPPG_PASSWORD el compose NO valida (docker compose config falla).
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=fixedfy;Username=fixedfy_app;Password=${APPPG_PASSWORD:?APPPG_PASSWORD is required}"
       Storage__Provider: Local         # Storage__Local__Path=/app/storage ya fijado en la imagen
       Billing__Enabled: "false"        # P5/spec 001 par. 8: cuotas off por defecto (NoOpQuotaGuard)
       # El seam /__test-only queda MUERTO fuera de pruebas (gate Testing:FaultEndpoint + !Production).
@@ -48,8 +50,13 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: fixedfy
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-fixedfy-dev}"
+      # Fail-fast (DB-003): sin POSTGRES_PASSWORD el compose NO valida y el contenedor no arranca.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
       POSTGRES_DB: fixedfy
+      # El secreto del rol de aplicación llega al bootstrap (02-app-role-password.sh) por env:
+      # el rol se crea SIN password literal en el init versionado (DB-003) y el ALTER ROLE se
+      # emite aquí con el valor que el operador provisiona.
+      APPPG_PASSWORD: "${APPPG_PASSWORD:?APPPG_PASSWORD is required}"
     ports:
       # Host expone 5432 por defecto (coincide con appsettings.Development.json); si otro
       # proyecto ocupa el puerto, arranca con POSTGRES_HOST_PORT=5433 (la API del stack conecta

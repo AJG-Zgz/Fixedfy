@@ -140,6 +140,32 @@ public sealed class IncidentCommentsSqliteTests
         Assert.Empty(reloaded!.Comments);
     }
 
+    /// <summary>DB-005 (spec 017): doble <c>GetAsync</c> de la MISMA raíz en el MISMO scope
+    /// (contexto compartido por petición). La segunda lectura re-lee las hijas persistidas
+    /// (tracked, mismas instancias) y las hidrataría OTRA VEZ en <c>_comments</c> (colección
+    /// privada que no es navegación EF: nada la sincroniza por identidad); el dedup por Id del
+    /// <c>Hydrate</c> evita que la proyección del detalle duplique filas idénticas.</summary>
+    [Fact]
+    public async Task GetAsync_TwiceInSameScope_DoesNotDuplicateHydratedComments()
+    {
+        await using var fixture = LifecycleSqliteFixture.Create();
+        var (incidentId, tenant) = await SeedIncidentWithCommentsAsync(fixture, TenantA);
+
+        await using var context = fixture.CreateContext(new FakeTenantContext(tenant));
+        var repository = new EfIncidentRepository(context);
+
+        var first = await repository.GetAsync(incidentId, TicketingOrganizationId.From(tenant));
+        Assert.NotNull(first);
+        Assert.Equal(2, first!.Comments.Count);
+
+        var second = await repository.GetAsync(incidentId, TicketingOrganizationId.From(tenant));
+
+        // Identity map: la raíz ya estaba tracked (misma instancia) y la conversación NO crece.
+        Assert.Same(first, second);
+        Assert.Equal(2, second!.Comments.Count);
+        Assert.Equal(2, second.Comments.Select(comment => comment.Id.Value).Distinct().Count());
+    }
+
     // ---------- Aislamiento de tenant (AGENTS §3/§15) ----------
 
     /// <summary>El filtro global de la entidad hija (propiedad SHADOW de tenant) acota TODA

@@ -15,15 +15,14 @@ using Microsoft.Extensions.Options;
 namespace Fixedfy.Infrastructure.Tests.Persistence;
 
 /// <summary>
-/// Tarea 003/DB-01: el seed de desarrollo materializa el tenant completo (organización +
-/// usuario admin + membership <c>TenantAdmin</c>/<c>Active</c>) de forma IDEMPOTENTE y en un
-/// solo <c>SaveChanges</c>. Dos rutas: (a) BD migrada — la organización ya la insertó la
-/// migración <c>AddTenancySchema</c> con id estable y el seed solo completa usuario/membership;
-/// (b) BD de prueba con <c>EnsureCreated</c> (sin migración) — el seed crea la organización vía
-/// <c>Organization.Provision</c> (id generado por el dominio; el id estable solo lo garantiza la
-/// migración, limitación documentada). Las verificaciones de membership se leen CON un contexto
-/// de tenant que coincide (el filtro global también gobierna la carga de navegaciones: con
-/// contexto nulo un <c>Include</c> devuelve la colección vacía aunque existan filas).
+/// Tarea 003/DB-01 + DB-001 (spec 017): el seed de desarrollo materializa el tenant completo
+/// (organización + usuario admin + membership <c>TenantAdmin</c>/<c>Active</c>) de forma
+/// IDEMPOTENTE y en un solo <c>SaveChanges</c>. La organización la crea SIEMPRE el seed con el id
+/// estable <see cref="DevSeedData.TenantId"/> (fijado sobre la raíz Added ANTES de crear ninguna
+/// hija): la migración <c>AddTenancySchema</c> ya no siembra datos (DB-001). Las verificaciones de
+/// membership se leen CON un contexto de tenant que coincide (el filtro global también gobierna la
+/// carga de navegaciones: con contexto nulo un <c>Include</c> devuelve la colección vacía aunque
+/// existan filas).
 /// </summary>
 public sealed class DevSeedTenancyTests
 {
@@ -37,7 +36,10 @@ public sealed class DevSeedTenancyTests
 
         await using (var setup = CreateContext(connection, NullTenantContext.Instance))
         {
-            await setup.Database.MigrateAsync(); // la migración inserta la org con id estable
+            await setup.Database.MigrateAsync(); // DB-001: la BD fresh migrada NO lleva organizaciones
+
+            // La migración NO siembra: cero organizaciones antes del seed.
+            Assert.Equal(0, await setup.Organizations.CountAsync());
         }
 
         using var provider = BuildProvider(connection);
@@ -48,7 +50,7 @@ public sealed class DevSeedTenancyTests
         await using var db = CreateContext(connection, NullTenantContext.Instance);
         var organization = await db.Organizations.SingleAsync();
 
-        // H4/H5: la org NO se duplica y conserva el id estable de la migración.
+        // El seed creó la org con el id ESTABLE (fijado por el runner sobre la raíz Added).
         Assert.Equal(SeedTenantId, organization.Id.Value);
 
         var user = await db.Users.SingleAsync();
@@ -78,7 +80,8 @@ public sealed class DevSeedTenancyTests
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
 
-        // Ruta EnsureCreated (sin migración): el seed crea la organización vía Provision.
+        // Ruta EnsureCreated (sin migración): el seed crea la organización vía Provision — misma
+        // mecánica que en BD migrada desde DB-001 (la migración ya no siembra).
         await using (var setup = CreateContext(connection, NullTenantContext.Instance))
         {
             setup.Database.EnsureCreated();
@@ -92,9 +95,11 @@ public sealed class DevSeedTenancyTests
 
         var firstOrgId = await SingleOrganizationIdAsync(connection);
 
-        // Segunda ejecución sobre el MISMO estado: cero duplicados (idempotencia).
-        runner.Run();
-        AssertSeedApplied(log);
+        // Segunda ejecución sobre el MISMO estado: cero duplicados (idempotencia). Runner y logger
+        // NUEVOS: la aserción es real para ESTA ejecución (el log no se comparte con la primera).
+        var secondRunner = CreateRunner(provider, out var secondLog);
+        secondRunner.Run();
+        AssertSeedApplied(secondLog);
 
         await using var db = CreateContext(connection, NullTenantContext.Instance);
         Assert.Equal(1, await db.Organizations.CountAsync());

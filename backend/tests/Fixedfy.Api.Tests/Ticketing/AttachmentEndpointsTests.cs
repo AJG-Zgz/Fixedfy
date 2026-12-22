@@ -271,6 +271,71 @@ public sealed class AttachmentEndpointsTests
             .GetProperty("attachments").GetArrayLength());
     }
 
+    // ------------------------------------------------------------------ BE-DO-01 (017): rate limit de subida
+
+    /// <summary>BE-DO-01 (spec 017): con <c>AttachmentRateLimit:MaxUploadsPerMinute=2</c>, la 3ª
+    /// subida del MISMO actor en la ventana → 429 con cabecera <c>Retry-After</c> y ProblemDetails
+    /// <c>RateLimitExceeded</c> (el MISMO contrato 429 de Identity reutilizado — sin código nuevo),
+    /// sin efectos (solo 2 adjuntos auditados) y SIN consumir el limiter de otro actor
+    /// (partición por <c>sub</c>: el Agent sigue subiendo con normalidad).</summary>
+    /// <remarks>
+    /// <b>Aislamiento del estado del limiter</b>: <c>IRateLimiter</c> (
+    /// <c>MemoryRateLimiter</c>) es singleton en DI, pero CADA test crea su PROPIO factory (
+    /// <c>TaxonomyTestSupport.CreateFactory</c> → host nuevo por test, BD SQLite temporal única),
+    /// de modo que la partición <c>ratelimit:attachments:upload:{sub}</c> nace vacía para este
+    /// test y muere con él: ni los demás tests de subida de este fichero (limiter por defecto
+    /// 10/min en SUS hosts) ni otros tests de 429 de Identity comparten estado con esta prueba.
+    /// Los helpers de preparación (login, taxonomía, creación de incidencia) no tocan esta
+    /// partición: solo <c>POST /{id}/attachments</c> la consume.
+    /// </remarks>
+    [Fact]
+    public async Task Upload_ExceedingActorRateLimit_Returns429WithRetryAfterAndProblemDetails()
+    {
+        var limits = new Dictionary<string, string?>
+        {
+            ["AttachmentRateLimit:MaxUploadsPerMinute"] = "2",
+        };
+        using var factory = TaxonomyTestSupport.CreateFactory(limits);
+        var adminToken = await TaxonomyTestSupport.LoginAdminAsync(factory);
+        var client = factory.CreateClient(TaxonomyTestSupport.CookieLessClient);
+        var (categoryId, _, priorityId, _) = await TaxonomyTestSupport.SeedTaxonomyAndGetFirstActiveAsync(client, adminToken);
+        var incidentId = await TaxonomyTestSupport.CreateIncidentAsync(
+            client, adminToken, "Rate limit de subida", "Descripción.", categoryId, priorityId);
+
+        // 1ª y 2ª subida del admin: dentro del límite → 201.
+        using var first = await UploadAsync(client, adminToken, incidentId, "uno.pdf", "application/pdf", PdfBytes(1_024));
+        using var second = await UploadAsync(client, adminToken, incidentId, "dos.pdf", "application/pdf", PdfBytes(1_024));
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+
+        // 3ª del MISMO actor: agotada la partición → 429 con Retry-After y ProblemDetails.
+        using var third = await UploadAsync(client, adminToken, incidentId, "tres.pdf", "application/pdf", PdfBytes(1_024));
+        var (status, code, problem) = await TaxonomyTestSupport.ReadProblemAsync(third);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, status);
+        Assert.Equal("RateLimitExceeded", code);
+        Assert.True(problem.TryGetProperty("detail", out var detail));
+        Assert.False(string.IsNullOrWhiteSpace(detail.GetString()));
+
+        // Cabecera Retry-After: segundos restantes de la ventana de 1 minuto (1..60).
+        var retryAfter = Assert.Single(third.Headers.GetValues("Retry-After"));
+        Assert.True(int.TryParse(retryAfter, out var seconds));
+        Assert.InRange(seconds, 1, 60);
+
+        // Sin efectos de la 3ª: exactamente los 2 adjuntos legítimos, sin auditoría extra.
+        var uploads = await TaxonomyTestSupport.ReadAuditEntriesAsync(factory, "IncidentAttachmentAdded");
+        Assert.Equal(2, uploads.Count);
+        Assert.Equal(2, (await ReadDetailAsync(client, adminToken, incidentId))
+            .GetProperty("attachments").GetArrayLength());
+
+        // Partición POR ACTOR: otro actor (Agent invitado) no hereda el conteo del admin → 201.
+        var agentToken = await InviteAgentAsync(factory, client, adminToken);
+        var agentIncidentId = await TaxonomyTestSupport.CreateIncidentAsync(
+            client, adminToken, "Partición por actor", "Descripción.", categoryId, priorityId);
+        using var agentUpload = await UploadAsync(client, agentToken, agentIncidentId, "del-agente.pdf", "application/pdf", PdfBytes(1_024));
+        Assert.Equal(HttpStatusCode.Created, agentUpload.StatusCode);
+    }
+
     /// <summary>Gates: sin token, la subida y la descarga responden 401 (challenge de 002).</summary>
     [Fact]
     public async Task UploadAndDownload_WithoutToken_Return401()

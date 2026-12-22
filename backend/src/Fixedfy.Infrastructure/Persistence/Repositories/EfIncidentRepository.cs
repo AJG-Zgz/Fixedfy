@@ -331,6 +331,17 @@ internal static class IncidentCommentCollection
             "del agregado 007 (colección privada de la raíz) roto — revisar Domain.Ticketing.");
 
     /// <summary>Añade las hijas ya persistidas (ordenadas por CreatedAt asc) a la raíz.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>DB-005 (spec 017)</b>: dedup por <c>Id</c> antes del <c>AddRange</c>. Un segundo
+    /// <c>GetAsync</c> de la MISMA raíz en el mismo scope re-lee las hijas persistidas (tracked,
+    /// mismas instancias) y las hidrataría OTRA VEZ en <c>_comments</c> (la colección privada no es
+    /// una navegación EF, así que nada la sincroniza por identidad): la proyección del detalle
+    /// duplicaría filas idénticas. Se añaden solo las hijas cuyo Id no esté ya en la colección;
+    /// el orden de llegada se preserva (asc) y los ids son PK, por lo que el dedup no puede
+    /// ocultar datos reales.
+    /// </para>
+    /// </remarks>
     public static void Hydrate(Incident incident, IReadOnlyList<IncidentComment> comments)
     {
         if (comments.Count == 0)
@@ -339,7 +350,8 @@ internal static class IncidentCommentCollection
         }
 
         var collection = (List<IncidentComment>)CommentsBackingField.GetValue(incident)!;
-        collection.AddRange(comments);
+        var knownIds = new HashSet<Guid>(collection.Select(comment => comment.Id.Value));
+        collection.AddRange(comments.Where(comment => knownIds.Add(comment.Id.Value)));
     }
 }
 
@@ -362,6 +374,12 @@ internal static class AttachmentCollection
             "del agregado 008 (colección privada de la raíz) roto — revisar Domain.Ticketing.");
 
     /// <summary>Añade las hijas ya persistidas (ordenadas por CreatedAt DESC) a la raíz.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>DB-005 (spec 017)</b>: mismo dedup por <c>Id</c> que <see cref="IncidentCommentCollection.Hydrate"/>
+    /// — el doble <c>GetAsync</c> en el mismo scope no duplica los adjuntos hidratados.
+    /// </para>
+    /// </remarks>
     public static void Hydrate(Incident incident, IReadOnlyList<Attachment> attachments)
     {
         if (attachments.Count == 0)
@@ -370,6 +388,7 @@ internal static class AttachmentCollection
         }
 
         var collection = (List<Attachment>)AttachmentsBackingField.GetValue(incident)!;
-        collection.AddRange(attachments);
+        var knownIds = new HashSet<Guid>(collection.Select(attachment => attachment.Id.Value));
+        collection.AddRange(attachments.Where(attachment => knownIds.Add(attachment.Id.Value)));
     }
 }
