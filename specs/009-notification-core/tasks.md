@@ -1,0 +1,30 @@
+# Tasks 009: notification-core
+
+> Spec: `specs/009-notification-core/spec.md` · Plan: `specs/009-notification-core/plan.md`
+> Marca `[x]` solo con test en verde. Máx 3 subagentes simultáneos.
+
+## Backend
+
+- [ ] T1 — Domain + Application.Notification: agregado `Notification` (reglas de estado) + consumidores de los 5 eventos (política D2) + `IUnitOfWork` (patrón 016)
+  - Owner: backend-implementer · Depends: none
+  - Scope: `backend/src/Fixedfy.Domain.Notification/**`, `backend/src/Fixedfy.Application.Notification/**`, sln, tests unit (reglas, política, exclusión de actor)
+  - Acceptance: unit verdes; eventos → notificaciones in-app Pending con destinatarios correctos; sin referencia a Billing; sin PII en payloads
+- [ ] T2 — Infrastructure: EF `Notification` (filtro global) + migración `AddNotifications` + `SmtpEmailSender` + plantillas es/en + entrega con reintentos→Dead
+  - Owner: database-implementer · Depends: T1
+  - Scope: `backend/src/Fixedfy.Infrastructure/**`, migración, DI, tests unit + dual
+  - Acceptance: dual-BD verde; 3 fallos → `Dead`; idioma según `PreferredLanguage`; email sin PII en logs
+- [ ] T3 — Api: endpoints feed/unread-count/read + ownership + Swagger + `PreferredLanguage` en perfil (PATCH)
+  - Owner: backend-implementer · Depends: T2
+  - Scope: `backend/src/Fixedfy.Api/**`, tests Api (ownership, cross-tenant negativo, idempotencia read)
+  - Acceptance: endpoints RFC7807; aislamiento cross-user/tenant; Swagger actualizado
+- [ ] T4 — Web: campana + feed + badge (React Query + api-client regenerado + i18n ES/EN)
+  - Owner: web-implementer · Depends: T3
+  - Scope: `frontend-web/**` (features/notifications), tests Vitest+RTL
+  - Acceptance: badge con unread-count, marcar leída, sin `any`, i18n ES/EN
+- [ ] T5 — Verificación de flujo completo (evento → notificación → email fake) + suites completas sin regresión
+  - Owner: database-implementer · Depends: T3, T4
+  - Acceptance: dual + offline verdes; format; license-check si dependencia nueva
+- [ ] T6 — Verificación spec↔código (`openspec-verify-change`)
+  - Owner: orquestador · Depends: T5
+- [ ] T7 — Cierre (PR + merge + sync + archivo)
+  - Owner: orquestador · Depends: T6

@@ -1,0 +1,23 @@
+# Tareas: notification-core (spec 009)
+
+> Espejo de `specs/009-notification-core/tasks.md` (T1–T7).
+
+- [ ] T1 Domain + Application.Notification: agregado `Notification` + consumidores de eventos (política D2) + `IUnitOfWork`
+  - Owner: backend-implementer · Depends: none
+  - Acceptance: unit verdes (reglas, política, exclusión de actor)
+- [ ] T2 Infrastructure: EF `Notification` + migración + `SmtpEmailSender` + plantillas es/en + reintentos→Dead
+  - Owner: database-implementer · Depends: T1
+  - Acceptance: dual verde; 3 fallos → Dead; idioma por `PreferredLanguage`; sin PII en logs
+- [ ] T3 Api: endpoints feed/unread-count/read + ownership + Swagger + PATCH `PreferredLanguage`
+  - Owner: backend-implementer · Depends: T2
+  - Acceptance: ownership, cross-tenant/cross-user negativos, idempotencia
+- [ ] T4 Web: campana + feed + badge + i18n ES/EN
+  - Owner: web-implementer · Depends: T3
+  - Acceptance: Vitest+RTL verdes, sin `any`, api-client regenerado
+- [ ] T5 Verificación de flujo completo + suites sin regresión
+  - Owner: database-implementer · Depends: T3, T4
+  - Acceptance: dual + offline verdes; format; license-check
+- [ ] T6 Verificación spec↔código (`openspec-verify-change`)
+  - Owner: orquestador · Depends: T5
+- [ ] T7 Cierre (PR + merge + sync + archivo)
+  - Owner: orquestador · Depends: T6
