@@ -11,7 +11,7 @@
 - [x] T3 Verificación de semántica: suites dual + offline completas sin regresión (verificación independiente: Δ=0 vs baseline en 5 suites; cruce semántico OK)
   - Owner: database-implementer · Depends: T2
   - Acceptance: dual existentes verdes + tests nuevos del interceptor; format limpio.
-- [ ] T4 Verificación spec↔código (`openspec-verify-change`)
+- [x] T4 Verificación spec↔código (`openspec-verify-change`) — 0 críticos; 3/3 reqs + 6/6 escenarios con evidencia; design.md creado con decisiones reales T1/T2; validate passed (1 warning cosmético texto >500 chars); sugerencias: queries de semilla perezosa con CommitAsync (inocuo)
   - Owner: orquestador · Depends: T3
 - [ ] T5 Cierre (sync + archivo + PR)
   - Owner: orquestador · Depends: T4
