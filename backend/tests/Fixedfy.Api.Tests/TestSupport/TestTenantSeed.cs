@@ -1,7 +1,9 @@
+using Fixedfy.Application.Ports;
 using Fixedfy.Domain.Identity;
 using Fixedfy.Domain.Identity.ValueObjects;
 using Fixedfy.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fixedfy.Api.Tests.TestSupport;
 
@@ -22,6 +24,24 @@ namespace Fixedfy.Api.Tests.TestSupport;
 /// </remarks>
 public static class TestTenantSeed
 {
+    /// <summary>
+    /// Contexto de SEMILLA para los soportes de tests de Api (patrón de plataforma H1, MISMO
+    /// patrón del <see cref="DevSeedRunner"/> del producto): el seeding de soporte corre FUERA de
+    /// cualquier request autenticado, sobre un contexto DI que no tiene tenant resuelto, y el
+    /// criterio estrella D4 de spec 016 (<see cref="TenantWriteInterceptor"/>, hallazgo DB-002)
+    /// rechaza por diseño toda escritura por organización sin tenant — el equivalente en
+    /// escritura del <c>WHERE FALSE</c> de lectura. El seed construye su PROPIO contexto con el
+    /// tenant de la organización que él mismo provisiona (id estable del llamador), de modo que
+    /// sus filas pasan por el criterio D4 como escrituras del propio tenant — nunca un bypass
+    /// silencioso: el contexto es exclusivo del bloque de siembra y su tenant coincide con la
+    /// organización sembrada (el aislamiento del filtro de lectura queda intacto).
+    /// </summary>
+    public static FixedfyDbContext CreateSeedContext(IServiceProvider services, Guid tenantId)
+    {
+        var options = services.GetRequiredService<DbContextOptions<FixedfyDbContext>>();
+        return new FixedfyDbContext(options, new SeedTenantContext(tenantId));
+    }
+
     public static Task<Organization> EnsureTestTenantAsync(
         FixedfyDbContext db,
         Fixedfy.Domain.Abstractions.IDateTimeProvider clock)
@@ -63,5 +83,12 @@ public static class TestTenantSeed
         await db.SaveChangesAsync();
 
         return organization;
+    }
+
+    /// <summary><see cref="ITenantContext"/> del seed de soporte: resuelve SIEMPRE el tenant de
+    /// la organización que el llamador siembra (id estable, jamás un valor del cliente).</summary>
+    private sealed class SeedTenantContext(Guid tenantId) : ITenantContext
+    {
+        public Guid? TenantId { get; } = tenantId;
     }
 }

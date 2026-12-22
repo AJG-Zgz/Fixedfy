@@ -60,9 +60,16 @@ public sealed class ReactivationRaceStore(
             // OTRO contexto (scope nuevo): la mutación del "admin reactivador" se confirma antes
             // de que el handler del tick llegue a su re-lectura de estados (S-03).
             await using var scope = scopeFactory.CreateAsyncScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<FixedfyDbContext>();
-            var clock = scope.ServiceProvider.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
-            var store = scope.ServiceProvider.GetRequiredService<RetentionCandidateStore>();
+            var services = scope.ServiceProvider;
+            var clock = services.GetRequiredService<Fixedfy.Domain.Abstractions.IDateTimeProvider>();
+            // D4 (spec 016, DB-002): la mutación de plataforma del test corre fuera de request —
+            // sin tenant en el contexto DI — así que usa su PROPIO contexto con el tenant de la
+            // organización que muta (patrón del DevSeedRunner; ver
+            // TestTenantSeed.CreateSeedContext). La reactivación Deactivated→Active es la MISMA
+            // mutación legítima que haría un Admin con su tenant resuelto (ruta de producto: raíz
+            // Organization.SetStatus vía el almacén de plataforma con su exención H1 de lectura).
+            await using var dbContext = TestTenantSeed.CreateSeedContext(services, race.OrganizationId);
+            var store = new RetentionCandidateStore(dbContext);
 
             var organization = await store.GetOrganizationForSystemMutationsAsync(
                 OrganizationId.From(race.OrganizationId), cancellationToken);

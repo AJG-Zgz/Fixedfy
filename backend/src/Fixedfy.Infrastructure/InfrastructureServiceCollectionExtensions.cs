@@ -1,6 +1,7 @@
 using System.Globalization;
 using Fixedfy.Application.Identity.Options;
 using Fixedfy.Application.Identity.Ports;
+using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
 using Fixedfy.Application.Ticketing.Files;
@@ -100,7 +101,18 @@ public static class InfrastructureServiceCollectionExtensions
         // fuentes inyectadas por WebApplicationFactory (que se aplican al Build, no antes —
         // causa raíz del fallo en hosts de prueba). La configuración inválida se reporta en el
         // primer uso (DbContext/health check degradado), no en el arranque.
-        services.AddDbContext<FixedfyDbContext>(options =>
+        //
+        // Spec 016/D4 (hallazgo DB-002/BE-201): el TenantWriteInterceptor (criterio estrella de
+        // escritura fail-closed) viaja en las OPCIONES del contexto resuelto por DI — la vía
+        // real de producción (Api y jobs) — con el ITenantContext SCOPED de la petición. La
+        // resolución del tenant del interceptor es la MISMA de los filtros globales de lectura
+        // (FixedfyDbContext.CurrentTenantId, enraizada en el ITenantContext): ambos canales
+        // (lectura WHERE FALSE / escritura rechazada) comparten fuente y contrato. El
+        // ITenantContext se registra JUSTO ARRIBA (TryAdd NullTenantContext por defecto), así
+        // que la resolución del interceptor nunca falla. Contextos construidos a mano (seed de
+        // desarrollo y contextos de prueba) montan sus propias opciones: ver el doc del
+        // interceptor para su alcance honesto.
+        services.AddDbContext<FixedfyDbContext>((serviceProvider, options) =>
         {
             var connectionString = RequireConnectionString(configuration);
             var provider = RequireConfiguration(configuration, $"Database:{ProviderKey}", "Database__Provider");
@@ -132,7 +144,15 @@ public static class InfrastructureServiceCollectionExtensions
                 default:
                     throw new InvalidOperationException($"Proveedor de base de datos no soportado: '{provider}'.");
             }
+
+            options.AddInterceptors(new TenantWriteInterceptor(
+                serviceProvider.GetRequiredService<ITenantContext>()));
         });
+
+        // Spec 016/D2-D3 (T2): el commit explícito del caso de uso (Ticketing; reusable por los
+        // demás contextos en specs sucesivas) sobre el MISMO DbContext scoped que ya comparten
+        // los repos de la petición.
+        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
 
         services.AddScoped<IDatabaseReadinessProbe, DatabaseReadinessProbe>();
         return services;
