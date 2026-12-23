@@ -83,6 +83,11 @@ builder.Services
 // por configuración lo decide el runner en cada tick, H-14).
 builder.Services.AddFixedfyRetentionJob();
 
+// Spec 009 (T3): job de entrega de notificaciones por EMAIL (bucle PeriodicTimer ~30s sobre el
+// runner singleton de Infrastructure), registrado SIEMPRE (fail-closed: sin SMTP configurado el
+// tick es Skipped — la cola NO se consume y el host no se tumba).
+builder.Services.AddFixedfyEmailDeliveryJob();
+
 var app = builder.Build();
 
 // 8.4 (CO-009, triage identity-auth): FUERA de sandbox la clave RSA de firma/validación se
@@ -166,6 +171,10 @@ app.MapIncidentEndpoints();
 
 // Spec 008: adjuntos de la incidencia — descarga por attachmentId con cabeceras seguras (D5).
 app.MapAttachmentEndpoints();
+
+// Spec 009: feed de notificaciones in-app — lista paginada, unread-count y marca de lectura
+// idempotente (US-4/US-5, ownership = actor del JWT).
+app.MapNotificationEndpoints();
 
 // Seam EXCLUSIVO de pruebas: la allowlist ÚNICA de sandbox (BE-02, auditoría 10.2 — antes era
 // denylist !IsProduction: Staging y nombres desconocidos lo exponían) Y bandera explícita

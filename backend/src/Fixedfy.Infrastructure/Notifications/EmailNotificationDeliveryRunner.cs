@@ -176,12 +176,14 @@ public sealed class EmailNotificationDeliveryRunner(
                 return false;
             }
 
-            // 1) Dirección del destinatario por JOIN (Membership × Users del tenant de la fila;
-            //    usuarios anonimizados excluidos — RGPD: jamás se reactiva una dirección borrada).
-            var recipientEmail = await ResolveRecipientEmailAsync(
+            // 1) Destinatario por JOIN (Membership × Users del tenant de la fila; usuarios
+            //    anonimizados excluidos — RGPD: jamás se reactiva una dirección borrada).
+            //    T3 (spec 009, D5): el join resuelve TAMBIÉN el PreferredLanguage del usuario
+            //    (default «es») para la plantilla i18n del paso 3.
+            var recipient = await ResolveRecipientAsync(
                 context, notification.RecipientUserId, queuedOrganizationId, cancellationToken);
 
-            if (recipientEmail is null)
+            if (recipient is null)
             {
                 return await PersistFailureAsync(
                     context, notification, UnresolvedRecipientCode, clock.UtcNow, cancellationToken);
@@ -198,16 +200,20 @@ public sealed class EmailNotificationDeliveryRunner(
                     context, notification, IncidentMissingCode, clock.UtcNow, cancellationToken);
             }
 
-            // 3) Plantilla i18n. PUNTO DE INTEGRACIÓN T3: hoy el idioma es por CONFIGURACIÓN
-            //    (Notification:EmailDelivery:DefaultLanguage, default es); cuando T3 añada
-            //    User.PreferredLanguage (default es) + PATCH de perfil, pasará aquí el idioma
-            //    del destinatario resuelto en el join.
+            // 3) Plantilla i18n (INTEGRACIÓN T3 COMPLETADA): el idioma es el PreferredLanguage del
+            //    DESTINATARIO resuelto en el join (spec 009 US-3/D5); un valor VACÍO (dato
+            //    legacy/corrupto que el Domain no permite) pliega al default configurado
+            //    (Notification:EmailDelivery:DefaultLanguage, defecto «es»). El renderer valida la
+            //    allowlist es/en y pliega valores desconocidos al default — un dato corrupto del
+            //    perfil jamás rompe la entrega.
             string subject;
             string body;
             try
             {
-                (subject, body) = templates.Render(
-                    notification.Type, deliveryOptions.Value.DefaultLanguage, reference);
+                var language = string.IsNullOrWhiteSpace(recipient.PreferredLanguage)
+                    ? deliveryOptions.Value.DefaultLanguage
+                    : recipient.PreferredLanguage;
+                (subject, body) = templates.Render(notification.Type, language, reference);
             }
             catch (InvalidOperationException)
             {
@@ -222,7 +228,7 @@ public sealed class EmailNotificationDeliveryRunner(
             try
             {
                 await emailSender.SendAsync(
-                    new Fixedfy.Application.Ports.EmailMessage(recipientEmail, subject, body),
+                    new Fixedfy.Application.Ports.EmailMessage(recipient.Email, subject, body),
                     cancellationToken);
             }
             catch (Exception exception)
@@ -261,8 +267,10 @@ public sealed class EmailNotificationDeliveryRunner(
     }
 
     /// <summary>Membership del destinatario EN la organización de la fila × Users activos no
-    /// anonimizados (el vínculo con el tenant ES la membership — patrón de <c>EfUserDirectory</c>).</summary>
-    private static async Task<string?> ResolveRecipientEmailAsync(
+    /// anonimizados (el vínculo con el tenant ES la membership — patrón de <c>EfUserDirectory</c>).
+    /// T3 (D5): devuelve TAMBIÉN el <c>User.PreferredLanguage</c> (default «es» en el modelo) para
+    /// la plantilla i18n — el email del destinatario jamás se registra en el log (sin PII).</summary>
+    private static async Task<ResolvedRecipient?> ResolveRecipientAsync(
         FixedfyDbContext context,
         UserId recipientUserId,
         Guid organizationId,
@@ -275,9 +283,13 @@ public sealed class EmailNotificationDeliveryRunner(
                 context.Users.Where(user => !user.IsAnonymized),
                 membership => membership.UserId,
                 user => user.Id,
-                (membership, user) => user.Email.Value)
+                (membership, user) => new ResolvedRecipient(user.Email.Value, user.PreferredLanguage))
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    /// <summary>Proyección anónima del JOIN del destinatario (email + idioma preferido). Sin PII
+    /// en logs: solo alimenta el envío y la selección de plantilla en memoria.</summary>
+    private sealed record ResolvedRecipient(string Email, string? PreferredLanguage);
 
     /// <summary>Reference del incidente origen (tenant-scoped por el contexto de la fila, sin
     /// <c>IgnoreQueryFilters</c>); <see langword="null"/> si la incidencia no existe o fue purgada.</summary>

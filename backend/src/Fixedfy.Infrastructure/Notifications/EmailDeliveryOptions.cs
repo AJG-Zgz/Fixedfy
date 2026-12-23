@@ -1,10 +1,9 @@
 namespace Fixedfy.Infrastructure.Notifications;
 
 /// <summary>
-/// Opciones del job de entrega de email (spec 009, US-3/plan §8). El idioma de las plantillas en
-/// T2 se resuelve POR CONFIGURACIÓN: el campo <c>User.PreferredLanguage</c> (default <c>es</c> +
-/// PATCH de perfil) llega con T3 y su punto de integración es la resolución de idioma del
-/// <c>EmailNotificationDeliveryRunner</c> (ver doc de la clase).
+/// Opciones del job de entrega de email (spec 009, US-3/plan §8). Con la integración de T3 el
+/// idioma de la plantilla es el <c>User.PreferredLanguage</c> del destinatario (default
+/// <c>es</c>, D5); esta configuración queda como SOLO-fallback ante un dato vacío del perfil.
 /// </summary>
 public sealed class EmailDeliveryOptions
 {
@@ -12,9 +11,9 @@ public sealed class EmailDeliveryOptions
     public const string SectionName = "Notification:EmailDelivery";
 
     /// <summary>
-    /// Idioma de las plantillas email de la entrega (v1: <c>es</c> | <c>en</c>; valor
-    /// desconocido → default <c>es</c>). <b>Punto de integración T3</b>: sustituir por
-    /// <c>User.PreferredLanguage</c> del destinatario resuelto en el join (default <c>es</c>).
+    /// Fallback del idioma de las plantillas email cuando el destinatario llega SIN
+    /// <c>PreferredLanguage</c> (dato antiguo/vacío). La allowlist es/en la aplica el renderer
+    /// (valor desconocido → default <c>es</c>).
     /// </summary>
     public string DefaultLanguage { get; set; } = "es";
 

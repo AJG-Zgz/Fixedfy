@@ -723,9 +723,11 @@ public static class IncidentEndpoints
     /// Valor de paginación de la query string: ausente/vacío → default del contrato (1/20);
     /// presente pero no numérico → 0 (el validador del query responde 400 ValidationFailed).
     /// Los límites FINOS (≥1, ≤100) NO se duplican aquí: viven SOLO en el validador de
-    /// Application (AGENTS §2: la regla vive en Application; Api no la replica).
+    /// Application (AGENTS §2: la regla vive en Application; Api no la replica). INTERNAL: lo
+    /// comparten los grupos de incidencias y de notificaciones (spec 009/T3) — misma convención
+    /// de parseo, sin duplicar.
     /// </summary>
-    private static int ParsePageValue(string? value, int defaultValue)
+    internal static int ParsePageValue(string? value, int defaultValue)
     {
         if (string.IsNullOrEmpty(value))
         {

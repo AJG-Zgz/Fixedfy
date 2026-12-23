@@ -119,6 +119,11 @@ public sealed class FixedfyApiFactory : WebApplicationFactory<Program>, IDisposa
             ["Database:Provider"] = "Postgres",
             ["ConnectionStrings:Database"] = UnreachableDatabaseConnectionString,
             ["Database:Seed"] = "false",
+            // Spec 009 (T3): canal SMTP de notificaciones DESHABILITADO en todos los hosts de
+            // prueba (appsettings.Development.json lo activa para el dev real contra MailHog;
+            // en tests no hay servidor SMTP): el tick del job de entrega es Skipped —
+            // fail-closed, sin envíos de fondo ni reintentos quemados en las suites.
+            ["Smtp:Host"] = "",
             // Spec 004: clave SOLO de prueba para el fail-fast ValidateOnStart (H-02). BE-A-03:
             // en sandbox la del repo (deny-list solo fuera de sandbox); fuera de sandbox una
             // clave de prueba DISTINTA (el host Production de pruebas no podría arrancar con la

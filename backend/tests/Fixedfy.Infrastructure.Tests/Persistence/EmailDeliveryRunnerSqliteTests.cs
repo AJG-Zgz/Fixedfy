@@ -25,7 +25,8 @@ namespace Fixedfy.Infrastructure.Tests.Persistence;
 /// resuelta → Failed (sin quemar Dead antes de tiempo); SMTP sin configurar → tick SKIPPED que
 /// NO consume la cola; incidente purgado → IncidentMissing; escritura POR FILA con el tenant
 /// de la fila VALIDADA por el <c>TenantWriteInterceptor</c> (D4/016, registrado en las opciones
-/// de este fixture); idioma por configuración es/en (punto de integración T3).
+/// de este fixture); idioma por DESTINATARIO (<c>User.PreferredLanguage</c> del join, integración
+/// T3; fallback a la configuración ante dato vacío del perfil).
 /// </summary>
 public sealed class EmailDeliveryRunnerSqliteTests
 {
@@ -159,18 +160,39 @@ public sealed class EmailDeliveryRunnerSqliteTests
         Assert.Equal(EmailNotificationDeliveryRunner.IncidentMissingCode, stored.LastErrorCode);
     }
 
+    /// <summary>T3 (spec 009, D5/US-3): el idioma de la plantilla es el PreferredLanguage del
+    /// DESTINATARIO (resuelto en el join Membership×Users), ya no la configuración.</summary>
     [Fact]
-    public async Task ExecuteOnce_LanguageFromConfiguration_RendersInConfiguredLanguage()
+    public async Task ExecuteOnce_UserPreferredLanguage_DrivesTemplateLanguage()
     {
-        await using var harness = await RunnerHarness.CreateAsync(
-            smtpConfigured: true, defaultLanguage: "en");
+        await using var harness = await RunnerHarness.CreateAsync(smtpConfigured: true);
         var (tenant, user, _, incidentId) = await harness.SeedTenantWithIncidentAsync("org-a", "INC-000007");
+        await harness.SetUserPreferredLanguageAsync(tenant, user, "en");
         await harness.SeedPendingEmailAsync(tenant, user, incidentId);
 
         await harness.Runner.ExecuteOnceAsync();
 
         var message = Assert.Single(harness.Sender.SentMessages);
         Assert.Equal("Incident INC-000007 assigned to you", message.Subject);
+    }
+
+    /// <summary>T3: un usuario SIN PreferredLanguage (dato legacy/vacío — el Domain no lo permite,
+    /// simulado por siembra directa) pliega al default configurado
+    /// (Notification:EmailDelivery:DefaultLanguage). El renderer además pliega valores
+    /// desconocidos al default — un dato corrupto jamás rompe la entrega.</summary>
+    [Fact]
+    public async Task ExecuteOnce_EmptyUserLanguage_FallsBackToConfiguredDefault()
+    {
+        await using var harness = await RunnerHarness.CreateAsync(
+            smtpConfigured: true, defaultLanguage: "en");
+        var (tenant, user, _, incidentId) = await harness.SeedTenantWithIncidentAsync("org-a", "INC-000008");
+        await harness.SetUserPreferredLanguageAsync(tenant, user, "");
+        await harness.SeedPendingEmailAsync(tenant, user, incidentId);
+
+        await harness.Runner.ExecuteOnceAsync();
+
+        var message = Assert.Single(harness.Sender.SentMessages);
+        Assert.Equal("Incident INC-000008 assigned to you", message.Subject);
     }
 
     [Fact]
@@ -369,6 +391,18 @@ public sealed class EmailDeliveryRunnerSqliteTests
             var stored = await context.Notifications
                 .SingleAsync(n => n.Id == Fixedfy.Domain.Notification.ValueObjects.NotificationId.From(notificationId));
             return stored.Status;
+        }
+
+        /// <summary>Sobrescribe el idioma del usuario POR SIEMBRA directa (sin pasar por el
+        /// agregado — los tests del runner necesitan el camino T3 del join: idioma por
+        /// destinatario, incluso datos legacy que el Domain no permitiría, para el fallback).</summary>
+        public async Task SetUserPreferredLanguageAsync(Guid tenant, Guid userId, string? language)
+        {
+            await using var context = CreateContext(new FixedTenantContext(tenant));
+            var user = await context.Users
+                .SingleAsync(candidate => candidate.Id == UserId.From(userId));
+            context.Entry(user).Property("PreferredLanguage").CurrentValue = language;
+            await context.SaveChangesAsync();
         }
 
         public async ValueTask DisposeAsync()

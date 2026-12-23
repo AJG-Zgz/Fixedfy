@@ -54,6 +54,14 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.TwoFactorConfirmedAt);
         builder.Property(user => user.IsAnonymized).IsRequired();
 
+        // Spec 009 (D5): idioma preferido del usuario (default «es» en Domain; la migración
+        // `AddUserPreferredLanguage` rellena las filas existentes con el MISMO default). Sin
+        // HasColumnType de proveedor (snapshot neutro, contrato agnóstico dual-BD): la longitud
+        // es una cota defensiva del mapeo, la allowlist real vive en el agregado.
+        builder.Property(user => user.PreferredLanguage)
+            .HasMaxLength(User.PreferredLanguageMaxLength)
+            .IsRequired();
+
         builder.Ignore(user => user.DomainEvents);
 
         // CO-006 (triage 8.2): unicidad GLOBAL del email. El índice compuesto (Email, TenantId)

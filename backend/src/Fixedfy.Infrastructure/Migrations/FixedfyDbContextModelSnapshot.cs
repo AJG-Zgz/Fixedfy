@@ -252,6 +252,11 @@ namespace Fixedfy.Infrastructure.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<string>("PreferredLanguage")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        ; // SIN HasColumnType de proveedor (neutro, igual que el fix de T2 en el bloque de Notification): el DDL lo deriva el proveedor activo — el bloque Npgsql rompía el DDL de SQL Server.
+
                     b.Property<DateTimeOffset?>("TwoFactorConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -274,50 +279,46 @@ namespace Fixedfy.Infrastructure.Migrations
 
             modelBuilder.Entity("Fixedfy.Domain.Notification.Notification", b =>
                 {
-                    // SIN HasColumnType de proveedor: el snapshot queda NEUTRO para esta entidad
-                    // (los tipos de columna los deriva el proveedor activo en design-time y en la
-                    // generación de SQL — el bloque Npgsql rompía el DDL de SQL Server con
-                    // "timestamp with time zone"/"uuid"). Mismo contrato agnóstico del Up().
                     b.Property<Guid>("Id")
-                        ;
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Attempts")
-                        ;
+                        .HasColumnType("integer");
 
                     b.Property<int>("Channel")
-                        ;
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("IncidentId")
-                        ;
+                        .HasColumnType("uuid");
 
                     b.Property<string>("LastErrorCode")
                         .HasMaxLength(64)
-                        ;
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("OccurredAt")
-                        ;
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("OrganizationId")
-                        ;
+                        .HasColumnType("uuid");
 
                     b.Property<string>("PayloadRef")
                         .HasMaxLength(16)
-                        ;
+                        .HasColumnType("character varying(16)");
 
                     b.Property<DateTimeOffset?>("ReadAt")
-                        ;
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("RecipientUserId")
-                        ;
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("SentAt")
-                        ;
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
-                        ;
+                        .HasColumnType("integer");
 
                     b.Property<int>("Type")
-                        ;
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

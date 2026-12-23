@@ -36,6 +36,27 @@ public sealed class User : AggregateRoot<UserId>
     /// </summary>
     public bool IsAnonymized { get; private set; }
 
+    // ------------------------------------------------------------------ Spec 009 (D5): idioma preferido
+
+    /// <summary>
+    /// Idioma preferido del usuario para las notificaciones (spec 009, §3 US-3/§7 y D5 — toque
+    /// mínimo en Identity autorizado). El <c>EmailNotificationDeliveryRunner</c> lo lee tras el
+    /// JOIN para elegir la plantilla i18n del email. Nace <see cref="PreferredLanguageDefault"/>
+    /// («es»); solo acepta valores de <see cref="AllowedPreferredLanguages"/> (invariante de
+    /// Domain — el PATCH del perfil lo re-valida FluentValidation como forma → 400).
+    /// </summary>
+    public string PreferredLanguage { get; private set; } = PreferredLanguageDefault;
+
+    /// <summary>Idioma por defecto (AGENTS §8: ES default; las plantillas embebidas cubren es/en).</summary>
+    public const string PreferredLanguageDefault = "es";
+
+    /// <summary>Cota de longitud de la columna <c>Users.PreferredLanguage</c> (los valores válidos
+    /// miden 2; la cota deja margen para valores futuros de dos letras con variante regional).</summary>
+    public const int PreferredLanguageMaxLength = 8;
+
+    /// <summary>Allowlist cerrada de idiomas con plantilla (AGENTS §8: ES+EN obligatorios).</summary>
+    public static readonly IReadOnlyList<string> AllowedPreferredLanguages = ["es", "en"];
+
     private readonly List<TwoFactorChallenge> _twoFactorChallenges = [];
     private readonly List<RecoveryCode> _recoveryCodes = [];
 
@@ -141,6 +162,35 @@ public sealed class User : AggregateRoot<UserId>
     }
 
     public void Deactivate() => IsActive = false;
+
+    // ------------------------------------------------------------------ Spec 009 (D5): perfil propio
+
+    /// <summary>
+    /// Actualiza el idioma preferido del PROPIO usuario (spec 009, PATCH de perfil D5): normaliza
+    /// (trim + minúsculas, comparación ORDINAL) y valida contra <see cref="AllowedPreferredLanguages"/>
+    /// — cualquier otro valor (o vacío) rechaza con <c>User.InvalidPreferredLanguage</c>: el
+    /// idioma alimenta la selección de plantilla i18n del email y jamás puede dejar al usuario
+    /// sin plantilla (la allowlist es la MISMA del renderer de Infrastructure).
+    /// </summary>
+    public Result UpdatePreferredLanguage(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language))
+        {
+            return Result.Failure(InvalidPreferredLanguage());
+        }
+
+        var normalized = language.Trim().ToLowerInvariant();
+        if (!AllowedPreferredLanguages.Contains(normalized, StringComparer.Ordinal))
+        {
+            return Result.Failure(InvalidPreferredLanguage());
+        }
+
+        PreferredLanguage = normalized;
+        return Result.Success();
+    }
+
+    private static Error InvalidPreferredLanguage() =>
+        new("User.InvalidPreferredLanguage", "The preferred language must be 'es' or 'en'");
 
     // ------------------------------------------------------------------ Spec 004: 2FA (US-1, US-2, US-4, US-5)
 
