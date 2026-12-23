@@ -13,7 +13,7 @@
   - Owner: database-implementer · Depends: T1
   - Scope: `backend/src/Fixedfy.Infrastructure/**`, migración, DI, tests unit + dual
   - Acceptance: dual-BD verde; 3 fallos → `Dead`; idioma según `PreferredLanguage`; email sin PII en logs
-- [ ] T3 — Api: endpoints feed/unread-count/read + ownership + Swagger + `PreferredLanguage` en perfil (PATCH)
+- [x] T3 — Api: endpoints feed/unread-count/read + ownership + Swagger + `PreferredLanguage` en perfil (PATCH) — commit `67ae5fe`; build 0 warnings; Api offline 417/417 (+33), Infra offline 414/414, Domain.Identity 178/178 (+9), Application.Identity 205/205, Ticketing 306/306; dual real 60/60 + 141/141 (migración `AddUserPreferredLanguage` aplicada en ambos motores, neutral sin `HasColumnType`); format sln completo limpio; `title` del feed no expuesto (read model T1 sin PII — sin cambio en Application); enums kebab-case; hosted service registrado siempre con gate fail-closed en el runner; appsettings Smtp (MailHog dev) + README §7.1
   - Owner: backend-implementer · Depends: T2
   - Scope: `backend/src/Fixedfy.Api/**`, tests Api (ownership, cross-tenant negativo, idempotencia read)
   - Acceptance: endpoints RFC7807; aislamiento cross-user/tenant; Swagger actualizado
