@@ -21,7 +21,7 @@
   - Owner: web-implementer · Depends: T3
   - Scope: `frontend-web/**` (features/notifications), tests Vitest+RTL
   - Acceptance: badge con unread-count, marcar leída, sin `any`, i18n ES/EN
-- [ ] T5 — Verificación de flujo completo (evento → notificación → email fake) + suites completas sin regresión
+- [x] T5 — Verificación de flujo completo (evento → notificación → email fake) + suites completas sin regresión — verificación independiente: build 0 warnings; 9 suites = baseline (offline 33/61/178/205/306/414/417 + dual 60/60 y 141/141 ambos motores); web 620/620 + lint/typecheck/build/api-client/i18n verdes; format sln exit 0; cruce semántico GWT OK (política D2, email solo Assigned, techo 3→Dead, triple barrera feed, read idempotente, idioma por perfil, sin PII, sin Billing); doc-comment del puerto alineado (`34d09b1`); triage: (a) fix aplicado · (b) ACCEPTED payload sin PII · (c) DEFERRED guard fixture móvil → spec push · (d) ACCEPTED patrón repo · (e) DEFERRED UI perfil → spec sucesiva · (f) ACCEPTED documentado (preferencia sin PII/autorización) · (g) FALSE_POSITIVE (reservada defensiva) · (h) ACCEPTED (D2 literal); contenedores y runsettings limpiados
   - Owner: database-implementer · Depends: T3, T4
   - Acceptance: dual + offline verdes; format; license-check si dependencia nueva
 - [ ] T6 — Verificación spec↔código (`openspec-verify-change`)

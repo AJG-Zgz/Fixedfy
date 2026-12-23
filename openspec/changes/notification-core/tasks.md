@@ -14,7 +14,7 @@
 - [x] T4 Web: campana + feed + badge + i18n ES/EN (commit `30359ac`; 620/620 tests, cobertura 94%, api-client sin drift)
   - Owner: web-implementer · Depends: T3
   - Acceptance: Vitest+RTL verdes, sin `any`, api-client regenerado
-- [ ] T5 Verificación de flujo completo + suites sin regresión
+- [x] T5 Verificación de flujo completo + suites sin regresión (verificación independiente: Δ=0 en 9 suites, cruce semántico OK, triage de 8 hallazgos sin bloqueantes)
   - Owner: database-implementer · Depends: T3, T4
   - Acceptance: dual + offline verdes; format; license-check
 - [ ] T6 Verificación spec↔código (`openspec-verify-change`)
