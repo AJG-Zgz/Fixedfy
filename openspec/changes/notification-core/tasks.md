@@ -11,7 +11,7 @@
 - [x] T3 Api: endpoints feed/unread-count/read + ownership + Swagger + PATCH `PreferredLanguage` (commit `67ae5fe`; Api offline 417/417, dual 60/60+141/141)
   - Owner: backend-implementer · Depends: T2
   - Acceptance: ownership, cross-tenant/cross-user negativos, idempotencia
-- [ ] T4 Web: campana + feed + badge + i18n ES/EN
+- [x] T4 Web: campana + feed + badge + i18n ES/EN (commit `30359ac`; 620/620 tests, cobertura 94%, api-client sin drift)
   - Owner: web-implementer · Depends: T3
   - Acceptance: Vitest+RTL verdes, sin `any`, api-client regenerado
 - [ ] T5 Verificación de flujo completo + suites sin regresión

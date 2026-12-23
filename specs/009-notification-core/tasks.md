@@ -17,7 +17,7 @@
   - Owner: backend-implementer · Depends: T2
   - Scope: `backend/src/Fixedfy.Api/**`, tests Api (ownership, cross-tenant negativo, idempotencia read)
   - Acceptance: endpoints RFC7807; aislamiento cross-user/tenant; Swagger actualizado
-- [ ] T4 — Web: campana + feed + badge (React Query + api-client regenerado + i18n ES/EN)
+- [x] T4 — Web: campana + feed + badge (React Query + api-client regenerado + i18n ES/EN) — commit `30359ac`; tests 620/620 (28 nuevos del feature), cobertura global 94.4% stmts (feature ≥87%), lint/typecheck/build/check:api-client (hash sincronizado)/check i18n CI 9.2 en verde; decisiones: refetchInterval 30s badge, useInfiniteQuery + «cargar más», disclosure a11y completo, 404 tolerado con invalidación real; nota: fixture móvil diverge del web (sin guardián que compare) — reportado para spec móvil; selector de idioma en perfil NO entra (no existe página de perfil — muelle PATCH queda tipado para spec sucesiva); zod de respuestas omitido (repo solo usa zod en formularios)
   - Owner: web-implementer · Depends: T3
   - Scope: `frontend-web/**` (features/notifications), tests Vitest+RTL
   - Acceptance: badge con unread-count, marcar leída, sin `any`, i18n ES/EN
