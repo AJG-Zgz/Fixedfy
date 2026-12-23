@@ -570,5 +570,37 @@
       "NetworkError": "Could not reach the server. Check your connection.",
       "Unknown": "The operation could not be completed. Please try again."
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "panelLabel": "Recent notifications",
+    "labelUnread_one": "{{count}} unread notification",
+    "labelUnread_other": "{{count}} unread notifications",
+    "loading": "Loading notifications…",
+    "empty": "You have no notifications.",
+    "loadMore": "Load more",
+    "markReadAria": "{{type}} — mark as read",
+    "unread": "Unread",
+    "justNow": "Just now",
+    "minutesAgo_one": "{{count}} minute ago",
+    "minutesAgo_other": "{{count}} minutes ago",
+    "hoursAgo_one": "{{count}} hour ago",
+    "hoursAgo_other": "{{count}} hours ago",
+    "daysAgo_one": "{{count}} day ago",
+    "daysAgo_other": "{{count}} days ago",
+    "unknownDate": "Unknown date",
+    "error": {
+      "feed": "Could not load your notifications.",
+      "markRead": "The notification could not be marked as read."
+    },
+    "types": {
+      "incident-created": "Incident created",
+      "incident-assigned": "Incident assigned",
+      "incident-state-resolved": "Incident resolved",
+      "incident-state-rejected": "Incident rejected",
+      "incident-commented": "New comment",
+      "incident-attachment-added": "New attachment",
+      "unknown": "Notification"
+    }
   }
 }

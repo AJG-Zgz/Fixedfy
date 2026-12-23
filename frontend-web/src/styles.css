@@ -1776,3 +1776,184 @@ body {
   margin-top: var(--ff-space-3);
 }
 
+/* ═════════════════════════ Spec 009 (T4): campana + feed de notificaciones ════════════════════════
+   Solo presentación: disclosure de la cabecera (botón + panel en capa
+   --ff-z-dropdown). El badge usa danger/on-danger (contraste AA ya verificado
+   en design-system.test); el marcador de no-leído refuerza con punto + texto
+   `.visually-hidden` (el estado nunca es solo color). */
+
+.notifications {
+  position: relative;
+}
+
+.notifications__button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 var(--ff-space-2);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-md);
+  background: var(--ff-color-bg);
+  color: var(--ff-color-text);
+  cursor: pointer;
+  transition: background var(--ff-transition-fast);
+}
+
+.notifications__button:hover {
+  background: var(--ff-color-bg-hover);
+}
+
+.notifications__icon {
+  font-size: var(--ff-text-lg);
+  line-height: var(--ff-line-height-none);
+}
+
+.notifications__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  padding: 0 var(--ff-space-1);
+  border-radius: var(--ff-radius-full);
+  background: var(--ff-color-danger);
+  color: var(--ff-color-on-danger);
+  font-size: var(--ff-text-xs);
+  font-weight: var(--ff-font-weight-semibold);
+  line-height: var(--ff-line-height-tight);
+  text-align: center;
+}
+
+.notifications__panel {
+  position: absolute;
+  top: calc(100% + var(--ff-space-2));
+  right: 0;
+  z-index: var(--ff-z-dropdown);
+  width: min(360px, calc(100vw - 2 * var(--ff-space-4)));
+  max-height: 420px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-2);
+  padding: var(--ff-space-3);
+  border: 1px solid var(--ff-color-border);
+  border-radius: var(--ff-radius-lg);
+  background: var(--ff-color-bg-raised);
+  box-shadow: var(--ff-shadow-lg);
+}
+
+.notifications__panel:focus-visible {
+  outline: var(--ff-focus-ring-width) solid var(--ff-color-focus-ring);
+  outline-offset: var(--ff-focus-ring-offset);
+}
+
+.notifications__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-space-1);
+}
+
+.notifications__item {
+  border-radius: var(--ff-radius-md);
+}
+
+/* El botón de la fila ocupa toda la superficie clicable (marcar leída). */
+.notifications__item-button {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ff-space-2);
+  width: 100%;
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: 0;
+  border-radius: var(--ff-radius-md);
+  background: transparent;
+  color: var(--ff-color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.notifications__item-button:hover:not(:disabled) {
+  background: var(--ff-color-bg-hover);
+}
+
+.notifications__item-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* No leída: tinte suave (el texto encima es --ff-color-text, ≥13:1) + punto. */
+.notifications__item:not(.notifications__item--read) {
+  background: var(--ff-color-primary-soft);
+}
+
+.notifications__item--read {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ff-space-2);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  color: var(--ff-color-text-muted);
+}
+
+.notifications__item--read .notifications__item-type {
+  font-weight: var(--ff-font-weight-normal);
+}
+
+.notifications__item-main {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ff-space-1) var(--ff-space-2);
+  min-width: 0;
+}
+
+.notifications__item-type {
+  font-weight: var(--ff-font-weight-semibold);
+  font-size: var(--ff-text-sm);
+}
+
+.notifications__item-reference {
+  font-family: var(--ff-font-family-mono);
+  font-size: var(--ff-text-xs);
+}
+
+.notifications__item-time {
+  flex-shrink: 0;
+  font-size: var(--ff-text-xs);
+  color: var(--ff-color-text-muted);
+}
+
+.notifications__unread-marker {
+  color: var(--ff-color-primary);
+  font-size: var(--ff-text-sm);
+  line-height: var(--ff-line-height-tight);
+}
+
+.notifications__status,
+.notifications__empty {
+  color: var(--ff-color-text-muted);
+  font-size: var(--ff-text-sm);
+  margin: 0;
+}
+
+.notifications__status--error {
+  color: var(--ff-color-danger);
+}
+
+.notifications__error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ff-space-2);
+}
+
+.notifications__load-more {
+  align-self: center;
+}
+
