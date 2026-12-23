@@ -17,7 +17,7 @@
 - [x] T5 Verificación de flujo completo + suites sin regresión (verificación independiente: Δ=0 en 9 suites, cruce semántico OK, triage de 8 hallazgos sin bloqueantes)
   - Owner: database-implementer · Depends: T3, T4
   - Acceptance: dual + offline verdes; format; license-check
-- [ ] T6 Verificación spec↔código (`openspec-verify-change`)
+- [x] T6 Verificación spec↔código (`openspec-verify-change`) — 0 críticos/0 warnings; 4/4 reqs + 7/7 escenarios con evidencia; design.md creado con decisiones reales T1-T4; validate limpio; 2 sugerencias DEFERRED (guard fixture móvil, UI perfil)
   - Owner: orquestador · Depends: T5
 - [ ] T7 Cierre (PR + merge + sync + archivo)
   - Owner: orquestador · Depends: T6
