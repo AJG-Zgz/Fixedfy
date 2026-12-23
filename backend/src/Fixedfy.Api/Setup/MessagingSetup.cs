@@ -27,12 +27,16 @@ public static class MessagingSetup
 
         // Ensamblados analizados: Application (puertos/marcadores), Application.Identity
         // (comandos/handlers/validadores de auth, spec 002), Application.Ticketing (comandos/
-        // queries/handlers/validadores de taxonomía, spec 005 — spec 005 T4) + Api (seam gated).
+        // queries/handlers/validadores de taxonomía, spec 005 — spec 005 T4), Application.
+        // Notification (queries/commands/consumidores de eventos de Ticketing, spec 009 T1 —
+        // los 5 handlers de eventos se registran por scanning: un evento publicado tras commit
+        // crea sus notificaciones in-app/email) + Api (seam gated).
         var assemblies = new[]
         {
             typeof(ICommand<>).Assembly,
             typeof(LoginCommand).Assembly,
             typeof(Fixedfy.Application.Ticketing.TaxonomyErrors).Assembly,
+            typeof(Fixedfy.Application.Notification.NotificationErrors).Assembly,
             typeof(MessagingSetup).Assembly,
         };
 

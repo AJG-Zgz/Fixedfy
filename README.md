@@ -203,8 +203,17 @@ Billing__Provider=Mock             # Mock | Manual | Stripe(roadmap)
 # Auth__RateLimitWindowMinutes=15
 # Argon2__MemoryKb=65536          # OWASP: 64 MiB, 3 iteraciones, paralelismo 4
 # Database__Seed=true             # usuario dev; SOLO Development/Test
-# Smtp__Host=localhost            # mailhog en el stack Docker (localhost:1025)
+# Smtp__Host=localhost            # mailhog en el stack Docker (localhost:1025); VACÍO/ausente =
+#                                 # canal de email DESHABILITADO (fail-closed: el job de entrega
+#                                 # de notificaciones no consume la cola — tick Skipped)
 # Smtp__Port=1025
+# Smtp__EnableSsl=false           # TLS implícito (SMTPS); MailHog dev no lo usa
+# Smtp__Username=                 # solo si el servidor exige autenticación (vacío = anónimo)
+# Smtp__Password=                 # SOLO env/KeyVault en entornos reales; jamás en código
+# Smtp__FromAddress=noreply@fixedfy.test   # obligatorio junto a Smtp__Host para activar el canal
+# Smtp__FromName=Fixedfy
+# Notification:EmailDelivery:DefaultLanguage=es   # fallback del idioma de plantillas si el
+#                                                 # usuario no tiene PreferredLanguage (spec 009)
 # ExpoPush__Enabled=false
 # --- 2FA y retención RGPD (spec 004) — ver §7.2 ---
 # Identity:TwoFactor:EncryptionKey=...      # base64 de 32 bytes. OBLIGATORIA en Production:
@@ -228,6 +237,16 @@ solo se compone en Development/Test y en Production la API exige `Jwt__SigningKe
 (`false` en `appsettings.Development.json`) para no bloquear el quickstart: el seed
 `admin@fixedfy.test` sigue operativo sin enrolar un segundo factor. Con el login en dos pasos
 (§7.2), si el flag estuviera activo el login devolvería un challenge 2FA en vez de sesión completa.
+
+**Email de notificaciones (spec 009):** en Development, `appsettings.Development.json` activa el
+canal SMTP contra **MailHog** (`Host=localhost`, `Port=1025`, `EnableSsl=false`, sin credenciales,
+`FromAddress=noreply@fixedfy.test`, `FromName=Fixedfy`) — interfaz web en http://localhost:8025 con
+el compose del quickstart. El envío de emails de notificaciones (US-3) corre en un job de fondo
+(~30 s): sin `Smtp__Host` (o sin `Smtp__FromAddress`) el canal queda **DESHABILITADO** (fail-closed):
+el tick del job es `Skipped`, la cola de email NO se consume y NO se queman reintentos. El idioma
+de la plantilla es el `PreferredLanguage` del destinatario (default `es`, editable con
+`PATCH /api/v1/me` — spec 009 D5); `Notification:EmailDelivery:DefaultLanguage` es solo el fallback
+si el perfil llega vacío.
 
 ```bash
 # Login: devuelve access-token/expires-in y establece la cookie httpOnly refreshToken.

@@ -570,5 +570,37 @@
       "NetworkError": "No se pudo conectar con el servidor. Comprueba tu conexión.",
       "Unknown": "No se pudo completar la operación. Inténtalo de nuevo."
     }
+  },
+  "notifications": {
+    "title": "Notificaciones",
+    "panelLabel": "Notificaciones recientes",
+    "labelUnread_one": "{{count}} notificación sin leer",
+    "labelUnread_other": "{{count}} notificaciones sin leer",
+    "loading": "Cargando notificaciones…",
+    "empty": "No tienes notificaciones.",
+    "loadMore": "Cargar más",
+    "markReadAria": "{{type}} — marcar como leída",
+    "unread": "Sin leer",
+    "justNow": "Ahora mismo",
+    "minutesAgo_one": "Hace {{count}} minuto",
+    "minutesAgo_other": "Hace {{count}} minutos",
+    "hoursAgo_one": "Hace {{count}} hora",
+    "hoursAgo_other": "Hace {{count}} horas",
+    "daysAgo_one": "Hace {{count}} día",
+    "daysAgo_other": "Hace {{count}} días",
+    "unknownDate": "Fecha desconocida",
+    "error": {
+      "feed": "No se pudieron cargar las notificaciones.",
+      "markRead": "No se pudo marcar la notificación como leída."
+    },
+    "types": {
+      "incident-created": "Incidencia creada",
+      "incident-assigned": "Incidencia asignada",
+      "incident-state-resolved": "Incidencia resuelta",
+      "incident-state-rejected": "Incidencia rechazada",
+      "incident-commented": "Nuevo comentario",
+      "incident-attachment-added": "Nuevo adjunto",
+      "unknown": "Notificación"
+    }
   }
 }

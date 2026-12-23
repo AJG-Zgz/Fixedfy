@@ -435,6 +435,39 @@ const INCIDENTS_KEYS = [
   ...INCIDENT_ERROR_CODES.map((code) => `incident.errors.${code}`),
 ];
 
+// spec 009 (T4): campana + feed de notificaciones — badge con contador (plural
+// i18next *_one/*_other), estados vacío/carga/error, acción marcar leída,
+// nombres de los 6 tipos del contrato kebab + fallback `unknown`, y fechas
+// relativas. Paridad ES/EN exacta verificada aquí (CI 9.2).
+const NOTIFICATIONS_KEYS = [
+  'notifications.title',
+  'notifications.panelLabel',
+  'notifications.labelUnread_one',
+  'notifications.labelUnread_other',
+  'notifications.loading',
+  'notifications.empty',
+  'notifications.loadMore',
+  'notifications.markReadAria',
+  'notifications.unread',
+  'notifications.justNow',
+  'notifications.minutesAgo_one',
+  'notifications.minutesAgo_other',
+  'notifications.hoursAgo_one',
+  'notifications.hoursAgo_other',
+  'notifications.daysAgo_one',
+  'notifications.daysAgo_other',
+  'notifications.unknownDate',
+  'notifications.error.feed',
+  'notifications.error.markRead',
+  'notifications.types.incident-created',
+  'notifications.types.incident-assigned',
+  'notifications.types.incident-state-resolved',
+  'notifications.types.incident-state-rejected',
+  'notifications.types.incident-commented',
+  'notifications.types.incident-attachment-added',
+  'notifications.types.unknown',
+];
+
 const EXPECTED_KEYS = [
   ...BASE_KEYS,
   ...AUTH_KEYS,
@@ -446,6 +479,7 @@ const EXPECTED_KEYS = [
   ...PRIVACY_KEYS,
   ...TAXONOMY_KEYS,
   ...INCIDENTS_KEYS,
+  ...NOTIFICATIONS_KEYS,
 ].sort();
 
 type JsonTree = Record<string, unknown>;

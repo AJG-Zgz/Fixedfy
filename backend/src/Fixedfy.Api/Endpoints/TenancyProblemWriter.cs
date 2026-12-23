@@ -410,6 +410,26 @@ public static class TenancyProblemWriter
             return (StatusCodes.Status500InternalServerError, error.Code["Reference.".Length..]);
         }
 
+        // ------------------------------------------------------------------ Spec 009 (T3): notificaciones
+        //
+        // Contrato ENTREGADO por T1 (NotificationErrors, notas de enrutado HTTP): 404 UNIFORME
+        // (inexistente ≡ ajena ≡ cross-tenant — sin oráculo, US-4/US-5), 409 de estado de
+        // entrega (canal email o no-Sent: defensa; la marca idempotente "ya leída" es éxito) y
+        // 403 de defensa en profundidad (NoTenantContext — la política de sesión lo impide
+        // antes). El código corto del 409 es NotificationInvalidTransition para NO colisionar
+        // con la clave localizada InvalidTransition de las incidencias (007: texto propio del
+        // ciclo de vida del incidente).
+        if (error.Code.StartsWith("Notification.", StringComparison.Ordinal))
+        {
+            return error.Code switch
+            {
+                "Notification.NotFound" => (StatusCodes.Status404NotFound, "NotificationNotFound"),
+                "Notification.InvalidTransition" => (StatusCodes.Status409Conflict, "NotificationInvalidTransition"),
+                "Notification.NoTenantContext" => (StatusCodes.Status403Forbidden, "Forbidden"),
+                _ => (StatusCodes.Status400BadRequest, "BadRequest"), // forma del VO (defensa: FV la valida antes)
+            };
+        }
+
         // Defecto genérico: sin filtrar la clave interna (ni existencia ni causa).
         return (StatusCodes.Status400BadRequest, "BadRequest");
     }
@@ -429,7 +449,9 @@ public static class TenancyProblemWriter
                     ? incidentDetail
                     : AttachmentTexts.TryGetDetail(code, AttachmentTexts.UICultureOf(httpContext), out var attachmentDetail)
                         ? attachmentDetail
-                        : null;
+                        : NotificationTexts.TryGetDetail(code, NotificationTexts.UICultureOf(httpContext), out var notificationDetail)
+                            ? notificationDetail
+                            : null;
 
     /// <summary>Ventana de rate limit en segundos para la cabecera <c>Retry-After</c>.</summary>
     public static TimeSpan RetryAfterFrom(AuthOptions options, int windowMinutes)

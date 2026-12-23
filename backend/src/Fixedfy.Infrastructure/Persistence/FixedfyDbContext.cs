@@ -136,6 +136,21 @@ public class FixedfyDbContext(
     /// </summary>
     public DbSet<AssignmentCounterRecord> AssignmentCounters => Set<AssignmentCounterRecord>();
 
+    /// <summary>
+    /// Notificaciones in-app y de email (spec 009): CONSUMIDOR terminal de los eventos de
+    /// Ticketing. Raíz del contexto Notification mapeada standalone SIN FKs (patrón 006/008;
+    /// <c>IncidentId</c> y <c>RecipientUserId</c> son Guids opacos). Sujeta al filtro global por
+    /// <see cref="FixedfyDbContext.CurrentTenantId"/> vía la convención (declara la propiedad
+    /// <c>OrganizationId</c> no nullable como VO con conversión a Guid, mismo patrón que
+    /// <c>Incidents</c>) y a la escritura por el <see cref="TenantWriteInterceptor"/> (D4 de 016,
+    /// spec 009 §6). <b>Excepción documentada de lectura</b>: la cola de entrega de email
+    /// (<c>ListPendingEmailAsync</c> → <c>PendingEmailDeliveryQueue</c>) lee cross-tenant con
+    /// <c>IgnoreQueryFilters</c> como RUTA DE PLATAFORMA allowlistada en H1 (actor técnico del
+    /// job, filas sin PII); TODA ESCRITURA del job va por un contexto con el tenant RESUELTO POR
+    /// FILA, donde el interceptor fail-closed vuelve a validar la correspondencia.
+    /// </summary>
+    public DbSet<Fixedfy.Domain.Notification.Notification> Notifications => Set<Fixedfy.Domain.Notification.Notification>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../features/auth/auth-store';
+import { NotificationsBell } from '../features/notifications/components/NotificationsBell';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
 /**
@@ -60,6 +61,11 @@ export function AppLayout() {
           </nav>
         )}
         <LanguageSwitcher />
+        {/* Campana de notificaciones (spec 009 T4, US-4): visible a toda sesión;
+            el feed y el badge consultan SOLO lo propio (ownership RecipientUserId
+            en el backend, US-5). La autoridad es el backend por petición: la
+            campana no autoriza nada, solo presenta. */}
+        {authenticated && <NotificationsBell />}
       </header>
       <main className="app-main">
         <Outlet />

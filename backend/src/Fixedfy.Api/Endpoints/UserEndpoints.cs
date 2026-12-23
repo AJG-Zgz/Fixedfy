@@ -126,6 +126,21 @@ public static class UserEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        // Spec 009 (D5/T3): actualización del perfil PROPIO (hoy el único campo es
+        // preferred-language, allowlist es/en — la regla vive en Domain
+        // User.UpdatePreferredLanguage; el validador FluentValidation anticipa la forma → 400).
+        // Con las MISMA política "autenticado" que el resto de me/* (sin gate de exención: el
+        // perfil no necesita levantar el cambio de contraseña ni el 2FA — mantener el gate es el
+        // defecto seguro de la matriz S-01).
+        me.MapPatch("", UpdateMyProfileAsync)
+            .RequireAuthorization(AuthorizationSetup.AuthenticatedPolicy)
+            .WithName("updateOwnProfile")
+            .Accepts<UpdateOwnProfileRequest>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
+
         return app;
     }
 
@@ -249,6 +264,43 @@ public static class UserEndpoints
             result.Value.Role,
             result.Value.Status.ToLowerInvariant(),
             result.Value.PasswordChangeRequired));
+    }
+
+    /// <summary>
+    /// Spec 009 (D5/T3): actualiza el perfil PROPIO (hoy <c>preferred-language</c>, allowlist
+    /// es/en). El usuario sale SOLO del access token validado (patrón me/*, AGENTS §15): no
+    /// existe parámetro de usuario. La regla vive en Domain
+    /// (<see cref="Fixedfy.Domain.Identity.User.UpdatePreferredLanguage"/>, allowlist como
+    /// invariante); el validador FluentValidation del comando anticipa la forma → 400
+    /// ValidationFailed y el handler re-valida por el agregado (segunda barrera defensiva).
+    /// </summary>
+    private static async Task<IResult> UpdateMyProfileAsync(
+        UpdateOwnProfileRequest request,
+        HttpContext httpContext,
+        ISender sender,
+        CancellationToken cancellationToken)
+    {
+        // El usuario sale SOLO del access token validado (patrón me/*).
+        if (!Guid.TryParse(httpContext.User.FindFirst(AuthEndpoints.UserIdClaim)?.Value, out var userId)
+            || userId == Guid.Empty)
+        {
+            await TenancyProblemWriter.WriteAsync(httpContext, AuthErrors.InvalidCredentials);
+            return Results.Empty;
+        }
+
+        var result = await sender.Send(
+            new UpdateOwnProfileCommand(userId, request.PreferredLanguage),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            // 401 InvalidCredentials (defensa: sub del token sin usuario en BD) y 400
+            // User.InvalidPreferredLanguage (defensa del Domain: forma → ValidationFailed).
+            await TenancyProblemWriter.WriteAsync(httpContext, result.Error);
+            return Results.Empty;
+        }
+
+        return Results.NoContent();
     }
 
     private static async Task<IResult> ChangeOwnPasswordAsync(

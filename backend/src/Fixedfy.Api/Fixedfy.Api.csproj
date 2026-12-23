@@ -22,6 +22,11 @@
          agregados Category/Priority que Api traduce a contratos HTTP. -->
     <ProjectReference Include="..\Fixedfy.Application.Ticketing\Fixedfy.Application.Ticketing.csproj" />
     <ProjectReference Include="..\Fixedfy.Domain.Ticketing\Fixedfy.Domain.Ticketing.csproj" />
+    <!-- Spec 009 (T3): casos de uso del feed de notificaciones (queries/commands/errores) y el
+         agregado Notification que Api traduce a contratos HTTP (referencias explícitas, patrón
+         de 005; ya llegaban transitivas por Infrastructure). -->
+    <ProjectReference Include="..\Fixedfy.Application.Notification\Fixedfy.Application.Notification.csproj" />
+    <ProjectReference Include="..\Fixedfy.Domain.Notification\Fixedfy.Domain.Notification.csproj" />
   </ItemGroup>
 
   <!-- El vocabulario del contrato de salud es internal: se expone solo al proyecto de ensayos. -->

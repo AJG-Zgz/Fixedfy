@@ -7,8 +7,7 @@
 
   <ItemGroup>
     <!-- MIT: EF Core agnóstico + dos motores requeridos por AGENTS.md §4 / plan §9 -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.11" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.11" />    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.11" />
     <!-- MIT: Sqlite SOLO dev/test (delta data-platform); el selector lo rechaza en Production -->
@@ -40,14 +39,27 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="8.0.0" />
   </ItemGroup>
 
-  <ItemGroup>
+    <ItemGroup>
     <ProjectReference Include="..\Fixedfy.Application\Fixedfy.Application.csproj" />
     <ProjectReference Include="..\Fixedfy.Application.Identity\Fixedfy.Application.Identity.csproj" />
     <!-- Spec 005 (T3): puertos de taxonomía (Application.Ticketing) y agregados (Domain.Ticketing). -->
     <ProjectReference Include="..\Fixedfy.Application.Ticketing\Fixedfy.Application.Ticketing.csproj" />
+    <!-- Spec 009 (T2): puertos de Notification (repo + lookup de participantes) y agregado. -->
+    <ProjectReference Include="..\Fixedfy.Application.Notification\Fixedfy.Application.Notification.csproj" />
     <ProjectReference Include="..\Fixedfy.Domain\Fixedfy.Domain.csproj" />
     <ProjectReference Include="..\Fixedfy.Domain.Identity\Fixedfy.Domain.Identity.csproj" />
+    <ProjectReference Include="..\Fixedfy.Domain.Notification\Fixedfy.Domain.Notification.csproj" />
     <ProjectReference Include="..\Fixedfy.Domain.Ticketing\Fixedfy.Domain.Ticketing.csproj" />
+  </ItemGroup>
+
+  <!--
+    Spec 009 (T2): plantillas email i18n de notificaciones, embebidas en el ensamblado
+    (sin rutas de fichero en despliegue). El renderer resuelve el recurso
+    "Fixedfy.Infrastructure.Templates.{es,en}/<tipo>.txt"; CI de i18n (§8) falla si falta
+    alguna traducción. Primera línea = asunto; resto = cuerpo.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\**\*.txt" />
   </ItemGroup>
 
 </Project>

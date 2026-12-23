@@ -269,7 +269,8 @@ export interface paths {
         delete: operations["deleteOwnAccount"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Actualiza el perfil PROPIO (spec 009 D5/T3): hoy el unico campo es preferred-language (allowlist es/en; la regla vive en Domain User.UpdatePreferredLanguage; el usuario sale SOLO del access token, sin parametro de usuario) */
+        patch: operations["updateOwnProfile"];
         trace?: never;
     };
     "/api/v1/organizations": {
@@ -403,6 +404,57 @@ export interface paths {
         get: operations["downloadAttachment"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feed PROPIO de notificaciones in-app paginado, orden DESC por occurred-at (spec 009 US-4; ownership RecipientUserId == actor del JWT, aislamiento cross-tenant/cross-user US-5) */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Numero de notificaciones in-app NO LEIDAS del propio usuario (spec 009 US-4; base del badge de la campana) */
+        get: operations["getUnreadNotificationsCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marca de lectura IDEMPOTENTE de una notificacion propia (spec 009 US-4; ya leida => 204 sin mutacion, regla MarkRead en Domain) */
+        post: operations["markNotificationRead"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1346,6 +1398,91 @@ export interface components {
              * @example 2026-12-16T10:06:00Z
              */
             "created-at"?: string;
+        };
+        /** @description Item del feed de notificaciones (spec 009 §4/US-4). Sin PII: solo ids, tipo, reference (la lleva SOLO incident-created) y marcas de tiempo; el title de la spec no existe en el read model. Los enums de dominio viajan como STRINGS kebab de su nombre (incident-assigned / in-app / sent); los valores numericos jamas salen del backend */
+        NotificationItemResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la notificacion (para POST .../read)
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            id?: string;
+            /**
+             * @description Tipo del evento origen (kebab del enum NotificationType): incident-created | incident-assigned | incident-state-resolved | incident-state-rejected | incident-commented | incident-attachment-added
+             * @example incident-assigned
+             * @enum {string}
+             */
+            type?: "incident-created" | "incident-assigned" | "incident-state-resolved" | "incident-state-rejected" | "incident-commented" | "incident-attachment-added";
+            /**
+             * @description Canal (kebab del enum NotificationChannel; el feed es SIEMPRE in-app)
+             * @example in-app
+             * @enum {string}
+             */
+            channel?: "in-app";
+            /**
+             * Format: uuid
+             * @description Guid opaco del incidente origen, si aplica
+             * @example 0f3b1c2a-9d4e-4f5a-8b7c-1a2b3c4d5e6f
+             */
+            "incident-id"?: string | null;
+            /**
+             * @description Referencia humana del incidente cuando el evento la llevo (solo incident-created; el resto no la trae)
+             * @example INC-000001
+             */
+            reference?: string | null;
+            /**
+             * @description Estado de entrega (kebab del enum NotificationStatus); el feed solo sirve sent
+             * @example sent
+             * @enum {string}
+             */
+            status?: "pending" | "sent" | "failed" | "dead";
+            /**
+             * Format: date-time
+             * @description Marca de lectura (UTC); null = no leida (cuenta para el badge)
+             * @example 2026-12-23T10:00:00Z
+             */
+            "read-at"?: string | null;
+            /**
+             * Format: date-time
+             * @description Instante del evento origen (UTC); el feed va en orden DESC por este campo
+             * @example 2026-12-23T09:30:00Z
+             */
+            "occurred-at"?: string;
+        };
+        /** @description Envoltorio de paginacion del feed (spec 009 §4): el total viaja SOLO en la cabecera X-Total-Count, no en el cuerpo */
+        NotificationListResponse: {
+            /** @description Pagina de notificaciones propias, orden DESC por occurred-at */
+            items?: components["schemas"]["NotificationItemResponse"][];
+            /**
+             * Format: int32
+             * @description Pagina solicitada (>=1; defecto 1)
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description Tamano de pagina 1..100 (defecto 20)
+             * @example 20
+             */
+            "page-size"?: number;
+        };
+        /** @description Cuerpo de GET /api/v1/notifications/unread-count (spec 009 US-4): base del badge de la campana */
+        UnreadCountResponse: {
+            /**
+             * Format: int32
+             * @description Notificaciones in-app propias con read-at null
+             * @example 3
+             */
+            count?: number;
+        };
+        /** @description Cuerpo de PATCH /api/v1/me (spec 009 D5): hoy el unico campo es preferred-language (allowlist es/en; nullable a proposito - JSON incompleto => 400 ValidationFailed, no fallo de enlace) */
+        UpdateOwnProfileRequest: {
+            /**
+             * @description Idioma preferido para plantillas de email (default es)
+             * @example es
+             * @enum {string|null}
+             */
+            "preferred-language"?: "es" | "en" | null;
         };
     };
     responses: never;
@@ -2409,6 +2546,55 @@ export interface operations {
             };
         };
     };
+    updateOwnProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOwnProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Perfil actualizado; los emails futuros usan el nuevo idioma preferido */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description preferred-language fuera de la allowlist es/en o cuerpo invalido (ValidationFailed/User.InvalidPreferredLanguage) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente/invalido o sub sin usuario en BD (defensa) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Content-Type no soportado */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     provisionOrganization: {
         parameters: {
             query?: never;
@@ -3057,6 +3243,166 @@ export interface operations {
             };
             /** @description Incidencia o adjunto inexistente, de otra organización, ajeno a esta incidencia o caller sin Incident:View (IncidentNotFound; idéntico en todos los casos, sin oráculo) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                /** @description Pagina 1-based (default 1); <1 o no numerico => 400 ValidationFailed */
+                page?: number;
+                /** @description Items por pagina (default 20); techo 100; <1 o no numerico => 400 */
+                pageSize?: number;
+                /** @description Filtro tri-estado: ausente/vacio => TODO el feed; true => solo no leidas (ReadAt null); false => solo leidas; otro valor => 400 ValidationFailed */
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pagina de notificaciones in-app del propio usuario (channel in-app, status sent; sin title ni PII - solo ids, tipo, reference y marcas de tiempo); el total EXACTO viaja SOLO en la cabecera X-Total-Count con el MISMO filtro unread */
+            200: {
+                headers: {
+                    /** @description Total EXACTO de notificaciones propias del usuario (con el filtro unread aplicado) */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            /** @description Paginacion o filtro unread invalido (ValidationFailed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa, gate pendiente o sin contexto de tenant (defensa en profundidad) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getUnreadNotificationsCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contador de no leidas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCountResponse"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa, gate pendiente o sin contexto de tenant (defensa en profundidad) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    markNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la notificacion */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notificacion marcada como leida (incluida la re-marca idempotente de una ya leida); el unread-count baja */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forma invalida (ValidationFailed/BadRequest defensivo) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Access token ausente o invalido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Sin membership activa, gate pendiente o sin contexto de tenant (defensa en profundidad) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Notificacion inexistente, ajena al usuario o de otra organizacion (NotificationNotFound; identico en todos los casos, sin oraculo - US-4/US-5) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Estado de entrega no marcable (NotificationInvalidTransition: canal email o estado no-Sent; defensa - el feed solo sirve in-app sent) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

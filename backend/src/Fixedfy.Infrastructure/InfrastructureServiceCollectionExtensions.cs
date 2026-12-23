@@ -1,6 +1,7 @@
 using System.Globalization;
 using Fixedfy.Application.Identity.Options;
 using Fixedfy.Application.Identity.Ports;
+using Fixedfy.Application.Notification.Ports;
 using Fixedfy.Application.Persistence;
 using Fixedfy.Application.Ports;
 using Fixedfy.Application.Storage;
@@ -12,6 +13,7 @@ using Fixedfy.Infrastructure.Clock;
 using Fixedfy.Infrastructure.Environments;
 using Fixedfy.Infrastructure.Identity;
 using Fixedfy.Infrastructure.Identity.Cryptography;
+using Fixedfy.Infrastructure.Notifications;
 using Fixedfy.Infrastructure.Persistence;
 using Fixedfy.Infrastructure.Persistence.Repositories;
 using Fixedfy.Infrastructure.Storage;
@@ -70,6 +72,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddFixedfyIdentity(configuration, environmentName);
         services.AddFixedfyTaxonomy();
         services.AddFixedfyTicketingIncidents();
+        services.AddFixedfyNotification(configuration);
         return services;
     }
 
@@ -437,6 +440,37 @@ public static class InfrastructureServiceCollectionExtensions
         // IRequestHandler (los tests de Application lo construyen a mano y no ejercitan DI).
         // Servicio PURO y sin estado (solo lee el stream que le entrega la petición) → Singleton.
         services.TryAddSingleton<IFileContentValidator, FileContentValidator>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Canal de notificaciones (spec 009, tarea T2): repositorio del agregado
+    /// <c>Notification</c>, lookup de participantes de la incidencia (contrato con Ticketing),
+    /// envío SMTP del puerto transversal <c>IEmailSender</c> (credenciales/remitente SOLO de
+    /// configuración, sección <c>Smtp</c>) y el runner del job de entrega de email. Los handlers
+    /// de eventos de Application.Notification los escanea MediatR en el composition root de Api
+    /// (MessagingSetup, T3). El adaptador <c>IHostedService</c> con el bucle
+    /// <c>PeriodicTimer</c> (~30 s) que invoca <c>EmailNotificationDeliveryRunner.ExecuteOnceAsync</c>
+    /// también es de T3 (patrón <c>DevSeedRunner</c>/<c>RetentionAnonymizationJobRunner</c>).
+    /// </summary>
+    /// <remarks>
+    /// El runner es SINGLETON sin estado por tick: resuelve <c>DbContextOptions</c>/repo de un
+    /// SCOPE NUEVO por tick (el job no vive dentro de una petición HTTP; jamás captura servicios
+    /// scoped como dependencia de constructor) y abre un contexto POR FILA con el tenant de la
+    /// fila (filtro global + <c>TenantWriteInterceptor</c> intactos — ver doc de la clase).
+    /// </remarks>
+    private static IServiceCollection AddFixedfyNotification(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<SmtpOptions>().Bind(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddOptions<EmailDeliveryOptions>().Bind(configuration.GetSection(EmailDeliveryOptions.SectionName));
+
+        services.AddScoped<INotificationRepository, EfNotificationRepository>();
+        services.AddScoped<IIncidentParticipantsLookup, EfIncidentParticipantsLookup>();
+
+        services.AddSingleton<Fixedfy.Application.Ports.IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<EmailNotificationTemplateRenderer>();
+        services.AddSingleton<EmailNotificationDeliveryRunner>();
 
         return services;
     }
