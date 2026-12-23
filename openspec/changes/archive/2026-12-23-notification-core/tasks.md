@@ -19,5 +19,5 @@
   - Acceptance: dual + offline verdes; format; license-check
 - [x] T6 Verificación spec↔código (`openspec-verify-change`) — 0 críticos/0 warnings; 4/4 reqs + 7/7 escenarios con evidencia; design.md creado con decisiones reales T1-T4; validate limpio; 2 sugerencias DEFERRED (guard fixture móvil, UI perfil)
   - Owner: orquestador · Depends: T5
-- [ ] T7 Cierre (PR + merge + sync + archivo)
+- [x] T7 Cierre (PR + merge + sync + archivo) — PR #16 mergeada con squash (CI 8/8)
   - Owner: orquestador · Depends: T6

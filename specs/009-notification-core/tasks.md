@@ -26,5 +26,5 @@
   - Acceptance: dual + offline verdes; format; license-check si dependencia nueva
 - [x] T6 — Verificación spec↔código (`openspec-verify-change`) — 0 críticos; 4/4 reqs + 7/7 escenarios; design.md creado (decisiones reales T1-T4); validate limpio
   - Owner: orquestador · Depends: T5
-- [ ] T7 — Cierre (PR + merge + sync + archivo)
+- [x] T7 — Cierre (PR + merge + sync + archivo) — PR #16 mergeada con squash (CI 8/8, dual 3m52s); `main` `3104959`
   - Owner: orquestador · Depends: T6
