@@ -68,8 +68,12 @@ public interface INotificationRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Cola de entrega de EMAIL (T2, US-3): notificaciones <c>Channel=Email, Status=Pending</c>.
-    /// <b>Sin filtro de tenant a propósito</b>: la consume el job de entrega del SISTEMA (actor
+    /// Cola de entrega de EMAIL (T2, US-3): notificaciones <c>Channel=Email</c> con estado
+    /// <c>Pending</c> o <c>Failed</c> (los reintentos exigen reprocesar las fallidas; Sent/Dead
+    /// excluidas — el techo de 3 fallos → Dead lo aplica el agregado).
+    /// <b>Sin filtro de tenant a propósito (ruta H1 única documentada en el contexto
+    /// Notification — ver <c>PendingEmailDeliveryQueue</c>)</b>: la consume el job de entrega del
+    /// SISTEMA (actor
     /// técnico, no petición de usuario), que procesa todos los tenants; el payload de la fila es
     /// sin PII (Guids + reference). T2 resuelve la dirección del destinatario por JOIN
     /// (<c>RecipientUserId → User.Email</c>) y transita la máquina con
